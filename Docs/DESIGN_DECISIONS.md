@@ -5,8 +5,9 @@
 | ID | 관련 기능 또는 영역 | 확인된 사항 | 근거 |
 | --- | --- | --- | --- |
 | DD-001 | 프로젝트 방향 | AlicesLastHope는 3D 액션 어드벤처 게임이다. | 사용자 요청 |
-| DD-002 | 개발 환경 | Unity 6000.3.30f1 LTS, Universal 3D(URP), VS Code Codex를 사용한다. | 사용자 요청 및 프로젝트 버전 파일 |
+| DD-002 | 개발 환경 | Unity 6000.3.30f1 LTS, Universal 3D(URP), VS Code Codex를 사용한다. 개발 도구 항목은 DD-004로 갱신됐다. | 사용자 요청 및 프로젝트 버전 파일 |
 | DD-003 | 팀 구성 | 현재 4인 팀이며 프로그래머는 1인이다. | 사용자 요청 |
+| DD-004 | 개발 도구 | Claude Code(Claude Max 구독, 데스크톱 앱 Code 탭·VS Code 확장·CLI)를 주력 개발 도구로, OpenAI Codex를 보조 개발 도구로 사용한다. 두 도구는 `AGENTS.md`를 공통 규칙 원본으로 공유하고 Unity MCP(`unity mcp`)로 Editor에 연결한다. 향후 에셋 제작 도구로 Varco를 사용할 예정이며 에셋 형식은 Q-003에서 정한다. DD-002의 개발 도구 항목을 갱신한다. | 사용자 요청(2026-12-08) |
 
 ## 기획 초안
 

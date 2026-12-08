@@ -27,3 +27,7 @@
 /sysinfo.txt
 .DS_Store
 Thumbs.db
+
+# Claude Code personal settings and local memory.
+/.claude/settings.local.json
+/CLAUDE.local.md
