@@ -183,6 +183,7 @@ namespace AlicesLastHope.Tests.PlayMode
             "Assets/_Game/Data/Player/PlayerMovementTuning.asset",
             "Assets/_Game/Data/Player/Presets/PlayerMovementTuning_Balanced.asset",
             "Assets/_Game/Data/Player/Presets/PlayerMovementTuning_Smooth.asset",
+            "Assets/_Game/Data/Player/Presets/PlayerMovementTuning_CandidateD.asset",
         };
 
         static PlayerMovementTuning LoadPreset(string path)
@@ -271,6 +272,8 @@ namespace AlicesLastHope.Tests.PlayMode
                     if (aligned < 0f && Vector3.Angle(P.HorizontalVelocity, input) <= 1f) aligned = t;
                 }
                 log.Add($"air {angle}° turn: {(aligned > 0f ? $"aligned at {aligned:F3}s" : $"not finished, turned {maxAngle:F0}° before landing")} (air accel {tuning.AirAcceleration:F1} m/s²)");
+                // 공중 가속이 A와 같은 35m/s²이면 A처럼 체공 중에 방향 전환을 끝내야 한다.
+                if (tuning.AirAcceleration >= 35f - 1e-3f) Assert.That(aligned, Is.GreaterThan(0f), $"air {angle} turn should finish before landing");
                 world.Run(default, 0.5f, dt);
             }
 
@@ -287,6 +290,78 @@ namespace AlicesLastHope.Tests.PlayMode
             Assert.That(t.turn180Time, Is.EqualTo(0.1f));
             Assert.That(t.jumpAirTime, Is.EqualTo(0.6f));
             Assert.That(t.moveDirectionFollowsFacing, Is.False);
+        }
+
+        [Test]
+        public void CandidatePreset_HasRequestedValues()
+        {
+            var d = LoadPreset(PresetPaths[3]);
+            world.Track(d);
+            Assert.That(d.Validate(), Is.Empty);
+            Assert.That(d.walkSpeed, Is.EqualTo(3.5f));
+            Assert.That(d.runSpeed, Is.EqualTo(6f));
+            Assert.That(d.walkAccelTime, Is.EqualTo(0.10f).Within(1e-5f));
+            Assert.That(d.walkDecelTime, Is.EqualTo(0.12f).Within(1e-5f));
+            Assert.That(d.turn180Time, Is.EqualTo(0.18f).Within(1e-5f));
+            Assert.That(d.jumpHeight, Is.EqualTo(1f));
+            Assert.That(d.jumpAirTime, Is.EqualTo(0.7f).Within(1e-5f));
+            Assert.That(d.moveDirectionFollowsFacing, Is.False);
+            Assert.That(d.useIndependentAirAcceleration, Is.True);
+            Assert.That(d.AirAcceleration, Is.EqualTo(35f).Within(1e-3f));
+            Assert.That(d.groundSnapDistance, Is.EqualTo(0.35f).Within(1e-5f));
+        }
+
+        [Test]
+        public void ExistingPresets_KeepApprovedAirAccelerationRule()
+        {
+            float[] expected = { 35f, 17.5f, 3.5f / 0.15f * 0.5f };
+            for (int i = 0; i < 3; i++)
+            {
+                var t = LoadPreset(PresetPaths[i]);
+                world.Track(t);
+                Assert.That(t.useIndependentAirAcceleration, Is.False, PresetPaths[i]);
+                Assert.That(t.airAccelRatio, Is.EqualTo(0.5f), PresetPaths[i]);
+                Assert.That(t.AirAcceleration, Is.EqualTo(expected[i]).Within(1e-3f), PresetPaths[i]);
+            }
+            var fresh = ScriptableObject.CreateInstance<PlayerMovementTuning>();
+            world.Track(fresh);
+            Assert.That(fresh.useIndependentAirAcceleration, Is.False);
+            Assert.That(fresh.AirAcceleration, Is.EqualTo(fresh.GroundAcceleration * 0.5f).Within(1e-3f));
+        }
+
+        /// <summary>
+        /// 즉시 방향 전환에서 몸과 이동 방향이 얼마나 오래 어긋나는지 측정한다. 몸이 이동 방향의 반대(90도 초과)를 보는 시간이
+        /// 회전 시간의 절반 정도로 짧아야 뒤로 미끄러지는 인상이 줄어든다.
+        /// </summary>
+        [TestCase(0, 180f)]
+        [TestCase(0, 90f)]
+        [TestCase(3, 180f)]
+        [TestCase(3, 90f)]
+        [TestCase(3, 135f)]
+        public void InstantTurn_BodyVelocityMisalignment(int presetIndex, float angle)
+        {
+            var tuning = LoadPreset(PresetPaths[presetIndex]);
+            world.Track(tuning);
+            P.SetTuning(tuning);
+            world.Settle();
+            const float dt = 1f / 144f;
+            world.Run(Move(Vector3.forward), 0.5f, dt);
+            Vector3 input = Quaternion.Euler(0f, angle, 0f) * Vector3.forward;
+            float maxMisalign = 0f, over90 = 0f, over45 = 0f, bodyAligned = -1f, minSpeed = float.MaxValue;
+            world.Run(Move(input), 0.5f, dt, t =>
+            {
+                Vector3 v = P.HorizontalVelocity;
+                minSpeed = Mathf.Min(minSpeed, v.magnitude);
+                float m = Mathf.Abs(Mathf.DeltaAngle(P.FacingYaw, LocomotionMath.YawOf(v)));
+                maxMisalign = Mathf.Max(maxMisalign, m);
+                if (m > 90f) over90 += dt;
+                if (m > 45f) over45 += dt;
+                if (bodyAligned < 0f && m < 1f) bodyAligned = t;
+            });
+            Measure($"instant turn {angle}° ({tuning.name.Replace("(Clone)", "")}, turn180 {tuning.turn180Time}s): body aligned {bodyAligned:F3}s, max misalignment {maxMisalign:F1}°, time >90° {over90:F3}s, time >45° {over45:F3}s, min speed {minSpeed:F2}");
+            float expectedTurn = tuning.turn180Time * angle / 180f;
+            Assert.That(bodyAligned, Is.EqualTo(expectedTurn).Within(2f * dt + 1e-3f));
+            Assert.That(over90, Is.LessThanOrEqualTo(Mathf.Max(0f, (angle - 90f) / 180f * tuning.turn180Time) + 2f * dt));
         }
     }
 }
