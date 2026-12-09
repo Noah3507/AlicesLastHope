@@ -363,5 +363,95 @@ namespace AlicesLastHope.Tests.PlayMode
             Assert.That(bodyAligned, Is.EqualTo(expectedTurn).Within(2f * dt + 1e-3f));
             Assert.That(over90, Is.LessThanOrEqualTo(Mathf.Max(0f, (angle - 90f) / 180f * tuning.turn180Time) + 2f * dt));
         }
+
+        // ------------------------------------------------------------- Snap threshold and default preset D
+
+        /// <summary>
+        /// 실제로 계단처럼 붙어 내려가는 최대 턱 높이를 측정한다. groundSnapDistance(0.35m)는 "마지막으로 서 있던 면"에서
+        /// 잰 추가 하강 거리라서, 캡슐 아래 반구가 모서리를 굴러 넘어가며 서 있는 판정으로 내려간 높이만큼 실제 한계가 더 크다.
+        /// </summary>
+        [TestCase(false)]
+        [TestCase(true)]
+        public void LedgeDrop_SnapThresholdMeasurement(bool sprint)
+        {
+            var results = new List<string>();
+            float lastSnapped = 0f, firstFall = -1f;
+            for (float h = 0.30f; h <= 0.501f; h += 0.02f)
+            {
+                Recreate(new Vector3(0f, h + 0.05f, -2f));
+                world.Box("Ledge", new Vector3(0f, h / 2f, -3f), new Vector3(3f, h, 6f)); // 끝 z = 0
+                world.Settle(1f / 60f);
+                bool airborne = false;
+                for (int i = 0; i < 90; i++)
+                {
+                    P.SetCommand(Move(Vector3.forward, sprint));
+                    P.Simulate(1f / 60f);
+                    if (!P.IsGrounded) airborne = true;
+                }
+                results.Add($"{h:F2}:{(airborne ? "fall" : "snap")}");
+                if (!airborne) lastSnapped = h;
+                else if (firstFall < 0f) firstFall = h;
+            }
+            Measure($"ledge snap threshold ({(sprint ? "run" : "walk")}, groundSnapDistance {world.Tuning.groundSnapDistance}m, radius {world.Tuning.radius}m): {string.Join(" ", results)}");
+            Assert.That(lastSnapped, Is.GreaterThanOrEqualTo(0.30f), "a 0.3m step must be walked down");
+            Assert.That(firstFall, Is.GreaterThan(0f).And.LessThanOrEqualTo(0.50f), "a 0.5m ledge must be a real fall");
+        }
+
+        /// <summary>현재 개발 기준값(D)으로 계단·실제 낙하·코요테 타임이 유지되는지 확인한다.</summary>
+        [Test]
+        public void DefaultPresetD_StairsLedgeAndCoyote()
+        {
+            PlayerMovementTuning Use()
+            {
+                var d = LoadPreset(PresetPaths[3]);
+                world.Track(d);
+                P.SetTuning(d);
+                return d;
+            }
+
+            // 계단 0.3m 달리기 하강: 공중 판정 없음
+            Recreate(new Vector3(0f, 1.55f, -1f));
+            Use();
+            float end = world.StairsDown(0.3f, 5, 0.6f);
+            world.Settle(1f / 60f);
+            int airborne = 0;
+            for (int i = 0; i < 240 && P.transform.position.z < end + 1.5f; i++)
+            {
+                P.SetCommand(Move(Vector3.forward, true));
+                P.Simulate(1f / 60f);
+                if (!P.IsGrounded) airborne++;
+            }
+            Assert.That(airborne, Is.EqualTo(0), "stairs");
+
+            // 0.5m 발판 끝: 실제 낙하
+            Recreate(new Vector3(0f, 0.55f, -2f));
+            Use();
+            world.Box("Ledge", new Vector3(0f, 0.25f, -3f), new Vector3(3f, 0.5f, 6f));
+            world.Settle(1f / 60f);
+            bool fell = false;
+            for (int i = 0; i < 90; i++) { P.SetCommand(Move(Vector3.forward)); P.Simulate(1f / 60f); fell |= !P.IsGrounded; }
+            Assert.That(fell, Is.True, "ledge");
+            Assert.That(P.SnapCount, Is.EqualTo(0));
+
+            // 코요테 타임 0.1초: 0.08초 성공, 0.12초 실패
+            foreach (float after in new[] { 0.08f, 0.12f })
+            {
+                Recreate(new Vector3(0f, 1.05f, -3f));
+                var d = Use();
+                Assert.That(d.coyoteTime, Is.EqualTo(0.1f));
+                world.Box("Ledge", new Vector3(0f, 0.5f, -10f), new Vector3(4f, 1f, 20f));
+                world.Settle(0.01f);
+                int jumps = 0;
+                P.Jumped += () => jumps++;
+                int guard = 0;
+                while (P.IsGrounded && guard++ < 500) { P.SetCommand(Move(Vector3.forward)); P.Simulate(0.01f); }
+                int steps = Mathf.RoundToInt(after / 0.01f);
+                for (int i = 1; i < steps; i++) { P.SetCommand(Move(Vector3.forward)); P.Simulate(0.01f); }
+                P.SetCommand(Move(Vector3.forward, jump: true));
+                P.Simulate(0.01f);
+                Assert.That(jumps, Is.EqualTo(after < 0.1f ? 1 : 0), $"coyote {after}s");
+            }
+            Measure("default preset D: stairs airborne 0, 0.5m ledge falls, coyote 0.08s ok / 0.12s refused");
+        }
     }
 }

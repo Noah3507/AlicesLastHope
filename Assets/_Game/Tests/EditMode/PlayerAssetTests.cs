@@ -37,6 +37,54 @@ namespace AlicesLastHope.Tests.EditMode
         }
 
         [Test]
+        public void PlayerPrefab_UsesDevelopmentBaselinePresetD()
+        {
+            // DD-018: 사용자 직접 플레이 후 D를 개발 기준값으로 채택. 기획 원본(A)은 MovementTuningPath에 보존한다.
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(PlayerPrefabPath);
+            var d = AssetDatabase.LoadAssetAtPath<PlayerMovementTuning>("Assets/_Game/Data/Player/Presets/PlayerMovementTuning_CandidateD.asset");
+            Assert.That(d, Is.Not.Null);
+            Assert.That(prefab.GetComponent<PlayerController>().Tuning, Is.SameAs(d));
+            Assert.That(d.Validate(), Is.Empty);
+            Assert.That(d.walkSpeed, Is.EqualTo(3.5f));
+            Assert.That(d.runSpeed, Is.EqualTo(6f));
+            Assert.That(d.walkAccelTime, Is.EqualTo(0.10f).Within(1e-5f));
+            Assert.That(d.walkDecelTime, Is.EqualTo(0.12f).Within(1e-5f));
+            Assert.That(d.turn180Time, Is.EqualTo(0.18f).Within(1e-5f));
+            Assert.That(d.moveDirectionFollowsFacing, Is.False);
+            Assert.That(d.jumpHeight, Is.EqualTo(1f));
+            Assert.That(d.jumpAirTime, Is.EqualTo(0.7f).Within(1e-5f));
+            Assert.That(d.useIndependentAirAcceleration, Is.True);
+            Assert.That(d.AirAcceleration, Is.EqualTo(35f).Within(1e-3f));
+            Assert.That(d.coyoteTime, Is.EqualTo(0.1f));
+            Assert.That(d.groundSnapDistance, Is.EqualTo(0.35f).Within(1e-5f));
+        }
+
+        [Test]
+        public void TestScene_StartsWithPresetDAtNormalSensitivity()
+        {
+            // 이미 열려 있으면 그대로 읽고 닫지 않는다(작업 중인 씬 보존).
+            var scene = UnityEngine.SceneManagement.SceneManager.GetSceneByPath(ScenePath);
+            bool openedHere = !scene.isLoaded;
+            if (openedHere) scene = UnityEditor.SceneManagement.EditorSceneManager.OpenScene(ScenePath, UnityEditor.SceneManagement.OpenSceneMode.Additive);
+            try
+            {
+                PlayerController player = null;
+                AlicesLastHope.PlayerCamera.PlayerCameraController cam = null;
+                foreach (var root in scene.GetRootGameObjects())
+                {
+                    player ??= root.GetComponentInChildren<PlayerController>(true);
+                    cam ??= root.GetComponentInChildren<AlicesLastHope.PlayerCamera.PlayerCameraController>(true);
+                }
+                Assert.That(player, Is.Not.Null);
+                Assert.That(player.Tuning.name, Is.EqualTo("PlayerMovementTuning_CandidateD"));
+                Assert.That(cam, Is.Not.Null);
+                Assert.That(cam.SensitivityScale, Is.EqualTo(1f));
+                Assert.That(cam.Tuning.collisionPullInTime, Is.EqualTo(0f));
+            }
+            finally { if (openedHere) UnityEditor.SceneManagement.EditorSceneManager.CloseScene(scene, true); }
+        }
+
+        [Test]
         public void CameraTuningAsset_MatchesApprovedValues()
         {
             var t = AssetDatabase.LoadAssetAtPath<PlayerCameraTuning>(CameraTuningPath);
