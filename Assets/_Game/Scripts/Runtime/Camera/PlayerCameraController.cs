@@ -18,6 +18,8 @@ namespace AlicesLastHope.PlayerCamera
         [SerializeField] PlayerController target;
         [Tooltip("비우면 target의 자식 CameraPivot을 쓴다.")]
         [SerializeField] Transform pivot;
+        [Tooltip("마우스 감도 배율. 튜닝 에셋의 기본 감도(mouseSensitivity)에 곱한다. 향후 설정 메뉴와 연결할 값이다(임시 비교 1.5배, Q-021).")]
+        [Min(0.01f)] [SerializeField] float sensitivityScale = 1f;
 
         CinemachineCamera cinemachineCamera;
         CinemachineOrbitalFollow orbital;
@@ -34,6 +36,10 @@ namespace AlicesLastHope.PlayerCamera
         public float Yaw => orbital != null ? orbital.HorizontalAxis.Value : 0f;
         public float Pitch => orbital != null ? orbital.VerticalAxis.Value : 0f;
         public bool IsRecentering => recentering;
+        /// <summary>마우스 감도 배율(설정 메뉴 연결 지점). 수평·수직에 같은 배율을 적용한다.</summary>
+        public float SensitivityScale { get => sensitivityScale; set => sensitivityScale = Mathf.Max(0.01f, value); }
+        /// <summary>실제 적용 감도 deg/px.</summary>
+        public float EffectiveSensitivity => tuning != null ? tuning.mouseSensitivity * sensitivityScale : 0f;
 
         void Awake()
         {
@@ -107,10 +113,22 @@ namespace AlicesLastHope.PlayerCamera
                 avoid.DistanceLimit = 0f;
                 avoid.MinimumOcclusionTime = 0f;
                 avoid.SmoothingTime = 0f;
-                avoid.DampingWhenOccluded = 0f;
+                avoid.DampingWhenOccluded = tuning.collisionPullInTime;
                 avoid.Damping = tuning.collisionReturnTime;
                 deoccluder.AvoidObstacles = avoid;
             }
+        }
+
+        /// <summary>현재 벽 당김 감쇠 시간 s.</summary>
+        public float CollisionPullInTime => deoccluder != null ? deoccluder.AvoidObstacles.DampingWhenOccluded : 0f;
+
+        /// <summary>튜닝 에셋을 바꾸지 않고 벽 당김 감쇠 시간만 바꾼다(개발용 비교). 음수면 튜닝 값으로 되돌린다.</summary>
+        public void SetCollisionPullInTime(float seconds)
+        {
+            if (deoccluder == null || tuning == null) return;
+            var avoid = deoccluder.AvoidObstacles;
+            avoid.DampingWhenOccluded = seconds < 0f ? tuning.collisionPullInTime : seconds;
+            deoccluder.AvoidObstacles = avoid;
         }
 
         void Update()
@@ -137,8 +155,9 @@ namespace AlicesLastHope.PlayerCamera
         public void AddLookInput(Vector2 pixelDelta)
         {
             if (orbital == null || tuning == null || pixelDelta == Vector2.zero) return;
-            float yaw = orbital.HorizontalAxis.Value + pixelDelta.x * tuning.mouseSensitivity;
-            float dy = pixelDelta.y * tuning.mouseSensitivity * (tuning.invertY ? -1f : 1f);
+            float sensitivity = EffectiveSensitivity;
+            float yaw = orbital.HorizontalAxis.Value + pixelDelta.x * sensitivity;
+            float dy = pixelDelta.y * sensitivity * (tuning.invertY ? -1f : 1f);
             // 마우스를 위로 올리면 시선이 위로 향한다 = 카메라가 아래로 내려간다.
             SetAxes(yaw, orbital.VerticalAxis.Value - dy);
         }

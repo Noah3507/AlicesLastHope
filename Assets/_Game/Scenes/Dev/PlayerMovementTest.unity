@@ -11767,6 +11767,7 @@ GameObject:
   - component: {fileID: 1971768360}
   - component: {fileID: 1971768359}
   - component: {fileID: 1971768358}
+  - component: {fileID: 1971768361}
   m_Layer: 0
   m_Name: DevTools
   m_TagString: Untagged
@@ -11817,6 +11818,32 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1971768361
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1971768357}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fa4115a46e8557441a3b3b5d74bd5d02, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: AlicesLastHope.Runtime::AlicesLastHope.Dev.DevTuningPresetSwitcher
+  player: {fileID: 528882109}
+  playerCamera: {fileID: 583884660}
+  presets:
+  - displayName: A Original
+    movement: {fileID: 11400000, guid: 6429590eddd0c244291104f6a81ba2a3, type: 2}
+    sensitivityScale: 1
+  - displayName: B Balanced
+    movement: {fileID: 11400000, guid: 77095689537faaf44a2bb4d14a6f41db, type: 2}
+    sensitivityScale: 1.5
+  - displayName: C Smooth
+    movement: {fileID: 11400000, guid: 1407034251783fa4785b7fe37299bf33, type: 2}
+    sensitivityScale: 1.5
+  showOverlay: 1
+  applySpeedThreshold: 0.05
 --- !u!1 &1971840990
 GameObject:
   m_ObjectHideFlags: 0

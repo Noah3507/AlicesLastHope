@@ -20,6 +20,8 @@ namespace AlicesLastHope.Editor
         public const string ModelPath = "Assets/ThirdParty/Quaternius/UniversalAnimationLibrary/UAL1_Standard.fbx";
         public const string MovementTuningPath = "Assets/_Game/Data/Player/PlayerMovementTuning.asset";
         public const string CameraTuningPath = "Assets/_Game/Data/Player/PlayerCameraTuning.asset";
+        public const string BalancedPresetPath = "Assets/_Game/Data/Player/Presets/PlayerMovementTuning_Balanced.asset";
+        public const string SmoothPresetPath = "Assets/_Game/Data/Player/Presets/PlayerMovementTuning_Smooth.asset";
         public const string ControllerPath = "Assets/_Game/Animation/Player/PlayerLocomotion.controller";
         public const string PlayerPrefabPath = "Assets/_Game/Prefabs/Player/Player.prefab";
         public const string CameraRigPrefabPath = "Assets/_Game/Prefabs/Player/PlayerCameraRig.prefab";
@@ -60,6 +62,7 @@ namespace AlicesLastHope.Editor
             ConfigureModelImport(log);
             var movement = EnsureAsset<PlayerMovementTuning>(MovementTuningPath, log);
             var cameraTuning = EnsureAsset<PlayerCameraTuning>(CameraTuningPath, log);
+            EnsureComparisonPresets(log);
             var controller = BuildAnimatorController(overwrite, log);
             var player = BuildPlayerPrefab(overwrite, movement, cameraTuning, controller, log);
             var rig = BuildCameraRigPrefab(overwrite, cameraTuning, log);
@@ -122,6 +125,102 @@ namespace AlicesLastHope.Editor
             AssetDatabase.CreateAsset(asset, path);
             log.AppendLine("Created " + path);
             return asset;
+        }
+
+        /// <summary>
+        /// 조작감 비교용 프리셋(B Balanced, C Smooth). 확정 기획값이 아니다(Q-020). 이미 있으면 보존한다.
+        /// </summary>
+        public static void EnsureComparisonPresets(System.Text.StringBuilder log)
+        {
+            EnsurePreset(BalancedPresetPath, 0.10f, 0.12f, 0.18f, 0.7f, log);
+            EnsurePreset(SmoothPresetPath, 0.15f, 0.18f, 0.25f, 0.8f, log);
+        }
+
+        static void EnsurePreset(string path, float accel, float decel, float turn180, float airTime, System.Text.StringBuilder log)
+        {
+            if (AssetDatabase.LoadAssetAtPath<PlayerMovementTuning>(path) != null) { log.AppendLine("Kept " + path); return; }
+            EnsureFolder(Path.GetDirectoryName(path));
+            var t = ScriptableObject.CreateInstance<PlayerMovementTuning>();
+            t.walkAccelTime = accel;
+            t.walkDecelTime = decel;
+            t.turn180Time = turn180;
+            t.jumpAirTime = airTime;
+            t.moveDirectionFollowsFacing = true;
+            AssetDatabase.CreateAsset(t, path);
+            log.AppendLine("Created " + path);
+        }
+
+        /// <summary>
+        /// 기존 프리팹과 테스트 씬을 다시 만들지 않고 계단 보정 컴포넌트와 개발용 프리셋 전환기만 추가한다.
+        /// </summary>
+        [MenuItem("AlicesLastHope/Dev/Player Prototype/Apply Non-destructive Updates")]
+        public static string ApplyNonDestructiveUpdates()
+        {
+            var log = new System.Text.StringBuilder();
+            EnsureComparisonPresets(log);
+
+            var contents = PrefabUtility.LoadPrefabContents(PlayerPrefabPath);
+            try
+            {
+                if (contents.GetComponent<GroundStepSmoother>() == null)
+                {
+                    AddStepSmoother(contents);
+                    PrefabUtility.SaveAsPrefabAsset(contents, PlayerPrefabPath);
+                    log.AppendLine("Added GroundStepSmoother to " + PlayerPrefabPath);
+                }
+                else log.AppendLine("GroundStepSmoother already on " + PlayerPrefabPath);
+            }
+            finally { PrefabUtility.UnloadPrefabContents(contents); }
+
+            var scene = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
+            if (Object.FindFirstObjectByType<DevTuningPresetSwitcher>() == null)
+            {
+                var dev = GameObject.Find("DevTools") ?? new GameObject("DevTools");
+                AddPresetSwitcher(dev, Object.FindFirstObjectByType<PlayerController>(), Object.FindFirstObjectByType<PlayerCameraController>());
+                EditorSceneManager.MarkSceneDirty(scene);
+                EditorSceneManager.SaveScene(scene);
+                log.AppendLine("Added DevTuningPresetSwitcher to " + ScenePath);
+            }
+            else log.AppendLine("DevTuningPresetSwitcher already in " + ScenePath);
+            AssetDatabase.SaveAssets();
+            Debug.Log("[PlayerPrototypeBuilder] " + log);
+            return log.ToString();
+        }
+
+        static void AddStepSmoother(GameObject root)
+        {
+            var smoother = root.AddComponent<GroundStepSmoother>();
+            SetRef(smoother, "controller", root.GetComponent<PlayerController>());
+            var so = new SerializedObject(smoother);
+            var targets = so.FindProperty("targets");
+            targets.arraySize = 2;
+            targets.GetArrayElementAtIndex(0).objectReferenceValue = root.transform.Find("CameraPivot");
+            targets.GetArrayElementAtIndex(1).objectReferenceValue = root.transform.Find("Visual");
+            so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        static void AddPresetSwitcher(GameObject host, PlayerController player, PlayerCameraController camController)
+        {
+            var switcher = host.AddComponent<DevTuningPresetSwitcher>();
+            SetRef(switcher, "player", player);
+            SetRef(switcher, "playerCamera", camController);
+            var so = new SerializedObject(switcher);
+            var presets = so.FindProperty("presets");
+            var entries = new (string name, string path, float sensitivity)[]
+            {
+                ("A Original", MovementTuningPath, 1f),
+                ("B Balanced", BalancedPresetPath, 1.5f),
+                ("C Smooth", SmoothPresetPath, 1.5f),
+            };
+            presets.arraySize = entries.Length;
+            for (int i = 0; i < entries.Length; i++)
+            {
+                var e = presets.GetArrayElementAtIndex(i);
+                e.FindPropertyRelative("displayName").stringValue = entries[i].name;
+                e.FindPropertyRelative("movement").objectReferenceValue = AssetDatabase.LoadAssetAtPath<PlayerMovementTuning>(entries[i].path);
+                e.FindPropertyRelative("sensitivityScale").floatValue = entries[i].sensitivity;
+            }
+            so.ApplyModifiedPropertiesWithoutUndo();
         }
 
         // ---------------------------------------------------------------- Animator
@@ -283,6 +382,7 @@ namespace AlicesLastHope.Editor
             var fade = visual.gameObject.AddComponent<CameraProximityFade>();
             SetRef(fade, "tuning", cameraTuning);
             SetRef(fade, "pivot", pivot);
+            AddStepSmoother(root);
 
             var prefab = PrefabUtility.SaveAsPrefabAsset(root, PlayerPrefabPath);
             Object.DestroyImmediate(root);
@@ -358,6 +458,7 @@ namespace AlicesLastHope.Editor
             SetRef(respawn, "player", player.GetComponent<PlayerController>());
             SetRef(respawn, "playerCamera", camController);
             SetRef(respawn, "spawnPoint", spawn);
+            AddPresetSwitcher(dev, player.GetComponent<PlayerController>(), camController);
 
             levelRoot = new GameObject("Level").transform;
             BuildLevel();

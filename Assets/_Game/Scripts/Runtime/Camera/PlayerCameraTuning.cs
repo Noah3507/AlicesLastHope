@@ -41,6 +41,8 @@ namespace AlicesLastHope.PlayerCamera
         [Min(0f)] public float minDistance = 0.3f;
         [Tooltip("장애물 해소 후 원래 거리로 돌아가는 시간 s (임시)")]
         [Min(0f)] public float collisionReturnTime = 0.3f;
+        [Tooltip("벽에 가려질 때 카메라를 당기는 감쇠 시간 s (임시, Q-022). 0이면 한 프레임에 당긴다(기존). 값이 크면 부드럽지만 벽 안쪽이 잠깐 보일 수 있다.")]
+        [Min(0f)] public float collisionPullInTime = 0f;
 
         [Header("근접 반투명")]
         [Tooltip("반투명이 시작되는 거리 m (기획 답변 1m). 회전 중심과 카메라 사이 거리 기준(임시 해석 Q-008).")]
