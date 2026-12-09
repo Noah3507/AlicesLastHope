@@ -7,7 +7,7 @@
 `Assets/_Game/Prefabs/Player/Player.prefab` (태그 `Player`)
 
 ```
-Player                CharacterController, PlayerController, PlayerInputReader
+Player                CharacterController, PlayerController, PlayerInputReader, GroundStepSmoother
 ├─ CameraPivot        발 기준 (0, 1, 0). 카메라 궤도 중심
 └─ Visual             PlayerAnimatorBridge, CameraProximityFade
    └─ (모델)          Animator(applyRootMotion = false), SkinnedMeshRenderer
@@ -32,13 +32,15 @@ PlayerCameraRig
 | `PlayerController` | -50 | 지상 속도·회전, 점프, 코요테 타임, 공중 이동, 천장·벽 처리. `Simulate(dt)`로 1 스텝을 진행한다(`ManualSimulation`이면 테스트가 직접 호출). 이벤트 `Jumped`, `Landed`. `Teleport(pos, yaw)`. |
 | `LocomotionMath`, `JumpMath` | - | 프레임률과 무관한 순수 계산(카메라 기준 이동, 지상 속도 단계, 공중 속도 단계, 중력·초기 속도). EditMode 테스트 대상. |
 | `PlayerCameraController` | -40 | Orbital Follow 축과 Deoccluder를 튜닝 값으로 설정하고 마우스 입력, 시점 정리를 처리한다. `AddLookInput`, `BeginRecenter`, `SnapBehind(yaw)`. |
+| `GroundStepSmoother` | -30 | 지상에서 계단을 오르내릴 때 루트의 순간 높이 변화를 CameraPivot과 Visual에서만 부드럽게 만든다(시간 상수 0.08초, 최대 0.45m). 경사로·공중·순간 이동에는 적용하지 않는다. 이동·충돌 판정은 바꾸지 않는다. |
 | `PlayerAnimatorBridge` | 10 | Controller 상태를 Animator 파라미터로 옮긴다. |
 | `CameraProximityFade` | 1000 | 카메라가 CameraPivot에 가까우면 Visual 아래 Renderer를 반투명하게 한다. |
-| `DevFallRespawn`, `DevCursorLock` | - | 테스트 씬 전용(Q-013, Q-014). 실제 게임에서 쓰지 않는다. |
+| `DevFallRespawn`, `DevCursorLock`, `DevTuningPresetSwitcher` | - | 테스트 씬 전용(Q-013, Q-014, Q-020). 실제 게임에서 쓰지 않는다. |
 
 ### 이동 처리 요약
 
-- 지상: 속력만 가감속한다(0↔3.5 구간 70m/s², 3.5↔6 구간 25m/s²). 방향은 입력 방향으로 즉시 바뀌고, 몸은 180도/0.1초 속도로 회전한다(Q-018).
+- 지상: 속력만 가감속한다(Original: 0↔3.5 구간 70m/s², 3.5↔6 구간 25m/s²). 이동 방향은 기본적으로 입력 방향으로 즉시 바뀌고 몸은 180도/`turn180Time` 속도로 돈다. `moveDirectionFollowsFacing`을 켜면 이동 중에는 이동 방향도 몸과 같은 속도로 돈다(비교용, Q-020).
+- 계단 하강: 지상 이동 중 바닥 접촉을 잃으면 마지막으로 서 있던 면에서 `groundSnapDistance`(0.35m) 이내의 걸을 수 있는 바닥에 붙인다. 점프 중에는 쓰지 않고, 그보다 깊으면 실제 낙하(코요테 타임 적용)다(Q-019).
 - 점프: g = 8h/T², v0 = 4h/T. 수직 이동은 등가속도 식(`v·dt − ½g·dt²`)으로 적분해 30/60/144fps에서 같은 높이가 나온다.
 - 공중: 상한 = max(도약 속력, 3.5)(Q-004). 입력 방향으로 속력을 유지한 채 각속도 a/v로 회전하고, 방향이 맞은 뒤에만 상한까지 가속한다(Q-005). 입력이 없으면 속도를 유지한다. 몸은 실제 수평 속도 방향을 본다.
 - 벽: 공중에서 옆면에 닿으면 수평 속도를 실제 이동량으로 줄여 벽 쪽 속도가 쌓이지 않게 한다.
@@ -74,15 +76,32 @@ PlayerCameraRig
 | 공중 방향 갱신 최소 속도 | 0.1 m/s | 임시 | `airDirectionMinSpeed` |
 | 턱 / 경사 | 0.3 m / 45° | 임시(Q-009) | `stepOffset/slopeLimit` |
 | 지면 밀착 속도 | 2 m/s | 임시 | `groundStickSpeed` |
+| 계단 하강 스냅 거리 | 0.35 m | 임시(Q-019) | `groundSnapDistance` |
+| 이동 방향이 몸 회전을 따름 | 끔 | 임시(Q-020) | `moveDirectionFollowsFacing` |
 | 캐릭터 높이 / 반지름 / skin | 1.4 / 0.25 / 0.025 m | 명세 / 임시 / 임시 | `height/radius/skinWidth` |
 | 카메라 중심 높이 / 거리 | 1 / 4 m | 답변 | `PlayerCameraTuning.pivotHeight/distance` |
 | 수직 각도 범위 / 기본 | -10~60° / 15° | 답변 | `minPitch/maxPitch/defaultPitch` |
 | 시점 정리 시간 | 0.2 s | 답변 | `recenterTime` |
-| 마우스 감도 | 0.1 °/px | 임시 | `mouseSensitivity`, `invertY` |
+| 마우스 감도 | 0.1 °/px × 배율 | 임시(Q-021) | `mouseSensitivity`, `invertY`, `PlayerCameraController.SensitivityScale`(설정 메뉴 연결 지점, 기본 1) |
 | FOV / Near Clip | 60° / 0.05 m | 임시 | `fieldOfView/nearClipPlane` |
 | 충돌 반경 / 최소 거리 / 복귀 | 0.2 m / 0.3 m / 0.3 s | 임시 | `collisionRadius/minDistance/collisionReturnTime` |
+| 벽 당김 감쇠 | 0 s | 임시(Q-022) | `collisionPullInTime` |
 | 반투명 시작 / 최대 거리 | 1 / 0.5 m | 답변 / 임시 | `fadeStartDistance/fadeFullDistance` |
 | 최소 불투명도 / 전환 시간 | 0.3 / 0.1 s | 임시 | `minOpacity/fadeTime` |
+
+## 조작감 비교 프리셋 (확정 기획값 아님, Q-020)
+
+같은 `PlayerController`에 다른 `PlayerMovementTuning` 에셋을 넣는 방식이다. 이동 코드는 하나다.
+
+| 프리셋 | 에셋 | 가속 | 감속 | 180도 회전 | 체공 | 공중 가속 | 이동 방향 | 마우스 배율 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| A Original | `Data/Player/PlayerMovementTuning.asset` | 0.05 s | 0.05 s | 0.1 s | 0.6 s | 35 m/s² | 즉시 | ×1.0 |
+| B Balanced | `Data/Player/Presets/PlayerMovementTuning_Balanced.asset` | 0.10 s | 0.12 s | 0.18 s | 0.7 s | 17.5 m/s² | 몸 따라감 | ×1.5 |
+| C Smooth | `Data/Player/Presets/PlayerMovementTuning_Smooth.asset` | 0.15 s | 0.18 s | 0.25 s | 0.8 s | 11.7 m/s² | 몸 따라감 | ×1.5 |
+
+세 프리셋 모두 걷기 3.5 / 달리기 6 m/s, 점프 1m, 코요테 0.1초, 걷기↔달리기 0.1초다. 공중 가속은 승인 규칙(지상 가속 × 0.5)을 따르므로 지상 가속이 느린 프리셋은 공중 방향 전환도 느려진다.
+
+테스트 씬 키(개발용, 실제 입력 액션과 무관): F1/F2/F3 프리셋, F4 이동 방향 방식 토글, F5 마우스 배율 ×1.0/×1.5 토글, F7 카메라 벽 당김 감쇠 0/0.05초 토글, F6 안내 숨기기. 프리셋은 지상에서 멈춘 상태에서 적용된다. F4·F5·F7은 원본 에셋을 바꾸지 않는다. 프리셋 에셋 값을 Inspector에서 고치면 그 에셋 자체가 바뀐다.
 
 ## Animator
 
@@ -105,7 +124,7 @@ PlayerCameraRig
 4. 셰이더가 URP Lit이 아니면 `CameraProximityFade`가 경고를 출력하고 그림자만 남기는 대체 처리를 한다.
 5. 클립을 바꾸면 Blend Tree 임계값과 재생 속도를 새 클립의 이동 속도에 맞춘다.
 
-`AlicesLastHope > Dev > Player Prototype > Build Missing Assets`는 없는 에셋만 만든다. `Rebuild All (Overwrite)`는 Animator·프리팹·테스트 씬을 다시 생성해 수동 변경을 덮어쓰므로 모델 교체 후에는 쓰지 않는다(튜닝 에셋은 항상 보존).
+`AlicesLastHope > Dev > Player Prototype > Build Missing Assets`는 없는 에셋만 만든다. `Apply Non-destructive Updates`는 기존 프리팹과 씬을 다시 만들지 않고 비교 프리셋, `GroundStepSmoother`, `DevTuningPresetSwitcher`만 추가한다. `Rebuild All (Overwrite)`는 Animator·프리팹·테스트 씬을 다시 생성해 수동 변경을 덮어쓰므로 모델 교체 후에는 쓰지 않는다(튜닝 에셋은 항상 보존).
 
 ## 카메라 설정
 
