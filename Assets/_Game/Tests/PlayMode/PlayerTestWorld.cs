@@ -1,0 +1,84 @@
+using System.Collections.Generic;
+using AlicesLastHope.Player;
+using UnityEngine;
+
+namespace AlicesLastHope.Tests.PlayMode
+{
+    /// <summary>
+    /// PlayMode 테스트용 최소 월드. 실제 CharacterController와 PlayerController를 쓰고,
+    /// Simulate(dt)를 고정 deltaTime으로 직접 호출한다(렌더링 FPS가 아닌 시뮬레이션 프레임률).
+    /// </summary>
+    public sealed class PlayerTestWorld
+    {
+        readonly List<Object> created = new();
+        public PlayerController Player { get; private set; }
+        public PlayerMovementTuning Tuning { get; private set; }
+
+        public static PlayerTestWorld Create(Vector3 spawn, float yaw = 0f)
+        {
+            var world = new PlayerTestWorld();
+            world.Box("Ground", new Vector3(0, -0.5f, 0), new Vector3(200, 1, 200));
+            world.Tuning = ScriptableObject.CreateInstance<PlayerMovementTuning>();
+            world.created.Add(world.Tuning);
+
+            var go = new GameObject("TestPlayer") { tag = "Player" };
+            world.created.Add(go);
+            go.transform.SetPositionAndRotation(spawn, Quaternion.Euler(0f, yaw, 0f));
+            go.AddComponent<CharacterController>();
+            world.Player = go.AddComponent<PlayerController>();
+            world.Player.ManualSimulation = true;
+            world.Player.SetTuning(world.Tuning);
+            Physics.SyncTransforms();
+            return world;
+        }
+
+        public GameObject Box(string name, Vector3 center, Vector3 size, Quaternion? rotation = null)
+        {
+            var box = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            box.name = name;
+            box.transform.SetPositionAndRotation(center, rotation ?? Quaternion.identity);
+            box.transform.localScale = size;
+            created.Add(box);
+            Physics.SyncTransforms();
+            return box;
+        }
+
+        public void Track(Object o) => created.Add(o);
+
+        /// <summary>명령을 유지한 채 seconds 동안 시뮬레이션한다. 점프 입력은 첫 단계에서만 전달된다.</summary>
+        public void Run(PlayerCommand command, float seconds, float dt, System.Action<float> afterStep = null)
+        {
+            int steps = Mathf.RoundToInt(seconds / dt);
+            for (int i = 0; i < steps; i++)
+            {
+                var c = command;
+                c.jumpPressed = command.jumpPressed && i == 0;
+                Player.SetCommand(c);
+                Player.Simulate(dt);
+                afterStep?.Invoke((i + 1) * dt);
+            }
+        }
+
+        /// <summary>착지할 때까지 첫 바닥 접촉을 기다린다.</summary>
+        public void Settle(float dt = 1f / 60f)
+        {
+            for (int i = 0; i < 120 && !Player.IsGrounded; i++)
+            {
+                Player.SetCommand(default);
+                Player.Simulate(dt);
+            }
+            Player.SetCommand(default);
+            for (int i = 0; i < 10; i++) Player.Simulate(dt);
+        }
+
+        public static PlayerCommand Move(Vector3 direction, bool sprint = false, bool jump = false)
+            => new PlayerCommand { move = direction, sprint = sprint, jumpPressed = jump };
+
+        public void Destroy()
+        {
+            foreach (var o in created)
+                if (o != null) Object.DestroyImmediate(o);
+            created.Clear();
+        }
+    }
+}
