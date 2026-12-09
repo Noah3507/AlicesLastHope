@@ -1,0 +1,235 @@
+using System;
+using UnityEngine;
+
+namespace AlicesLastHope.Player
+{
+    /// <summary>
+    /// 한 프레임 동안 플레이어에게 주는 이동 명령. 키보드 입력과 테스트 코드가 같은 경로로 주입한다.
+    /// </summary>
+    public struct PlayerCommand
+    {
+        /// <summary>월드 기준 수평 이동 방향. 크기 0~1.</summary>
+        public Vector3 move;
+        /// <summary>달리기 키를 누르고 있는지.</summary>
+        public bool sprint;
+        /// <summary>이번 프레임에 점프 키를 새로 눌렀는지. 누르고 있는 상태가 아니다.</summary>
+        public bool jumpPressed;
+    }
+
+    /// <summary>
+    /// CharacterController 기반 플레이어 이동·점프. 입력 장치, 카메라, 모델·애니메이션에 의존하지 않는다.
+    /// 매 프레임 <see cref="SetCommand"/>로 명령을 받고 <see cref="Simulate"/>에서 한 번만 이동을 처리한다.
+    /// </summary>
+    [DefaultExecutionOrder(-50)]
+    [RequireComponent(typeof(CharacterController))]
+    public sealed class PlayerController : MonoBehaviour
+    {
+        [SerializeField] PlayerMovementTuning tuning;
+
+        [Tooltip("켜면 Update에서 이동하지 않는다. 테스트가 고정 deltaTime으로 Simulate를 직접 호출할 때 사용한다.")]
+        [SerializeField] bool manualSimulation;
+
+        CharacterController controller;
+        PlayerCommand command;
+        Vector3 horizontalVelocity;
+        float verticalVelocity;
+        float groundSpeed;
+        Vector3 lastMoveDirection = Vector3.forward;
+        bool grounded;
+        bool jumpUsed;
+        float timeSinceGrounded;
+        float airSpeedCap;
+        float facingYaw;
+
+        /// <summary>점프를 시작한 순간 발생한다. 코요테 점프 포함.</summary>
+        public event Action Jumped;
+        /// <summary>공중에서 착지한 순간 발생한다.</summary>
+        public event Action Landed;
+
+        public PlayerMovementTuning Tuning => tuning;
+        public bool IsGrounded => grounded;
+        public Vector3 HorizontalVelocity => horizontalVelocity;
+        public float HorizontalSpeed => horizontalVelocity.magnitude;
+        public float VerticalVelocity => verticalVelocity;
+        public float FacingYaw => facingYaw;
+        public float AirSpeedCap => airSpeedCap;
+        /// <summary>마지막으로 시작한 점프의 발 높이(월드 y).</summary>
+        public float LastJumpStartY { get; private set; }
+        public bool ManualSimulation { get => manualSimulation; set => manualSimulation = value; }
+
+        void Awake()
+        {
+            controller = GetComponent<CharacterController>();
+            facingYaw = transform.eulerAngles.y;
+            lastMoveDirection = Quaternion.Euler(0f, facingYaw, 0f) * Vector3.forward;
+            ApplyTuningToController();
+        }
+
+        /// <summary>튜닝 에셋을 교체한다. 테스트와 런타임 조정에 사용한다.</summary>
+        public void SetTuning(PlayerMovementTuning newTuning)
+        {
+            tuning = newTuning;
+            ApplyTuningToController();
+        }
+
+        /// <summary>캡슐 치수를 튜닝 값에 맞춘다. 발 위치는 transform 원점이다.</summary>
+        public void ApplyTuningToController()
+        {
+            if (tuning == null) return;
+            if (controller == null) controller = GetComponent<CharacterController>();
+            controller.height = tuning.height;
+            controller.radius = tuning.radius;
+            controller.skinWidth = tuning.skinWidth;
+            controller.center = new Vector3(0f, tuning.height * 0.5f + tuning.skinWidth, 0f);
+            controller.stepOffset = tuning.stepOffset;
+            // CharacterController는 정확히 한계 각도인 경사를 막는다. 튜닝 값을 "이하 허용"으로 해석하도록 여유를 둔다(Q-009 임시 해석).
+            controller.slopeLimit = tuning.slopeLimit + SlopeLimitInclusiveMargin;
+            controller.minMoveDistance = 0f;
+        }
+
+        const float SlopeLimitInclusiveMargin = 1f;
+
+        /// <summary>다음 Simulate에 쓸 명령. 점프 입력은 다음 Simulate 한 번에서만 처리되고 저장되지 않는다.</summary>
+        public void SetCommand(PlayerCommand newCommand)
+        {
+            bool jump = command.jumpPressed || newCommand.jumpPressed;
+            command = newCommand;
+            command.jumpPressed = jump;
+        }
+
+        void Update()
+        {
+            if (!manualSimulation) Simulate(Time.deltaTime);
+        }
+
+        /// <summary>
+        /// 이동 한 단계. 수직 운동은 등가속도 해석해(y += v·dt − ½g·dt²)를 써서 프레임률과 관계없이
+        /// 같은 점프 궤적을 따른다.
+        /// </summary>
+        public void Simulate(float dt)
+        {
+            if (tuning == null || dt <= 0f || !controller.enabled) return;
+
+            bool jumpPressed = command.jumpPressed;
+            command.jumpPressed = false;
+
+            if (!grounded) timeSinceGrounded += dt;
+
+            // 점프: 이번 프레임에 새로 누른 입력만 처리한다. 착지 전 입력은 저장하지 않는다(점프 버퍼 없음).
+            bool canJump = !jumpUsed && (grounded || timeSinceGrounded <= tuning.coyoteTime);
+            if (jumpPressed && canJump) StartJump();
+
+            Vector3 move = command.move;
+            move.y = 0f;
+            if (move.sqrMagnitude > 1f) move.Normalize();
+            bool hasInput = move.sqrMagnitude > 1e-6f;
+
+            Vector3 displacement;
+            if (grounded)
+            {
+                float target = hasInput ? (command.sprint ? tuning.runSpeed : tuning.walkSpeed) * move.magnitude : 0f;
+                if (hasInput) lastMoveDirection = move.normalized;
+                groundSpeed = LocomotionMath.StepGroundSpeed(groundSpeed, target, tuning, dt);
+                horizontalVelocity = lastMoveDirection * groundSpeed;
+
+                float stick = tuning.groundStickSpeed + groundSpeed * Mathf.Tan(tuning.slopeLimit * Mathf.Deg2Rad);
+                verticalVelocity = 0f;
+                displacement = horizontalVelocity * dt + Vector3.down * (stick * dt);
+            }
+            else
+            {
+                horizontalVelocity = LocomotionMath.StepAirVelocity(horizontalVelocity, move, airSpeedCap,
+                    tuning.AirAcceleration, tuning.airDirectionMinSpeed, dt);
+                float g = tuning.Gravity;
+                float dy = verticalVelocity * dt - 0.5f * g * dt * dt;
+                verticalVelocity = Mathf.Max(verticalVelocity - g * dt, -tuning.maxFallSpeed);
+                displacement = horizontalVelocity * dt + Vector3.up * dy;
+            }
+
+            Vector3 before = transform.position;
+            CollisionFlags flags = controller.Move(displacement);
+            Vector3 actual = transform.position - before;
+
+            bool wasGrounded = grounded;
+            grounded = (flags & CollisionFlags.Below) != 0 && verticalVelocity <= 0f;
+
+            if (!grounded)
+            {
+                if ((flags & CollisionFlags.Above) != 0 && verticalVelocity > 0f)
+                    verticalVelocity = 0f; // 천장 충돌: 상승 중단
+
+                if ((flags & CollisionFlags.Sides) != 0)
+                {
+                    // 벽에 막힌 성분은 제거해 공중에서 속도가 벽 안쪽으로 쌓이지 않게 한다.
+                    Vector3 actualPlanar = new Vector3(actual.x, 0f, actual.z) / dt;
+                    if (actualPlanar.magnitude < horizontalVelocity.magnitude)
+                        horizontalVelocity = actualPlanar;
+                }
+            }
+
+            if (grounded)
+            {
+                timeSinceGrounded = 0f;
+                jumpUsed = false;
+                verticalVelocity = 0f;
+                if (!wasGrounded)
+                {
+                    groundSpeed = horizontalVelocity.magnitude;
+                    if (groundSpeed > 1e-4f) lastMoveDirection = horizontalVelocity / groundSpeed;
+                    Landed?.Invoke();
+                }
+            }
+            else if (wasGrounded && !jumpUsed)
+            {
+                // 점프 없이 발판에서 떨어짐: 같은 공중 규칙 적용(임시 해석 Q-006), 코요테 시간 시작.
+                timeSinceGrounded = 0f;
+                verticalVelocity = 0f;
+                airSpeedCap = LocomotionMath.AirSpeedCap(horizontalVelocity.magnitude, tuning);
+            }
+
+            UpdateFacing(hasInput ? move : Vector3.zero, dt);
+        }
+
+        void StartJump()
+        {
+            jumpUsed = true;
+            grounded = false;
+            verticalVelocity = tuning.JumpVelocity;
+            airSpeedCap = LocomotionMath.AirSpeedCap(horizontalVelocity.magnitude, tuning);
+            LastJumpStartY = transform.position.y;
+            Jumped?.Invoke();
+        }
+
+        void UpdateFacing(Vector3 move, float dt)
+        {
+            Vector3 faceDirection;
+            if (grounded)
+                faceDirection = move; // 지상: 입력 방향을 바라본다. 입력이 없으면 마지막 방향 유지.
+            else
+                faceDirection = horizontalVelocity.magnitude >= tuning.airDirectionMinSpeed ? horizontalVelocity : Vector3.zero;
+
+            if (faceDirection.sqrMagnitude > 1e-6f)
+                facingYaw = LocomotionMath.StepYaw(facingYaw, LocomotionMath.YawOf(faceDirection), tuning.TurnRate * dt);
+            transform.rotation = Quaternion.Euler(0f, facingYaw, 0f);
+        }
+
+        /// <summary>위치와 방향을 즉시 바꾸고 속도·공중·점프 상태를 초기화한다(개발용 복귀, 구간 시작).</summary>
+        public void Teleport(Vector3 position, float yaw)
+        {
+            controller.enabled = false;
+            transform.SetPositionAndRotation(position, Quaternion.Euler(0f, yaw, 0f));
+            controller.enabled = true;
+            Physics.SyncTransforms();
+            command = default;
+            horizontalVelocity = Vector3.zero;
+            verticalVelocity = 0f;
+            groundSpeed = 0f;
+            grounded = false;
+            jumpUsed = true; // 공중에서 시작하므로 착지 전 코요테 점프를 막는다.
+            timeSinceGrounded = float.MaxValue;
+            airSpeedCap = tuning != null ? tuning.airStandingMaxSpeed : 0f;
+            facingYaw = yaw;
+            lastMoveDirection = Quaternion.Euler(0f, yaw, 0f) * Vector3.forward;
+        }
+    }
+}
