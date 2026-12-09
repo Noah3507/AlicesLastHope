@@ -1,0 +1,31 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ab00e815fb5ce1a4293585d15e080f92, type: 3}
+  m_Name: PlayerCameraTuning
+  m_EditorClassIdentifier: AlicesLastHope.Runtime::AlicesLastHope.PlayerCamera.PlayerCameraTuning
+  pivotHeight: 1
+  distance: 4
+  minPitch: -10
+  maxPitch: 60
+  defaultPitch: 15
+  recenterTime: 0.2
+  mouseSensitivity: 0.1
+  invertY: 0
+  fieldOfView: 60
+  nearClipPlane: 0.05
+  collisionRadius: 0.2
+  minDistance: 0.3
+  collisionReturnTime: 0.3
+  fadeStartDistance: 1
+  fadeFullDistance: 0.5
+  minOpacity: 0.3
+  fadeTime: 0.1
