@@ -1,6 +1,6 @@
 # 플레이어 시스템 (Phase 1: 이동·점프·3인칭 카메라)
 
-승인 근거는 [DESIGN_DECISIONS.md](../DESIGN_DECISIONS.md)의 DD-005~DD-017이다. 임시 해석은 [OPEN_QUESTIONS.md](../OPEN_QUESTIONS.md)의 Q-002~Q-018에 있다. 이 문서는 현재 코드에 구현된 내용만 다룬다.
+승인 근거는 [DESIGN_DECISIONS.md](../DESIGN_DECISIONS.md)의 DD-005~DD-019이다(현재 조작감 개발 기준은 DD-018). 임시 해석은 [OPEN_QUESTIONS.md](../OPEN_QUESTIONS.md)의 Q-002~Q-024에 있다. 이 문서는 현재 코드에 구현된 내용만 다룬다.
 
 ## 프리팹 구조
 
@@ -40,7 +40,7 @@ PlayerCameraRig
 ### 이동 처리 요약
 
 - 지상: 속력만 가감속한다(Original: 0↔3.5 구간 70m/s², 3.5↔6 구간 25m/s²). 이동 방향은 기본적으로 입력 방향으로 즉시 바뀌고 몸은 180도/`turn180Time` 속도로 돈다. `moveDirectionFollowsFacing`을 켜면 이동 중에는 이동 방향도 몸과 같은 속도로 돈다(비교용, Q-020).
-- 계단 하강: 지상 이동 중 바닥 접촉을 잃으면 마지막으로 서 있던 면에서 `groundSnapDistance`(0.35m) 이내의 걸을 수 있는 바닥에 붙인다. 점프 중에는 쓰지 않고, 그보다 깊으면 실제 낙하(코요테 타임 적용)다(Q-019).
+- 계단 하강(실측 한계: 걷기 약 0.40m, 달리기 약 0.36m. 0.35m 스냅 거리에 모서리를 넘어가는 높이가 더해진다, Q-019): 지상 이동 중 바닥 접촉을 잃으면 마지막으로 서 있던 면에서 `groundSnapDistance`(0.35m) 이내의 걸을 수 있는 바닥에 붙인다. 점프 중에는 쓰지 않고, 그보다 깊으면 실제 낙하(코요테 타임 적용)다(Q-019).
 - 점프: g = 8h/T², v0 = 4h/T. 수직 이동은 등가속도 식(`v·dt − ½g·dt²`)으로 적분해 30/60/144fps에서 같은 높이가 나온다.
 - 공중: 상한 = max(도약 속력, 3.5)(Q-004). 입력 방향으로 속력을 유지한 채 각속도 a/v로 회전하고, 방향이 맞은 뒤에만 상한까지 가속한다(Q-005). 입력이 없으면 속도를 유지한다. 몸은 실제 수평 속도 방향을 본다.
 - 벽: 공중에서 옆면에 닿으면 수평 속도를 실제 이동량으로 줄여 벽 쪽 속도가 쌓이지 않게 한다.
@@ -60,37 +60,38 @@ PlayerCameraRig
 
 ## 튜닝 데이터
 
-`Assets/_Game/Data/Player/`의 ScriptableObject를 Inspector에서 바꾼다. 코드 기본값과 에셋 값은 같다.
+`Assets/_Game/Data/Player/`의 ScriptableObject를 Inspector에서 바꾼다.
 
-| 값 | 초기값 | 출처 | 필드 |
-| --- | --- | --- | --- |
-| 걷기 / 달리기 속도 | 3.5 / 6 m/s | 명세 | `PlayerMovementTuning.walkSpeed/runSpeed` |
-| 걷기 가속 / 감속 | 0.05 / 0.05 s | 명세 / 임시 | `walkAccelTime/walkDecelTime` |
-| 걷기↔달리기 | 0.1 / 0.1 s | 임시 | `walkToRunTime/runToWalkTime` |
-| 지상 180도 회전 | 0.1 s | 답변 | `turn180Time` |
-| 점프 높이 / 체공 | 1 m / 0.6 s | 답변 | `jumpHeight/jumpAirTime` |
-| 코요테 타임 | 0.1 s | 명세(답변으로 유지) | `coyoteTime` |
-| 최대 낙하 속도 | 30 m/s | 임시(점프 궤적에는 영향 없음: 점프 중 최대 6.67m/s) | `maxFallSpeed` |
-| 공중 가속 비율 | 0.5 (≈35 m/s²) | 답변 | `airAccelRatio` |
-| 제자리 점프 공중 상한 | 3.5 m/s | 답변 | `airStandingMaxSpeed` |
-| 공중 방향 갱신 최소 속도 | 0.1 m/s | 임시 | `airDirectionMinSpeed` |
-| 턱 / 경사 | 0.3 m / 45° | 임시(Q-009) | `stepOffset/slopeLimit` |
-| 지면 밀착 속도 | 2 m/s | 임시 | `groundStickSpeed` |
-| 계단 하강 스냅 거리 | 0.35 m | 임시(Q-019) | `groundSnapDistance` |
-| 이동 방향이 몸 회전을 따름 | 끔 | 임시(Q-020) | `moveDirectionFollowsFacing` |
-| 독립 공중 가속 사용 / 값 | 끔 / 35 m/s² | 잠정 예외(Q-023), D만 켬 | `useIndependentAirAcceleration`, `airAccelerationValue` |
-| 캐릭터 높이 / 반지름 / skin | 1.4 / 0.25 / 0.025 m | 명세 / 임시 / 임시 | `height/radius/skinWidth` |
-| 카메라 중심 높이 / 거리 | 1 / 4 m | 답변 | `PlayerCameraTuning.pivotHeight/distance` |
-| 수직 각도 범위 / 기본 | -10~60° / 15° | 답변 | `minPitch/maxPitch/defaultPitch` |
-| 시점 정리 시간 | 0.2 s | 답변 | `recenterTime` |
-| 마우스 감도 | 0.1 °/px × 배율 | 임시(Q-021) | `mouseSensitivity`, `invertY`, `PlayerCameraController.SensitivityScale`(설정 메뉴 연결 지점, 기본 1) |
-| FOV / Near Clip | 60° / 0.05 m | 임시 | `fieldOfView/nearClipPlane` |
-| 충돌 반경 / 최소 거리 / 복귀 | 0.2 m / 0.3 m / 0.3 s | 임시 | `collisionRadius/minDistance/collisionReturnTime` |
-| 벽 당김 감쇠 | 0 s | 임시(Q-022) | `collisionPullInTime` |
-| 반투명 시작 / 최대 거리 | 1 / 0.5 m | 답변 / 임시 | `fadeStartDistance/fadeFullDistance` |
-| 최소 불투명도 / 전환 시간 | 0.3 / 0.1 s | 임시 | `minOpacity/fadeTime` |
+**현재 개발 기준(DD-018):** `Player.prefab`의 `PlayerController.tuning`은 `Data/Player/Presets/PlayerMovementTuning_CandidateD.asset`(D)을 참조한다. 아래 표의 "개발 기준" 열이 실제 게임 기본값이다. "기획 원본" 열은 `Data/Player/PlayerMovementTuning.asset`(A)과 코드 기본값이며 비교·회귀 테스트용으로 보존한다. 최종 출시 밸런스가 아니며 최종 모델·애니메이션·실제 맵 통합 후 다시 검토할 수 있다.
 
-## 조작감 비교 프리셋 (확정 기획값 아님, Q-020)
+| 값 | 개발 기준 (D) | 기획 원본 (A) | 출처 | 필드 |
+| --- | --- | --- | --- | --- |
+| 걷기 / 달리기 속도 | 3.5 / 6 m/s | 3.5 / 6 m/s | 명세 | `PlayerMovementTuning.walkSpeed/runSpeed` |
+| 걷기 가속 / 감속 | 0.10 / 0.12 s | 0.05 / 0.05 s | DD-018 (원본: 명세 / 임시) | `walkAccelTime/walkDecelTime` |
+| 걷기↔달리기 | 0.1 / 0.1 s | 0.1 / 0.1 s | 임시 | `walkToRunTime/runToWalkTime` |
+| 지상 180도 회전 | 0.18 s | 0.1 s | DD-018 (원본: 답변) | `turn180Time` |
+| 점프 높이 / 체공 | 1 m / 0.7 s | 1 m / 0.6 s | DD-018 (원본: 답변) | `jumpHeight/jumpAirTime` |
+| 코요테 타임 | 0.1 s | 0.1 s | 명세(답변으로 유지) | `coyoteTime` |
+| 최대 낙하 속도 | 30 m/s | 30 m/s | 임시(점프 궤적에는 영향 없음) | `maxFallSpeed` |
+| 공중 가속 | 35 m/s² (독립값) | 지상 × 0.5 (≈35 m/s²) | DD-018 (원본: 답변, DD-010) | `useIndependentAirAcceleration`, `airAccelerationValue`, `airAccelRatio` |
+| 제자리 점프 공중 상한 | 3.5 m/s | 3.5 m/s | 답변 | `airStandingMaxSpeed` |
+| 공중 방향 갱신 최소 속도 | 0.1 m/s | 0.1 m/s | 임시 | `airDirectionMinSpeed` |
+| 턱 / 경사 | 0.3 m / 45° | 0.3 m / 45° | 임시(Q-009) | `stepOffset/slopeLimit` |
+| 지면 밀착 속도 | 2 m/s | 2 m/s | 임시 | `groundStickSpeed` |
+| 계단 하강 스냅 거리 | 0.35 m | 0.35 m | 임시(Q-019) | `groundSnapDistance` |
+| 이동 방향이 몸 회전을 따름 | 끔(즉시 전환) | 끔 | DD-018 | `moveDirectionFollowsFacing` |
+| 캐릭터 높이 / 반지름 / skin | 1.4 / 0.25 / 0.025 m | 같음 | 명세 / 임시 / 임시 | `height/radius/skinWidth` |
+| 카메라 중심 높이 / 거리 | 1 / 4 m | 1 / 4 m | 답변 | `PlayerCameraTuning.pivotHeight/distance` |
+| 수직 각도 범위 / 기본 | -10~60° / 15° | -10~60° / 15° | 답변 | `minPitch/maxPitch/defaultPitch` |
+| 시점 정리 시간 | 0.2 s | 0.2 s | 답변 | `recenterTime` |
+| 마우스 감도 | 0.1 °/px × 배율 | 0.1 °/px × 배율 | DD-018 (Q-021) | `mouseSensitivity`, `invertY`, `PlayerCameraController.SensitivityScale`(설정 메뉴 연결 지점, 기본 1) |
+| FOV / Near Clip | 60° / 0.05 m | 60° / 0.05 m | 임시 | `fieldOfView/nearClipPlane` |
+| 충돌 반경 / 최소 거리 / 복귀 | 0.2 m / 0.3 m / 0.3 s | 0.2 m / 0.3 m / 0.3 s | 임시 | `collisionRadius/minDistance/collisionReturnTime` |
+| 벽 당김 감쇠 | 0 s | 0 s | DD-018 (Q-022) | `collisionPullInTime` |
+| 반투명 시작 / 최대 거리 | 1 / 0.5 m | 1 / 0.5 m | 답변 / 임시 | `fadeStartDistance/fadeFullDistance` |
+| 최소 불투명도 / 전환 시간 | 0.3 / 0.1 s | 0.3 / 0.1 s | 임시 | `minOpacity/fadeTime` |
+
+## 조작감 비교 프리셋 (D 채택, DD-018)
 
 같은 `PlayerController`에 다른 `PlayerMovementTuning` 에셋을 넣는 방식이다. 이동 코드는 하나다.
 
@@ -101,7 +102,7 @@ PlayerCameraRig
 | C Smooth | `Data/Player/Presets/PlayerMovementTuning_Smooth.asset` | 0.15 s | 0.18 s | 0.25 s | 0.8 s | 11.7 m/s² | 몸 따라감 | ×1.5 |
 | **D Candidate** | `Data/Player/Presets/PlayerMovementTuning_CandidateD.asset` | 0.10 s | 0.12 s | 0.18 s | 0.7 s | 35 m/s² (독립값, Q-023) | 즉시 | ×1.0 |
 
-D는 2026-12-10 직접 비교 결과를 합친 최종 후보다(Q-020). B의 지상 값과 체공 시간에 즉시 방향 전환, A와 같은 공중 가속, ×1.0 감도를 쓴다. 공중 가속만 승인 규칙의 잠정 예외이며 기획 확인 전까지 확정값이 아니다.
+D는 2026-12-10 직접 비교 결과를 합친 설정으로, 사용자가 현재 개발 기준값으로 채택했다(DD-018). A/B/C는 비교와 회귀 테스트용으로 보존한다. B의 지상 값과 체공 시간에 즉시 방향 전환, A와 같은 공중 가속, ×1.0 감도를 쓴다. 공중 가속은 DD-010의 × 0.5 규칙을 DD-018로 변경한 것이다.
 
 세 프리셋 모두 걷기 3.5 / 달리기 6 m/s, 점프 1m, 코요테 0.1초, 걷기↔달리기 0.1초다. A/B/C의 공중 가속은 승인 규칙(지상 가속 × 0.5)을 따르므로 지상 가속이 느린 프리셋은 공중 방향 전환도 느려진다. `useIndependentAirAcceleration`을 켠 프리셋(D)만 `airAccelerationValue`를 그대로 쓴다.
 
@@ -182,3 +183,20 @@ unity command test status --project-path . -- --detail summary
 - 이동 기준: 이동 벡터는 `PlayerCommand.move`(월드 수평)로 들어오므로 락온 이동(대상 기준 원형 이동)은 입력 리더에서 벡터를 만들어 넘기면 된다.
 - 카메라: 락온 카메라는 별도 CinemachineCamera를 추가해 우선순위로 전환하는 방식을 검토한다. 현재 카메라의 Yaw/Pitch는 공개되어 있어 락온 해제 시 방향 유지에 사용할 수 있다.
 - 애니메이션: 현재 Animator는 이동·점프만 있다. 회피·공격 상태는 실제 애니메이션 확정(Q-003) 후 추가한다.
+
+## 알려진 문제 (Phase 1 최종 검수, 2026-12-10)
+
+수정하지 않고 기록만 한 항목이다. 조작감이나 게임 규칙에 영향을 주므로 사용자 확인 후 처리한다.
+
+| 중요도 | 내용 | 발생 조건 | 영향 | 해결 방향 |
+| --- | --- | --- | --- | --- |
+| 높음 | 45도보다 가파른 면도 지상으로 판정 | 가파른 면에 캡슐 아래가 닿을 때 | 점프가 회복되어 연속 점프로 가파른 면을 오름(60·75도에서 약 5.8m 측정) | 지상 판정에 걸을 수 있는 면 접촉 조건 추가. 가파른 면 미끄러짐 여부는 Q-024 |
+| 보통 | 긴 프레임(히치)에서 낮은 턱 낙하가 지상 이동으로 처리됨 | 0.5m 턱 끝에서 한 프레임이 약 0.1초 이상 걸릴 때(30fps는 정상) | 낙하·착지 없이 아래 바닥에 붙음 | 지면 밀착 하강량을 스냅 거리 이내로 제한 |
+| 낮음 | `GroundStepSmoother`가 대상 위치를 상대값으로 더함 | 보정 중 카메라 재연결 등 다른 코드가 CameraPivot 위치를 직접 설정할 때 | 카메라 중심 높이가 어긋난 채 남음 | 기준 위치를 저장해 절대값으로 설정 |
+| 낮음 | 계단 보정 감지가 프레임 이동량 기준 | 30fps 이하에서 0.2m 계단을 달릴 때 | 해당 단에서 높이 보정이 빠짐 | 스냅·턱 이벤트 기준으로 감지 |
+| 낮음 | 순간 이동 시 계단 보정이 초기화되지 않음 | 0.45m 미만 높이 차의 순간 이동 | 보정이 잠깐 남음 | `Teleport`에서 `ResetOffset` 호출 |
+| 낮음 | 지상 속도가 명령 속도로 보고됨 | 벽에 막힌 채 이동 입력 | 제자리 달리기 애니메이션, 향후 넉백 계산 영향 | 실제 이동 속도 별도 제공 |
+| 낮음 | 이동 기준 카메라 방향이 1프레임 늦음 | 마우스 회전 중 이동 | 체감 어려운 수준 | `PlayerCameraController.Yaw` 사용 |
+| 낮음 | 게임패드 오른쪽 스틱이 픽셀 이동량으로 처리됨 | 게임패드 사용 시 | 회전이 매우 느리고 프레임률에 따라 다름 | 게임패드 지원 시 초당 회전으로 변환 |
+| 낮음 | 개발용 스크립트가 실행 빌드에 포함됨 | 모든 빌드 | 테스트 씬에서만 사용되어 실제 영향 없음 | Dev 어셈블리 분리 검토 |
+
