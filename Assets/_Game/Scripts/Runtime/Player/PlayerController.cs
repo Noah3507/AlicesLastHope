@@ -161,18 +161,38 @@ namespace AlicesLastHope.Player
                 horizontalVelocity = LocomotionMath.StepAirVelocity(horizontalVelocity, move, airSpeedCap,
                     tuning.AirAcceleration, tuning.airDirectionMinSpeed, dt);
                 float g = tuning.Gravity;
-                float dy = verticalVelocity * dt - 0.5f * g * dt * dt;
-                verticalVelocity = Mathf.Max(verticalVelocity - g * dt, -tuning.maxFallSpeed);
-                displacement = horizontalVelocity * dt + Vector3.up * dy;
+                // 가파른 면에 닿아 있으면 면 안쪽으로 미는 수평 속도를 없앤다. 남겨 두면 CharacterController가 면을 따라 위로 밀어 올린다.
+                if (hadSteepContact) horizontalVelocity = RemoveIntoSurface(horizontalVelocity, steepContactNormal);
+                if (hadSteepContact && verticalVelocity <= 0f)
+                {
+                    // 가파른 면 위에서 떨어지는 중: 면을 따라 내려가므로 수직 가속은 g·sin²θ이고, 내려간 만큼 면 바깥쪽으로 비켜난다.
+                    displacement = SlideOnSteepSurface(horizontalVelocity * dt, g, dt, steepContactNormal);
+                }
+                else
+                {
+                    float dy = verticalVelocity * dt - 0.5f * g * dt * dt;
+                    verticalVelocity = Mathf.Max(verticalVelocity - g * dt, -tuning.maxFallSpeed);
+                    displacement = horizontalVelocity * dt + Vector3.up * dy;
+                }
             }
 
             Vector3 before = transform.position;
             standingContactThisMove = false;
+            hadSteepContact = false;
             CollisionFlags flags = controller.Move(displacement);
             Vector3 actual = transform.position - before;
+            if (!grounded && hadSteepContact && actual.y > displacement.y + 1e-4f)
+            {
+                // CharacterController가 가파른 면을 따라 위로 밀어 올린 만큼은 되돌린다(가파른 면으로 높이를 얻지 않음).
+                // 바로 아래로 움직이면 가파른 면에 막히므로 면을 따라 내려간다.
+                controller.Move(DownAlongSurface(actual.y - displacement.y, steepContactNormal));
+                actual = transform.position - before;
+            }
 
             bool wasGrounded = grounded;
-            grounded = (flags & CollisionFlags.Below) != 0 && verticalVelocity <= 0f;
+            // 걸을 수 있는 면(경사 한계 이내)에 서 있을 때만 지상이다. 가파른 면에 아래가 닿은 것만으로는 지상이 아니므로
+            // 점프 가능 상태와 코요테 시간이 회복되지 않고, 중력과 충돌 처리로 미끄러져 내려간다(Q-024).
+            grounded = (flags & CollisionFlags.Below) != 0 && standingContactThisMove && verticalVelocity <= 0f;
 
             // 계단 하강: 지상 이동 중 바닥 접촉을 잃으면 가까운 아래 바닥에 붙인다. 점프 중이거나 낙차가 크면 실제 낙하다.
             if (!grounded && wasGrounded && !jumpUsed && verticalVelocity <= 0f && TrySnapToGround())
@@ -237,11 +257,68 @@ namespace AlicesLastHope.Player
         bool standingContactThisMove;
         float lastSupportY;
 
+        bool hadSteepContact;
+        Vector3 steepContactNormal;
+
         void OnControllerColliderHit(ControllerColliderHit hit)
         {
-            // 모서리를 넘어가는 중의 접촉(기울어진 법선)이 아니라 걸을 수 있는 면 위에 선 접촉만 기록한다.
-            if (Vector3.Angle(hit.normal, Vector3.up) <= controller.slopeLimit && hit.point.y <= transform.position.y + controller.radius)
-                standingContactThisMove = true;
+            // 걸을 수 있는 면(경사 한계 이내)은 캡슐 아래 반구로 닿았을 때만 서 있는 접촉이다.
+            // 위를 향한 가파른 면(경사 한계 초과, 89도 미만)은 캡슐 어디에 닿든 가파른 면 접촉이다.
+            float angle = Vector3.Angle(hit.normal, Vector3.up);
+            if (angle <= controller.slopeLimit)
+            {
+                if (hit.point.y <= transform.position.y + controller.radius) standingContactThisMove = true;
+            }
+            else if (angle < 89f)
+            {
+                hadSteepContact = true;
+                steepContactNormal = hit.normal;
+            }
+        }
+
+        /// <summary>
+        /// 가파른 면에 닿은 채 떨어질 때의 이동량. CharacterController는 아래로 움직일 때 가파른 면을 따라 미끄러지지 않고 멈추므로,
+        /// 중력만으로 면을 따라 내려가게 한다(마찰 없는 경사: 수직 가속 g·sin²θ, 수평으로 cotθ만큼 비켜남).
+        /// 수평 입력은 면 안쪽 성분만 없애고 위로 올라가는 성분은 만들지 않는다. 별도 미끄러짐 속도나 마찰 값은 없다(Q-024).
+        /// </summary>
+        static Vector3 RemoveIntoSurface(Vector3 horizontal, Vector3 normal)
+        {
+            Vector3 nh = new Vector3(normal.x, 0f, normal.z);
+            if (nh.sqrMagnitude < 1e-6f) return horizontal;
+            nh.Normalize();
+            float into = Vector3.Dot(horizontal, nh);
+            return into < 0f ? horizontal - nh * into : horizontal;
+        }
+
+        /// <summary>가파른 면을 따라 높이 drop만큼 내려가는 이동량.</summary>
+        static Vector3 DownAlongSurface(float drop, Vector3 normal)
+        {
+            Vector3 n = normal.normalized;
+            Vector3 nh = new Vector3(n.x, 0f, n.z);
+            float sin = Mathf.Sqrt(Mathf.Clamp01(1f - n.y * n.y));
+            if (nh.sqrMagnitude < 1e-6f || sin < 1e-3f) return Vector3.down * drop;
+            return nh.normalized * (drop * n.y / sin) + Vector3.down * drop;
+        }
+
+        Vector3 SlideOnSteepSurface(Vector3 horizontal, float g, float dt, Vector3 normal)
+        {
+            Vector3 n = normal.normalized;
+            Vector3 nh = new Vector3(n.x, 0f, n.z);
+            float sin2 = Mathf.Clamp01(1f - n.y * n.y);
+            if (nh.sqrMagnitude < 1e-6f || sin2 < 1e-4f)
+            {
+                float dy0 = verticalVelocity * dt - 0.5f * g * dt * dt;
+                verticalVelocity = Mathf.Max(verticalVelocity - g * dt, -tuning.maxFallSpeed);
+                return horizontal + Vector3.up * dy0;
+            }
+            nh.Normalize();
+            float into = Vector3.Dot(horizontal, nh);
+            if (into < 0f) horizontal -= nh * into;
+            float gEff = g * sin2;
+            float dy = verticalVelocity * dt - 0.5f * gEff * dt * dt;
+            verticalVelocity = Mathf.Max(verticalVelocity - gEff * dt, -tuning.maxFallSpeed);
+            float outward = -dy * n.y / Mathf.Sqrt(sin2); // 내려간 높이 × cotθ
+            return horizontal + nh * outward + Vector3.up * dy;
         }
 
         bool TrySnapToGround()
