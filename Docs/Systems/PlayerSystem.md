@@ -78,6 +78,7 @@ PlayerCameraRig
 | 지면 밀착 속도 | 2 m/s | 임시 | `groundStickSpeed` |
 | 계단 하강 스냅 거리 | 0.35 m | 임시(Q-019) | `groundSnapDistance` |
 | 이동 방향이 몸 회전을 따름 | 끔 | 임시(Q-020) | `moveDirectionFollowsFacing` |
+| 독립 공중 가속 사용 / 값 | 끔 / 35 m/s² | 잠정 예외(Q-023), D만 켬 | `useIndependentAirAcceleration`, `airAccelerationValue` |
 | 캐릭터 높이 / 반지름 / skin | 1.4 / 0.25 / 0.025 m | 명세 / 임시 / 임시 | `height/radius/skinWidth` |
 | 카메라 중심 높이 / 거리 | 1 / 4 m | 답변 | `PlayerCameraTuning.pivotHeight/distance` |
 | 수직 각도 범위 / 기본 | -10~60° / 15° | 답변 | `minPitch/maxPitch/defaultPitch` |
@@ -98,10 +99,13 @@ PlayerCameraRig
 | A Original | `Data/Player/PlayerMovementTuning.asset` | 0.05 s | 0.05 s | 0.1 s | 0.6 s | 35 m/s² | 즉시 | ×1.0 |
 | B Balanced | `Data/Player/Presets/PlayerMovementTuning_Balanced.asset` | 0.10 s | 0.12 s | 0.18 s | 0.7 s | 17.5 m/s² | 몸 따라감 | ×1.5 |
 | C Smooth | `Data/Player/Presets/PlayerMovementTuning_Smooth.asset` | 0.15 s | 0.18 s | 0.25 s | 0.8 s | 11.7 m/s² | 몸 따라감 | ×1.5 |
+| **D Candidate** | `Data/Player/Presets/PlayerMovementTuning_CandidateD.asset` | 0.10 s | 0.12 s | 0.18 s | 0.7 s | 35 m/s² (독립값, Q-023) | 즉시 | ×1.0 |
 
-세 프리셋 모두 걷기 3.5 / 달리기 6 m/s, 점프 1m, 코요테 0.1초, 걷기↔달리기 0.1초다. 공중 가속은 승인 규칙(지상 가속 × 0.5)을 따르므로 지상 가속이 느린 프리셋은 공중 방향 전환도 느려진다.
+D는 2026-12-10 직접 비교 결과를 합친 최종 후보다(Q-020). B의 지상 값과 체공 시간에 즉시 방향 전환, A와 같은 공중 가속, ×1.0 감도를 쓴다. 공중 가속만 승인 규칙의 잠정 예외이며 기획 확인 전까지 확정값이 아니다.
 
-테스트 씬 키(개발용, 실제 입력 액션과 무관): F1/F2/F3 프리셋, F4 이동 방향 방식 토글, F5 마우스 배율 ×1.0/×1.5 토글, F7 카메라 벽 당김 감쇠 0/0.05초 토글, F6 안내 숨기기. 프리셋은 지상에서 멈춘 상태에서 적용된다. F4·F5·F7은 원본 에셋을 바꾸지 않는다. 프리셋 에셋 값을 Inspector에서 고치면 그 에셋 자체가 바뀐다.
+세 프리셋 모두 걷기 3.5 / 달리기 6 m/s, 점프 1m, 코요테 0.1초, 걷기↔달리기 0.1초다. A/B/C의 공중 가속은 승인 규칙(지상 가속 × 0.5)을 따르므로 지상 가속이 느린 프리셋은 공중 방향 전환도 느려진다. `useIndependentAirAcceleration`을 켠 프리셋(D)만 `airAccelerationValue`를 그대로 쓴다.
+
+테스트 씬 키(개발용, 실제 입력 액션과 무관): F1/F2/F3 프리셋 A/B/C, F8 프리셋 D, F4 이동 방향 방식 토글, F5 마우스 배율 ×1.0/×1.5 토글, F7 카메라 벽 당김 감쇠 0/0.05초 토글, F6 안내 숨기기. 프리셋은 지상에서 멈춘 상태에서 적용된다. F4·F5·F7은 원본 에셋을 바꾸지 않는다. 프리셋 에셋 값을 Inspector에서 고치면 그 에셋 자체가 바뀐다.
 
 ## Animator
 
