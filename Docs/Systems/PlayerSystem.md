@@ -1,0 +1,247 @@
+# 플레이어 시스템 (Phase 1: 이동·점프·3인칭 카메라)
+
+승인 근거는 [DESIGN_DECISIONS.md](../DESIGN_DECISIONS.md)의 DD-005~DD-020이다(현재 조작감 개발 기준은 DD-018). 임시 해석은 [OPEN_QUESTIONS.md](../OPEN_QUESTIONS.md)의 Q-002~Q-024에 있다. 이 문서는 현재 코드에 구현된 내용만 다룬다.
+
+## 프리팹 구조
+
+`Assets/_Game/Prefabs/Player/Player.prefab` (태그 `Player`)
+
+```
+Player                CharacterController, PlayerController, PlayerInputReader, GroundStepSmoother
+├─ CameraPivot        발 기준 (0, 1, 0). 카메라 궤도 중심
+└─ Visual             PlayerAnimatorBridge, CameraProximityFade
+   └─ (모델)          Animator(applyRootMotion = false), SkinnedMeshRenderer
+```
+
+`Assets/_Game/Prefabs/Player/PlayerCameraRig.prefab`
+
+```
+PlayerCameraRig
+├─ Main Camera        Camera(near 0.05), AudioListener, CinemachineBrain
+└─ PlayerCamera       CinemachineCamera, CinemachineOrbitalFollow(Sphere), CinemachineHardLookAt,
+                      CinemachineDeoccluder, PlayerCameraController
+```
+
+콜라이더는 CharacterController 하나뿐이다. 이동 로직은 루트에만 있고 Visual은 결과를 표시하기만 하므로 모델을 바꿔도 이동 로직은 바뀌지 않는다.
+
+## 주요 컴포넌트 (`Assets/_Game/Scripts/Runtime/`)
+
+| 컴포넌트 | 실행 순서 | 역할 |
+| --- | --- | --- |
+| `PlayerInputReader` | -100 | Input System 액션을 읽어 카메라 yaw 기준 이동 벡터를 만들고 `PlayerController.SetCommand`에 전달한다. 커서가 잠기고 창에 포커스가 있을 때만 Look 입력을 낸다. `RecenterPressed`를 노출한다. |
+| `PlayerController` | -50 | 지상 속도·회전, 점프, 코요테 타임, 공중 이동, 천장·벽 처리. `Simulate(dt)`로 1 스텝을 진행한다(`ManualSimulation`이면 테스트가 직접 호출). 이벤트 `Jumped`, `Landed`. `Teleport(pos, yaw)`. |
+| `LocomotionMath`, `JumpMath` | - | 프레임률과 무관한 순수 계산(카메라 기준 이동, 지상 속도 단계, 공중 속도 단계, 중력·초기 속도). EditMode 테스트 대상. |
+| `PlayerCameraController` | -40 | Orbital Follow 축과 Deoccluder를 튜닝 값으로 설정하고 마우스 입력, 시점 정리를 처리한다. `AddLookInput`, `BeginRecenter`, `SnapBehind(yaw)`. |
+| `GroundStepSmoother` | -30 | 지상에서 계단을 오르내릴 때 루트의 순간 높이 변화를 CameraPivot과 Visual에서만 부드럽게 만든다(시간 상수 0.08초, 최대 0.45m). 경사로·공중·순간 이동에는 적용하지 않는다. 이동·충돌 판정은 바꾸지 않는다. |
+| `PlayerAnimatorBridge` | 10 | Controller 상태를 Animator 파라미터로 옮긴다. |
+| `CameraProximityFade` | 1000 | 카메라가 CameraPivot에 가까우면 Visual 아래 Renderer를 반투명하게 한다. |
+| `DevFallRespawn`, `DevCursorLock`, `DevTuningPresetSwitcher` | - | 테스트 씬 전용(Q-013, Q-014, Q-020). 실제 게임에서 쓰지 않는다. |
+
+### 이동 처리 요약
+
+- 지상: 속력만 가감속한다(Original: 0↔3.5 구간 70m/s², 3.5↔6 구간 25m/s²). 이동 방향은 기본적으로 입력 방향으로 즉시 바뀌고 몸은 180도/`turn180Time` 속도로 돈다. `moveDirectionFollowsFacing`을 켜면 이동 중에는 이동 방향도 몸과 같은 속도로 돈다(비교용, Q-020).
+- 계단 하강(실측 한계: 걷기 약 0.40m, 달리기 약 0.36m. 0.35m 스냅 거리에 모서리를 넘어가는 높이가 더해진다, Q-019): 지상 이동 중 바닥 접촉을 잃으면 마지막으로 서 있던 면에서 `groundSnapDistance`(0.35m) 이내의 걸을 수 있는 바닥에 붙인다. 점프 중에는 쓰지 않고, 그보다 깊으면 실제 낙하(코요테 타임 적용)다(Q-019).
+- 점프: g = 8h/T², v0 = 4h/T. 수직 이동은 등가속도 식(`v·dt − ½g·dt²`)으로 적분해 30/60/144fps에서 같은 높이가 나온다.
+- 공중: 상한 = max(도약 속력, 3.5)(Q-004). 입력 방향으로 속력을 유지한 채 각속도 a/v로 회전하고, 방향이 맞은 뒤에만 상한까지 가속한다(Q-005). 입력이 없으면 속도를 유지한다. 몸은 실제 수평 속도 방향을 본다.
+- 벽: 공중에서 옆면에 닿으면 수평 속도를 실제 이동량으로 줄여 벽 쪽 속도가 쌓이지 않게 한다.
+- 경사: CharacterController slopeLimit = 튜닝 값 + 1도(정확히 45도 경사를 허용하기 위한 여유, Q-009).
+- 지상 판정(DD-020): `CollisionFlags.Below`와 함께 이번 이동에서 캡슐 아래 반구가 걸을 수 있는 면(slopeLimit 이내)에 닿았을 때만 지상이다. 가파른 면(slopeLimit 초과, 89도 미만)에 닿는 것만으로는 점프 가능 상태, 코요테 시간, 계단 스냅 기준 높이가 갱신되지 않는다.
+- 가파른 면(DD-020): 닿아 있는 동안 면 안쪽으로 미는 수평 속도를 없애고(CharacterController가 면을 따라 위로 밀어 올리지 않게), 떨어지는 중에는 중력을 면 방향으로 적용한다(수직 가속 g·sin²θ, 마찰 없는 경사와 같다). CharacterController는 아래로 움직일 때 가파른 면을 따라 미끄러지지 않고 멈추므로 이 처리가 없으면 면에 걸려 고정된다. 공중에서 가파른 면 때문에 위로 밀려 올라간 높이는 되돌린다. 별도의 미끄러짐 속도·마찰 값은 없다.
+- 긴 프레임: `Simulate(dt)`는 프레임을 최대 0.04초(`MaxSimulationStep`, 최대 20개) 단위의 같은 길이 하위 스텝으로 나눠 진행한다. 전체 시간은 그대로이므로 점프 높이·체공 시간·이동 거리는 바뀌지 않고, 지면 밀착 하강량(`groundStickSpeed + 속력·tan(slopeLimit)`)이 한 번에 스냅 거리를 넘지 않아 0.1~0.2초 히치에서도 0.5m 턱이 계단으로 처리되지 않는다. 점프 입력은 첫 하위 스텝에서만 처리한다. 하위 스텝은 최대 20개이므로 dt가 0.8초를 넘으면 한 스텝이 0.04초보다 길어진다(알려진 제한, 아래 "알려진 문제" 참고).
+
+## 입력 액션
+
+`Assets/InputSystem_Actions.inputactions`(프로젝트 전역 액션)의 `Player` 맵을 사용한다.
+
+| 액션 | 바인딩(키보드·마우스) | 용도 |
+| --- | --- | --- |
+| Move | WASD | 이동 |
+| Look | `<Pointer>/delta` | 카메라 회전(감도 0.1도/픽셀) |
+| Sprint | Left Shift | 달리기(지상만) |
+| Jump | Space | 점프(누른 순간만) |
+| RecenterCamera | `<Mouse>/middleButton` | 시점 정리. 이번 작업에서 추가 |
+
+## 튜닝 데이터
+
+`Assets/_Game/Data/Player/`의 ScriptableObject를 Inspector에서 바꾼다.
+
+**현재 개발 기준(DD-018):** `Player.prefab`의 `PlayerController.tuning`은 `Data/Player/Presets/PlayerMovementTuning_CandidateD.asset`(D)을 참조한다. 아래 표의 "개발 기준" 열이 실제 게임 기본값이다. "기획 원본" 열은 `Data/Player/PlayerMovementTuning.asset`(A)과 코드 기본값이며 비교·회귀 테스트용으로 보존한다. 최종 출시 밸런스가 아니며 최종 모델·애니메이션·실제 맵 통합 후 다시 검토할 수 있다.
+
+| 값 | 개발 기준 (D) | 기획 원본 (A) | 출처 | 필드 |
+| --- | --- | --- | --- | --- |
+| 걷기 / 달리기 속도 | 3.5 / 6 m/s | 3.5 / 6 m/s | 명세 | `PlayerMovementTuning.walkSpeed/runSpeed` |
+| 걷기 가속 / 감속 | 0.10 / 0.12 s | 0.05 / 0.05 s | DD-018 (원본: 명세 / 임시) | `walkAccelTime/walkDecelTime` |
+| 걷기↔달리기 | 0.1 / 0.1 s | 0.1 / 0.1 s | 임시 | `walkToRunTime/runToWalkTime` |
+| 지상 180도 회전 | 0.18 s | 0.1 s | DD-018 (원본: 답변) | `turn180Time` |
+| 점프 높이 / 체공 | 1 m / 0.7 s | 1 m / 0.6 s | DD-018 (원본: 답변) | `jumpHeight/jumpAirTime` |
+| 코요테 타임 | 0.1 s | 0.1 s | 명세(답변으로 유지) | `coyoteTime` |
+| 최대 낙하 속도 | 30 m/s | 30 m/s | 임시(점프 궤적에는 영향 없음) | `maxFallSpeed` |
+| 공중 가속 | 35 m/s² (독립값) | 지상 × 0.5 (≈35 m/s²) | DD-018 (원본: 답변, DD-010) | `useIndependentAirAcceleration`, `airAccelerationValue`, `airAccelRatio` |
+| 제자리 점프 공중 상한 | 3.5 m/s | 3.5 m/s | 답변 | `airStandingMaxSpeed` |
+| 공중 방향 갱신 최소 속도 | 0.1 m/s | 0.1 m/s | 임시 | `airDirectionMinSpeed` |
+| 턱 / 경사 | 0.3 m / 45° | 0.3 m / 45° | 임시(Q-009) | `stepOffset/slopeLimit` |
+| 지면 밀착 속도 | 2 m/s | 2 m/s | 임시 | `groundStickSpeed` |
+| 계단 하강 스냅 거리 | 0.35 m | 0.35 m | 임시(Q-019) | `groundSnapDistance` |
+| 이동 방향이 몸 회전을 따름 | 끔(즉시 전환) | 끔 | DD-018 | `moveDirectionFollowsFacing` |
+| 캐릭터 높이 / 반지름 / skin | 1.4 / 0.25 / 0.025 m | 같음 | 명세 / 임시 / 임시 | `height/radius/skinWidth` |
+| 카메라 중심 높이 / 거리 | 1 / 4 m | 1 / 4 m | 답변 | `PlayerCameraTuning.pivotHeight/distance` |
+| 수직 각도 범위 / 기본 | -10~60° / 15° | -10~60° / 15° | 답변 | `minPitch/maxPitch/defaultPitch` |
+| 시점 정리 시간 | 0.2 s | 0.2 s | 답변 | `recenterTime` |
+| 마우스 감도 | 0.1 °/px × 배율 | 0.1 °/px × 배율 | DD-018 (Q-021) | `mouseSensitivity`, `invertY`, `PlayerCameraController.SensitivityScale`(설정 메뉴 연결 지점, 기본 1) |
+| FOV / Near Clip | 60° / 0.05 m | 60° / 0.05 m | 임시 | `fieldOfView/nearClipPlane` |
+| 충돌 반경 / 최소 거리 / 복귀 | 0.2 m / 0.3 m / 0.3 s | 0.2 m / 0.3 m / 0.3 s | 임시 | `collisionRadius/minDistance/collisionReturnTime` |
+| 벽 당김 감쇠 | 0 s | 0 s | DD-018 (Q-022) | `collisionPullInTime` |
+| 반투명 시작 / 최대 거리 | 1 / 0.5 m | 1 / 0.5 m | 답변 / 임시 | `fadeStartDistance/fadeFullDistance` |
+| 최소 불투명도 / 전환 시간 | 0.3 / 0.1 s | 0.3 / 0.1 s | 임시 | `minOpacity/fadeTime` |
+
+## 조작감 비교 프리셋 (D 채택, DD-018)
+
+같은 `PlayerController`에 다른 `PlayerMovementTuning` 에셋을 넣는 방식이다. 이동 코드는 하나다.
+
+| 프리셋 | 에셋 | 가속 | 감속 | 180도 회전 | 체공 | 공중 가속 | 이동 방향 | 마우스 배율 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| A Original | `Data/Player/PlayerMovementTuning.asset` | 0.05 s | 0.05 s | 0.1 s | 0.6 s | 35 m/s² | 즉시 | ×1.0 |
+| B Balanced | `Data/Player/Presets/PlayerMovementTuning_Balanced.asset` | 0.10 s | 0.12 s | 0.18 s | 0.7 s | 17.5 m/s² | 몸 따라감 | ×1.5 |
+| C Smooth | `Data/Player/Presets/PlayerMovementTuning_Smooth.asset` | 0.15 s | 0.18 s | 0.25 s | 0.8 s | 11.7 m/s² | 몸 따라감 | ×1.5 |
+| **D Candidate** | `Data/Player/Presets/PlayerMovementTuning_CandidateD.asset` | 0.10 s | 0.12 s | 0.18 s | 0.7 s | 35 m/s² (독립값, Q-023) | 즉시 | ×1.0 |
+
+D는 2026-12-10 직접 비교 결과를 합친 설정으로, 사용자가 현재 개발 기준값으로 채택했다(DD-018). A/B/C는 비교와 회귀 테스트용으로 보존한다. B의 지상 값과 체공 시간에 즉시 방향 전환, A와 같은 공중 가속, ×1.0 감도를 쓴다. 공중 가속은 DD-010의 × 0.5 규칙을 DD-018로 변경한 것이다.
+
+세 프리셋 모두 걷기 3.5 / 달리기 6 m/s, 점프 1m, 코요테 0.1초, 걷기↔달리기 0.1초다. A/B/C의 공중 가속은 승인 규칙(지상 가속 × 0.5)을 따르므로 지상 가속이 느린 프리셋은 공중 방향 전환도 느려진다. `useIndependentAirAcceleration`을 켠 프리셋(D)만 `airAccelerationValue`를 그대로 쓴다.
+
+테스트 씬 키(개발용, 실제 입력 액션과 무관): F1/F2/F3 프리셋 A/B/C, F8 프리셋 D, F4 이동 방향 방식 토글, F5 마우스 배율 ×1.0/×1.5 토글, F7 카메라 벽 당김 감쇠 0/0.05초 토글, F6 안내 숨기기. 프리셋은 지상에서 멈춘 상태에서 적용된다. F4·F5·F7은 원본 에셋을 바꾸지 않는다. 프리셋 에셋 값을 Inspector에서 고치면 그 에셋 자체가 바뀐다.
+
+## Animator
+
+`Assets/_Game/Animation/Player/PlayerLocomotion.controller`, 루트 모션 없음.
+
+| 파라미터 | 타입 | 값 |
+| --- | --- | --- |
+| Speed | Float | 수평 속력(m/s). Locomotion 1D Blend Tree 기준 |
+| Grounded | Bool | `PlayerController.IsGrounded` |
+| VerticalSpeed | Float | 수직 속도 |
+| Jump | Trigger | `Jumped` 이벤트 |
+
+상태: Locomotion(Idle 0 / Walk 0.74 / Jog 3.5 / Sprint 6), JumpStart, Airborne, Land. 임시 클립 7개는 Quaternius UAL Standard에서 가져온다(Q-018).
+
+## 임시 모델 교체 방법
+
+1. 새 모델을 Humanoid(또는 확정된 리그 방식, Q-003)로 임포트한다.
+2. `Player.prefab`의 Visual 아래 모델을 교체하고 Animator에 `PlayerLocomotion.controller`와 새 아바타를 연결한다. `applyRootMotion`은 끈다.
+3. 모델 발이 Visual 원점(y = 0)에 오고 키가 약 1.4m가 되도록 Visual 아래 모델 스케일을 맞춘다. 앞이 +Z가 아니면 모델 회전으로 보정한다.
+4. 셰이더가 URP Lit이 아니면 `CameraProximityFade`가 경고를 출력하고 그림자만 남기는 대체 처리를 한다.
+5. 클립을 바꾸면 Blend Tree 임계값과 재생 속도를 새 클립의 이동 속도에 맞춘다.
+
+`AlicesLastHope > Dev > Player Prototype > Build Missing Assets`는 없는 에셋만 만든다. `Apply Non-destructive Updates`는 기존 프리팹과 씬을 다시 만들지 않고 비교 프리셋, `GroundStepSmoother`, `DevTuningPresetSwitcher`만 추가한다. `Rebuild All (Overwrite)`는 Animator·프리팹·테스트 씬을 다시 생성해 수동 변경을 덮어쓰므로 모델 교체 후에는 쓰지 않는다(튜닝 에셋은 항상 보존).
+
+## 카메라 설정
+
+- CinemachineOrbitalFollow Sphere 모드, 반지름 4, 수직 축 -10~60, 수평 축 wrap, recentering 꺼짐, 위치 감쇠 0.
+- CinemachineDeoccluder: 태그 `Player` 무시, Pull Camera Forward, 반경 0.2, 복귀 감쇠 0.3, 가려질 때 감쇠 0. 새 레이어나 ProjectSettings 변경 없이 기본 레이어와 태그만 사용한다.
+- 시점 정리: smoothstep 보간 0.2초, `Mathf.DeltaAngle`로 최단 경로, 수직 15도 복귀, 전환 중 마우스 입력 무시(Q-007).
+- 근접 반투명: 거리 = 카메라와 CameraPivot 사이(Q-008). 반투명 동안만 Renderer별 머티리얼 복사본을 URP Lit Transparent(Queue 3000, ZWrite 끔)로 설정해 쓰고, 불투명으로 돌아오면 원래 `sharedMaterials`를 다시 지정한다. 복사본은 Renderer당 한 번만 만들고 비활성화·파괴 시 삭제한다. 원본 머티리얼 에셋은 바꾸지 않는다.
+- 시작 방향 지정: `PlayerCameraController.SnapBehind(yaw)`. 향후 토끼 추격 구간 진입 시 토끼 방향 yaw로 호출한다(DD-016).
+
+## 테스트 씬
+
+`Assets/_Game/Scenes/Dev/PlayerMovementTest.unity` (빌드 설정에 포함하지 않음)
+
+| 구역 | 내용 |
+| --- | --- |
+| 1 | 평지, 시작 위치 |
+| 2 | 계단 단 높이 0.2 / 0.3 / 0.4m |
+| 3 | 경사 30 / 45 / 50도 |
+| 4 | 점프 발판 0.5 / 0.9 / 1.1m |
+| 5 | 간격 점프 |
+| 6 | 코요테 타임 확인용 발판 끝 |
+| 7 | 벽과 모서리 |
+| 8 | 폭이 다른 통로 |
+| 9 | 높이 1.6m 천장 |
+| 10 | 기둥 |
+| 11 | 계단과 언덕 |
+| 12 | 작은 방(카메라 충돌·근접 반투명) |
+| 13 | 높이 2.25m 테이블 |
+
+조작: WASD 이동, Shift 달리기, Space 점프, 마우스 회전, 가운데 버튼 시점 정리, Esc 커서 해제, 좌클릭 다시 잠금. y < -10으로 떨어지면 시작 위치로 돌아간다.
+
+## 테스트 실행
+
+- EditMode: `Assets/_Game/Tests/EditMode/` (`AlicesLastHope.Tests.EditMode`) — 계산식, 튜닝 에셋, 입력 액션, Animator, 프리팹 구조.
+- PlayMode: `Assets/_Game/Tests/PlayMode/` (`AlicesLastHope.Tests.PlayMode`) — 실제 CharacterController로 이동·점프·공중·지형, 실제 프리팹과 Cinemachine Brain으로 카메라·반투명.
+- 프레임률 케이스(30/60/144)와 히치 케이스(0.1/0.2초)는 `Simulate(dt)`를 고정 dt로 호출하는 시뮬레이션이며 실제 렌더링 FPS 측정이 아니다.
+- `PlayerSteepSlopeAndHitchTests`: 가파른 경사(50/60/75도) 연속 점프·코요테·미끄러짐·고정 여부, 걸을 수 있는 경사(30/45도) 점프·착지, 상자 위 점프, 히치 시 턱 낙하·계단 하강·점프 궤적(DD-020).
+- Unity: Window > General > Test Runner. CLI:
+
+```
+unity command test run --project-path . -- --mode editor --filter AlicesLastHope.Tests.EditMode --filter-type Assembly
+unity command test run --project-path . -- --mode playmode --filter AlicesLastHope.Tests.PlayMode --filter-type Assembly --async-tests true
+unity command test status --project-path . -- --detail summary
+```
+
+측정값은 `[Measure]` 로그로 Console에 출력된다.
+
+## Phase 1 검증 결과 (2026-12-10)
+
+검증 종류별로 따로 기록한다. 아래 표에 적지 않은 항목은 검증 완료로 보지 않는다.
+
+### 사용자 직접 플레이 검증
+
+사용자가 직접 플레이해 확인했고 특이사항이 없다고 보고한 항목이다. 이 결과를 근거로 사용자가 현재 구현(D 프리셋, DD-020 가파른 면 처리, 긴 프레임 분할 포함)을 Phase 1 개발 기준으로 채택했다. 최종 출시 밸런스가 아니며 기획 담당자 승인 기록이 아니다.
+
+| 항목 | 결과 |
+| --- | --- |
+| 30°·45° 경사 이동 | 정상 |
+| 50° 경사 연속 점프로 오르기 | 오르지 못함(정상) |
+| 가파른 경사에서 고정 여부 | 고정되지 않고 내려옴 |
+| 가파른 경사 아래 이동·점프 | 정상 |
+| 0.2m·0.3m 계단 하강 | 자연스러움 |
+| 0.5m 이상 턱 | 정상적으로 낙하 |
+| 상자·발판 위로 점프 | 정상 |
+| D 프리셋 조작감(이전 비교 테스트) | 전체적으로 만족 |
+
+### 자동 테스트
+
+- EditMode 31/31, PlayMode 106/106, 합계 137개 통과(Unity 6000.3.30f1). Console 경고·오류 0.
+- 프레임률(30/60/144fps)과 히치(0.1/0.2초) 케이스는 고정 dt 시뮬레이션이며 실제 렌더링 FPS 측정이 아니다.
+- Editor Play Mode 스크립트 확인: 테스트 씬 경사 30/45/50도와 런타임 임시 60/75도 경사 연속 점프(최고 높이 1.000m 이하), `Time.captureDeltaTime` 0.1/0.2초 계단 하강(공중 판정 0프레임).
+
+### Windows 개발 빌드
+
+- `PlayerMovementTest` 씬만 넣은 Development 빌드를 저장소 밖(`C:/UnityProjects/_Verification/PlayerLocomotion/WindowsDevBuild`)에 만들었다. 결과 성공, 오류·경고 0.
+- 실행 파일을 약 20초 실행한 로그에 오류·예외가 없었다(씬 로드와 입력 초기화 확인).
+- 빌드 실행 파일에서의 조작(이동·점프·카메라 등)은 사용자 확인 기록이 없으므로 검증 완료로 보지 않는다.
+- Unity가 빌드할 때 `ProjectSettings.asset`, `UnityConnectSettings.asset`, `Assets/Settings`의 URP 에셋 3개를 다시 쓴다. 빌드 뒤 이 변경은 되돌렸고 커밋하지 않았다.
+
+### 최종 모델·애니메이션·실제 맵 통합 후 재검토
+
+- 미결 기획 질문은 그대로 유지한다: Q-002~Q-015, Q-017~Q-019 미결, Q-016 검토 중.
+- 계단·턱 규격(Q-019), 턱 높이·경사 제한(Q-009): 실제 맵 기준으로 다시 확인한다.
+- 임시 모델·애니메이션(Q-003, Q-018): 최종 에셋 교체 후 이동 속도와 클립, 계단 높이 보정, 근접 반투명을 다시 확인한다.
+- D 프리셋 수치: 최종 모델·애니메이션·맵에서 조작감을 다시 확인할 수 있다(DD-018, DD-019 절차).
+- 아래 "알려진 문제"의 낮음 등급 항목.
+
+## 향후 락온·전투 연결 지점 (미구현)
+
+- 입력: `PlayerInputReader.RecenterPressed`를 락온 토글 판단으로 바꾸고, 대상이 없을 때만 `PlayerCameraController.BeginRecenter()`를 호출한다(Q-015).
+- 몸 방향: `PlayerController.UpdateFacing`이 지상은 이동 방향, 공중은 속도 방향을 사용한다. 락온 시 대상 방향을 넘기는 분기를 추가한다(DD-017, Q-016).
+- 이동 기준: 이동 벡터는 `PlayerCommand.move`(월드 수평)로 들어오므로 락온 이동(대상 기준 원형 이동)은 입력 리더에서 벡터를 만들어 넘기면 된다.
+- 카메라: 락온 카메라는 별도 CinemachineCamera를 추가해 우선순위로 전환하는 방식을 검토한다. 현재 카메라의 Yaw/Pitch는 공개되어 있어 락온 해제 시 방향 유지에 사용할 수 있다.
+- 애니메이션: 현재 Animator는 이동·점프만 있다. 회피·공격 상태는 실제 애니메이션 확정(Q-003) 후 추가한다.
+
+## 알려진 문제 (Phase 1 최종 검수, 2026-12-10)
+
+"해결됨" 표시가 없는 항목은 수정하지 않고 기록만 한 것이다. 조작감이나 게임 규칙에 영향을 주므로 사용자 확인 후 처리한다.
+
+| 중요도 | 내용 | 발생 조건 | 영향 | 해결 방향 |
+| --- | --- | --- | --- | --- |
+| 높음(해결됨) | 45도보다 가파른 면도 지상으로 판정 | 가파른 면에 캡슐 아래가 닿을 때 | 점프가 회복되어 연속 점프로 가파른 면을 오름(60·75도에서 약 5.8m 측정) | 걸을 수 있는 면 접촉일 때만 지상, 가파른 면은 중력으로 내려감(DD-020). `PlayerSteepSlopeAndHitchTests` |
+| 보통(해결됨) | 긴 프레임(히치)에서 낮은 턱 낙하가 지상 이동으로 처리됨 | 0.5m 턱 끝에서 한 프레임이 약 0.1초 이상 걸릴 때(30fps는 정상) | 낙하·착지 없이 아래 바닥에 붙음 | 최대 0.04초 하위 스텝으로 분할(시간 총량 유지). `PlayerSteepSlopeAndHitchTests`, `PlayerCameraTests.Hitch_StepSmoothingHasNoAbnormalJumps` |
+| 낮음 | `GroundStepSmoother`가 대상 위치를 상대값으로 더함 | 보정 중 카메라 재연결 등 다른 코드가 CameraPivot 위치를 직접 설정할 때 | 카메라 중심 높이가 어긋난 채 남음 | 기준 위치를 저장해 절대값으로 설정 |
+| 낮음 | 계단 보정 감지가 프레임 이동량 기준 | 30fps 이하에서 0.2m 계단을 달릴 때 | 해당 단에서 높이 보정이 빠짐 | 스냅·턱 이벤트 기준으로 감지 |
+| 낮음 | 순간 이동 시 계단 보정이 초기화되지 않음 | 0.45m 미만 높이 차의 순간 이동 | 보정이 잠깐 남음 | `Teleport`에서 `ResetOffset` 호출 |
+| 낮음 | 지상 속도가 명령 속도로 보고됨 | 벽에 막힌 채 이동 입력 | 제자리 달리기 애니메이션, 향후 넉백 계산 영향 | 실제 이동 속도 별도 제공 |
+| 낮음 | 이동 기준 카메라 방향이 1프레임 늦음 | 마우스 회전 중 이동 | 체감 어려운 수준 | `PlayerCameraController.Yaw` 사용 |
+| 낮음 | 게임패드 오른쪽 스틱이 픽셀 이동량으로 처리됨 | 게임패드 사용 시 | 회전이 매우 느리고 프레임률에 따라 다름 | 게임패드 지원 시 초당 회전으로 변환 |
+| 낮음 | 개발용 스크립트가 실행 빌드에 포함됨 | 모든 빌드 | 테스트 씬에서만 사용되어 실제 영향 없음 | Dev 어셈블리 분리 검토 |
+| 낮음(알려진 제한) | 극단적인 프레임 지연에서 하위 스텝이 0.04초를 넘음 | 한 프레임이 0.8초(최대 20개 × 0.04초)를 넘을 때. 로딩 직후나 일시 정지 후 첫 프레임 등 | 스텝마다 지면 밀착 하강량이 커져, 더 긴 프레임에서는 낮은 턱 낙하가 다시 지상 이동으로 처리될 수 있음(미측정) | 이번 단계에서는 코드 변경 없음. 필요하면 하위 스텝 상한 조정 또는 긴 프레임 처리 방식을 검토 |
+
