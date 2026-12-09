@@ -23,6 +23,11 @@ namespace AlicesLastHope.Editor
         public const string BalancedPresetPath = "Assets/_Game/Data/Player/Presets/PlayerMovementTuning_Balanced.asset";
         public const string SmoothPresetPath = "Assets/_Game/Data/Player/Presets/PlayerMovementTuning_Smooth.asset";
         public const string CandidatePresetPath = "Assets/_Game/Data/Player/Presets/PlayerMovementTuning_CandidateD.asset";
+        /// <summary>
+        /// Player.prefab이 기본으로 참조하는 이동 튜닝. 2026-12-10 사용자 직접 플레이 후 D를 개발 기준값으로 채택(DESIGN_DECISIONS DD-018).
+        /// 기획 승인 원본(A)은 MovementTuningPath에 그대로 보존한다.
+        /// </summary>
+        public const string DefaultMovementTuningPath = CandidatePresetPath;
         public const string ControllerPath = "Assets/_Game/Animation/Player/PlayerLocomotion.controller";
         public const string PlayerPrefabPath = "Assets/_Game/Prefabs/Player/Player.prefab";
         public const string CameraRigPrefabPath = "Assets/_Game/Prefabs/Player/PlayerCameraRig.prefab";
@@ -64,8 +69,9 @@ namespace AlicesLastHope.Editor
             var movement = EnsureAsset<PlayerMovementTuning>(MovementTuningPath, log);
             var cameraTuning = EnsureAsset<PlayerCameraTuning>(CameraTuningPath, log);
             EnsureComparisonPresets(log);
+            var defaultMovement = AssetDatabase.LoadAssetAtPath<PlayerMovementTuning>(DefaultMovementTuningPath) ?? movement;
             var controller = BuildAnimatorController(overwrite, log);
-            var player = BuildPlayerPrefab(overwrite, movement, cameraTuning, controller, log);
+            var player = BuildPlayerPrefab(overwrite, defaultMovement, cameraTuning, controller, log);
             var rig = BuildCameraRigPrefab(overwrite, cameraTuning, log);
             BuildTestScene(overwrite, player, rig, log);
             AssetDatabase.SaveAssets();
@@ -191,6 +197,7 @@ namespace AlicesLastHope.Editor
                     log.AppendLine("Added GroundStepSmoother to " + PlayerPrefabPath);
                 }
                 else log.AppendLine("GroundStepSmoother already on " + PlayerPrefabPath);
+                if (SetDefaultMovementTuning(contents, log)) PrefabUtility.SaveAsPrefabAsset(contents, PlayerPrefabPath);
             }
             finally { PrefabUtility.UnloadPrefabContents(contents); }
 
@@ -216,6 +223,18 @@ namespace AlicesLastHope.Editor
             AssetDatabase.SaveAssets();
             Debug.Log("[PlayerPrototypeBuilder] " + log);
             return log.ToString();
+        }
+
+        /// <summary>프리팹이 기획 원본(A)을 참조하고 있으면 개발 기준 튜닝(D)으로 바꾼다. 다른 에셋을 참조하면 그대로 둔다.</summary>
+        static bool SetDefaultMovementTuning(GameObject root, System.Text.StringBuilder log)
+        {
+            var pc = root.GetComponent<PlayerController>();
+            var original = AssetDatabase.LoadAssetAtPath<PlayerMovementTuning>(MovementTuningPath);
+            var target = AssetDatabase.LoadAssetAtPath<PlayerMovementTuning>(DefaultMovementTuningPath);
+            if (pc == null || target == null || pc.Tuning != original) { log.AppendLine("Kept movement tuning reference on " + PlayerPrefabPath); return false; }
+            SetRef(pc, "tuning", target);
+            log.AppendLine("Player.prefab movement tuning -> " + DefaultMovementTuningPath);
+            return true;
         }
 
         static void AddStepSmoother(GameObject root)

@@ -74,7 +74,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 1113c34bcc52d574daf7c0b93d06a39d, type: 3}
   m_Name: 
   m_EditorClassIdentifier: AlicesLastHope.Runtime::AlicesLastHope.Player.PlayerController
-  tuning: {fileID: 11400000, guid: 6429590eddd0c244291104f6a81ba2a3, type: 2}
+  tuning: {fileID: 11400000, guid: dd60f68b01194a846962a5410e12dc43, type: 2}
   manualSimulation: 0
 --- !u!114 &3147455640067663623
 MonoBehaviour:
