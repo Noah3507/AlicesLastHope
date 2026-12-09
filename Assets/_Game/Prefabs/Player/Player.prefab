@@ -12,6 +12,7 @@ GameObject:
   - component: {fileID: 21704520103409977}
   - component: {fileID: 7535700160549651014}
   - component: {fileID: 3147455640067663623}
+  - component: {fileID: 3073265572187997881}
   m_Layer: 0
   m_Name: Player
   m_TagString: Player
@@ -89,6 +90,24 @@ MonoBehaviour:
   m_EditorClassIdentifier: AlicesLastHope.Runtime::AlicesLastHope.Player.PlayerInputReader
   controller: {fileID: 7535700160549651014}
   cameraTransform: {fileID: 0}
+--- !u!114 &3073265572187997881
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3483933090042477143}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0de802a0e954f0a47ba1dfe2759dc6f6, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: AlicesLastHope.Runtime::AlicesLastHope.Player.GroundStepSmoother
+  controller: {fileID: 7535700160549651014}
+  targets:
+  - {fileID: 658918587206671498}
+  - {fileID: 131405560035879765}
+  smoothTime: 0.08
+  maxOffset: 0.45
 --- !u!1 &5021310277178656086
 GameObject:
   m_ObjectHideFlags: 0

@@ -128,7 +128,7 @@ namespace AlicesLastHope.Player
             if (grounded)
             {
                 float target = hasInput ? (command.sprint ? tuning.runSpeed : tuning.walkSpeed) * move.magnitude : 0f;
-                if (hasInput) lastMoveDirection = move.normalized;
+                if (hasInput) lastMoveDirection = StepMoveDirection(lastMoveDirection, move.normalized, dt);
                 groundSpeed = LocomotionMath.StepGroundSpeed(groundSpeed, target, tuning, dt);
                 horizontalVelocity = lastMoveDirection * groundSpeed;
 
@@ -147,11 +147,16 @@ namespace AlicesLastHope.Player
             }
 
             Vector3 before = transform.position;
+            standingContactThisMove = false;
             CollisionFlags flags = controller.Move(displacement);
             Vector3 actual = transform.position - before;
 
             bool wasGrounded = grounded;
             grounded = (flags & CollisionFlags.Below) != 0 && verticalVelocity <= 0f;
+
+            // 계단 하강: 지상 이동 중 바닥 접촉을 잃으면 가까운 아래 바닥에 붙인다. 점프 중이거나 낙차가 크면 실제 낙하다.
+            if (!grounded && wasGrounded && !jumpUsed && verticalVelocity <= 0f && TrySnapToGround())
+                grounded = true;
 
             if (!grounded)
             {
@@ -166,6 +171,9 @@ namespace AlicesLastHope.Player
                         horizontalVelocity = actualPlanar;
                 }
             }
+
+            if (grounded && standingContactThisMove)
+                lastSupportY = transform.position.y; // 윗면·경사면 위에 서 있던 마지막 발 높이
 
             if (grounded)
             {
@@ -188,6 +196,67 @@ namespace AlicesLastHope.Player
             }
 
             UpdateFacing(hasInput ? move : Vector3.zero, dt);
+        }
+
+        /// <summary>마지막으로 바닥 스냅으로 내려간 거리 m. 진단·테스트용.</summary>
+        public float LastSnapDistance { get; private set; }
+        /// <summary>누적 바닥 스냅 횟수. 진단·테스트용.</summary>
+        public int SnapCount { get; private set; }
+
+        Vector3 StepMoveDirection(Vector3 current, Vector3 desired, float dt)
+        {
+            // Original: 입력 방향으로 즉시 바뀐다. 비교 옵션: 정지에 가까울 때만 즉시, 이동 중에는 몸 회전 속도로 돈다.
+            if (!tuning.moveDirectionFollowsFacing || groundSpeed < MinTurnSpeed) return desired;
+            float yaw = LocomotionMath.StepYaw(LocomotionMath.YawOf(current), LocomotionMath.YawOf(desired), tuning.TurnRate * dt);
+            return Quaternion.Euler(0f, yaw, 0f) * Vector3.forward;
+        }
+
+        const float MinTurnSpeed = 0.1f;
+        static readonly RaycastHit[] SnapHits = new RaycastHit[8];
+
+        bool standingContactThisMove;
+        float lastSupportY;
+
+        void OnControllerColliderHit(ControllerColliderHit hit)
+        {
+            // 모서리를 넘어가는 중의 접촉(기울어진 법선)이 아니라 걸을 수 있는 면 위에 선 접촉만 기록한다.
+            if (Vector3.Angle(hit.normal, Vector3.up) <= controller.slopeLimit && hit.point.y <= transform.position.y + controller.radius)
+                standingContactThisMove = true;
+        }
+
+        bool TrySnapToGround()
+        {
+            float maxDistance = tuning.groundSnapDistance;
+            if (maxDistance <= 0f) return false;
+            // 모서리를 굴러 내려온 높이까지 포함해, 마지막으로 서 있던 면에서의 총 낙차가 스냅 거리 이내여야 한다.
+            float alreadyDropped = Mathf.Max(0f, lastSupportY - transform.position.y);
+            maxDistance -= alreadyDropped;
+            if (maxDistance <= 0f) return false;
+            float radius = controller.radius;
+            Vector3 bottomSphere = transform.position + controller.center + Vector3.down * (controller.height * 0.5f - radius);
+            float castRadius = radius * 0.95f;
+            int count = Physics.SphereCastNonAlloc(bottomSphere, castRadius, Vector3.down, SnapHits,
+                maxDistance + controller.skinWidth + (radius - castRadius), ~0, QueryTriggerInteraction.Ignore);
+            float best = float.MaxValue;
+            for (int i = 0; i < count; i++)
+            {
+                var hit = SnapHits[i];
+                if (hit.collider == controller || hit.distance <= 0f) continue;
+                if (Vector3.Angle(hit.normal, Vector3.up) > controller.slopeLimit) continue;
+                best = Mathf.Min(best, hit.distance);
+            }
+            if (best == float.MaxValue) return false;
+
+            Vector3 before = transform.position;
+            CollisionFlags flags = controller.Move(Vector3.down * (best + controller.skinWidth));
+            if ((flags & CollisionFlags.Below) == 0)
+            {
+                controller.Move(before - transform.position); // 붙지 못하면 되돌리고 낙하로 처리한다.
+                return false;
+            }
+            LastSnapDistance = before.y - transform.position.y;
+            SnapCount++;
+            return true;
         }
 
         void StartJump()
@@ -229,6 +298,7 @@ namespace AlicesLastHope.Player
             timeSinceGrounded = float.MaxValue;
             airSpeedCap = tuning != null ? tuning.airStandingMaxSpeed : 0f;
             facingYaw = yaw;
+            lastSupportY = position.y;
             lastMoveDirection = Quaternion.Euler(0f, yaw, 0f) * Vector3.forward;
         }
     }

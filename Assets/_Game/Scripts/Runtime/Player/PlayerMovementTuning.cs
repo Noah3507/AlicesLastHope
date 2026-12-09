@@ -24,6 +24,8 @@ namespace AlicesLastHope.Player
         [Min(0.001f)] public float runToWalkTime = 0.1f;
         [Tooltip("지상 180도 방향 전환 시간 s (기획 답변)")]
         [Min(0.001f)] public float turn180Time = 0.1f;
+        [Tooltip("켜면 지상 이동 방향이 몸 회전과 같은 속도로 돌아간다. 끄면 입력 방향으로 즉시 바뀌고 몸만 turn180Time 동안 돈다(Original). 비교용 임시 옵션, Q-020.")]
+        public bool moveDirectionFollowsFacing;
 
         [Header("점프")]
         [Tooltip("점프 높이 m (기획 답변)")]
@@ -50,6 +52,8 @@ namespace AlicesLastHope.Player
         [Range(0f, 89f)] public float slopeLimit = 45f;
         [Tooltip("지상 유지용 기본 하강 속도 m/s (임시). 실제 하강 속도는 수평 속도 × tan(경사 제한)을 더한 값이다.")]
         [Min(0f)] public float groundStickSpeed = 2f;
+        [Tooltip("지상에서 이동하다 바닥 접촉을 잃었을 때 이 거리 이내의 걸을 수 있는 바닥으로 붙인다 m (임시, Q-019). 계단 하강용이며 이보다 깊은 낙차는 실제 낙하로 처리한다. 점프 중에는 쓰지 않는다.")]
+        [Min(0f)] public float groundSnapDistance = 0.35f;
 
         [Header("캡슐")]
         [Tooltip("캐릭터 높이 m (명세 1.4칸)")]
