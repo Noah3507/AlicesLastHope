@@ -103,8 +103,16 @@ namespace AlicesLastHope.Player
         }
 
         /// <summary>
-        /// 이동 한 단계. 수직 운동은 등가속도 해석해(y += v·dt − ½g·dt²)를 써서 프레임률과 관계없이
-        /// 같은 점프 궤적을 따른다.
+        /// 한 번의 이동 처리에 쓰는 최대 시간 s. 프레임이 이보다 길면(히치) 같은 총 시간을 여러 단계로 나눠 처리한다.
+        /// 한 단계의 지면 밀착 하강량이 0.5m 턱 높이에 이르지 않게 해 실제 낙하를 계단 하강으로 오인하지 않게 한다
+        /// (달리기 기준 (2 + 6·tan45)·0.04 = 0.32m). 30fps(0.033s) 이하 프레임은 나누지 않는다.
+        /// </summary>
+        public const float MaxSimulationStep = 0.04f;
+        const int MaxSubSteps = 20;
+
+        /// <summary>
+        /// 이동 처리. 수직 운동은 등가속도 해석해(y += v·dt − ½g·dt²)를 써서 프레임률과 관계없이
+        /// 같은 점프 궤적을 따른다. dt가 <see cref="MaxSimulationStep"/>보다 길면 시간을 줄이지 않고 나눠서 처리한다.
         /// </summary>
         public void Simulate(float dt)
         {
@@ -113,6 +121,18 @@ namespace AlicesLastHope.Player
             bool jumpPressed = command.jumpPressed;
             command.jumpPressed = false;
 
+            int steps = Mathf.Clamp(Mathf.CeilToInt(dt / MaxSimulationStep - 1e-4f), 1, MaxSubSteps);
+            float stepDt = dt / steps;
+            LastSubStepCount = steps;
+            for (int i = 0; i < steps; i++)
+                Step(stepDt, jumpPressed && i == 0); // 점프 입력은 첫 단계에서만 처리한다.
+        }
+
+        /// <summary>마지막 Simulate에서 나눈 단계 수. 진단·테스트용.</summary>
+        public int LastSubStepCount { get; private set; } = 1;
+
+        void Step(float dt, bool jumpPressed)
+        {
             if (!grounded) timeSinceGrounded += dt;
 
             // 점프: 이번 프레임에 새로 누른 입력만 처리한다. 착지 전 입력은 저장하지 않는다(점프 버퍼 없음).
