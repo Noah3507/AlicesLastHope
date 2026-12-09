@@ -322,6 +322,67 @@ namespace AlicesLastHope.Tests.PlayMode
             Assert.That(visual.position.y - player.transform.position.y, Is.EqualTo(0f).Within(0.001f));
         }
 
+        /// <summary>
+        /// 긴 프레임(0.1초)에서도 계단 높이 보정이 루트보다 크게 튀지 않고 정착하며, 실제 낙하에는 보정이 생기지 않는다.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator Hitch_StepSmoothingHasNoAbnormalJumps()
+        {
+            var smoother = player.GetComponent<GroundStepSmoother>();
+            Time.captureDeltaTime = 0.1f;
+            try
+            {
+                // 계단 0.3m를 0.1초 프레임으로 내려간다.
+                float top = 1.5f;
+                Wall("StairTop", new Vector3(0f, top / 2f, -1f), new Vector3(3f, top, 4f));
+                for (int i = 1; i < 5; i++)
+                {
+                    float h = 0.3f * (5 - i);
+                    Wall($"Stair{i}", new Vector3(0f, h / 2f, 1f + (i - 1) * 0.6f + 0.3f), new Vector3(3f, h, 0.6f));
+                }
+                pc.Teleport(new Vector3(0f, top + 0.05f, -1f), 0f);
+                Settle();
+                yield return null;
+                float maxOffset = 0f, maxRootStep = 0f, maxPivotStep = 0f;
+                float prevRoot = player.transform.position.y, prevPivot = pivot.position.y;
+                for (int i = 0; i < 30 && player.transform.position.z < 5f; i++)
+                {
+                    pc.SetCommand(PlayerTestWorld.Move(Vector3.forward, true));
+                    pc.Simulate(0.1f);
+                    yield return null;
+                    maxOffset = Mathf.Max(maxOffset, Mathf.Abs(smoother.Offset));
+                    maxRootStep = Mathf.Max(maxRootStep, Mathf.Abs(player.transform.position.y - prevRoot));
+                    maxPivotStep = Mathf.Max(maxPivotStep, Mathf.Abs(pivot.position.y - prevPivot));
+                    prevRoot = player.transform.position.y;
+                    prevPivot = pivot.position.y;
+                }
+                pc.SetCommand(default);
+                for (int i = 0; i < 10; i++) { pc.Simulate(0.1f); yield return null; }
+                Measure($"hitch stairs: root max step {maxRootStep:F3}m, pivot max step {maxPivotStep:F3}m, max offset {maxOffset:F3}m, final offset {smoother.Offset:F4}");
+                Assert.That(maxOffset, Is.LessThanOrEqualTo(0.45f));
+                Assert.That(maxPivotStep, Is.LessThanOrEqualTo(maxRootStep + 0.001f), "camera pivot must not jump more than the root");
+                Assert.That(Mathf.Abs(smoother.Offset), Is.LessThan(0.001f));
+                Assert.That(pivot.position.y - player.transform.position.y, Is.EqualTo(1f).Within(0.001f));
+
+                // 0.5m 턱에서 실제 낙하: 보정이 생기면 안 된다.
+                Wall("Ledge", new Vector3(10f, 0.25f, -3f), new Vector3(3f, 0.5f, 6f));
+                pc.Teleport(new Vector3(10f, 0.55f, -2f), 0f);
+                Settle();
+                yield return null;
+                float fallOffset = 0f;
+                for (int i = 0; i < 15; i++)
+                {
+                    pc.SetCommand(PlayerTestWorld.Move(Vector3.forward, true));
+                    pc.Simulate(0.1f);
+                    yield return null;
+                    fallOffset = Mathf.Max(fallOffset, Mathf.Abs(smoother.Offset));
+                }
+                Measure($"hitch 0.5m ledge fall: max smoothing offset {fallOffset:F4}");
+                Assert.That(fallOffset, Is.LessThan(0.001f), "a real fall must not be smoothed like a stair");
+            }
+            finally { Time.captureDeltaTime = 0f; }
+        }
+
         [UnityTest]
         public IEnumerator Slope_DoesNotLagCameraOrVisual()
         {

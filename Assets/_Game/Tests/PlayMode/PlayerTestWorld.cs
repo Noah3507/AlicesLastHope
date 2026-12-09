@@ -62,6 +62,18 @@ namespace AlicesLastHope.Tests.PlayMode
             return 1f + (count - 1) * depth;
         }
 
+        /// <summary>
+        /// +Z 방향으로 올라가는 경사판. 윗면이 z = startZ, y = 0에서 시작한다(두께 0.4m). 윗면 끝의 높이를 반환한다.
+        /// </summary>
+        public float Ramp(float angle, float length = 8f, float startZ = 1f, float width = 3f)
+        {
+            var rot = Quaternion.Euler(-angle, 0f, 0f);
+            float a = angle * Mathf.Deg2Rad;
+            Vector3 topCenter = new Vector3(0f, length * Mathf.Sin(a) / 2f, startZ + length * Mathf.Cos(a) / 2f);
+            Box("Ramp", topCenter - rot * Vector3.up * 0.2f, new Vector3(width, 0.4f, length), rot);
+            return length * Mathf.Sin(a);
+        }
+
         /// <summary>명령을 유지한 채 seconds 동안 시뮬레이션한다. 점프 입력은 첫 단계에서만 전달된다.</summary>
         public void Run(PlayerCommand command, float seconds, float dt, System.Action<float> afterStep = null)
         {
