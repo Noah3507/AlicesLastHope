@@ -45,6 +45,23 @@ namespace AlicesLastHope.Tests.PlayMode
 
         public void Track(Object o) => created.Add(o);
 
+        /// <summary>
+        /// +Z 방향으로 내려가는 계단. 맨 위 발판은 z = -3 ~ 1, 높이 count × rise. 이후 단마다 rise씩 낮아지고 깊이 depth.
+        /// 마지막 단 다음은 바닥(y = 0)이다. 반환값은 계단이 끝나는 z.
+        /// </summary>
+        public float StairsDown(float rise, int count, float depth, float x = 0f, float width = 3f)
+        {
+            float top = rise * count;
+            Box("StairTop", new Vector3(x, top / 2f, -1f), new Vector3(width, top, 4f));
+            for (int i = 1; i < count; i++)
+            {
+                float h = rise * (count - i);
+                float z0 = 1f + (i - 1) * depth;
+                Box($"Stair{i}", new Vector3(x, h / 2f, z0 + depth / 2f), new Vector3(width, h, depth));
+            }
+            return 1f + (count - 1) * depth;
+        }
+
         /// <summary>명령을 유지한 채 seconds 동안 시뮬레이션한다. 점프 입력은 첫 단계에서만 전달된다.</summary>
         public void Run(PlayerCommand command, float seconds, float dt, System.Action<float> afterStep = null)
         {

@@ -266,5 +266,150 @@ namespace AlicesLastHope.Tests.PlayMode
             Measure($"material copies after 5 fade cycles: {fade.CreatedMaterialCount} (first cycle {copies})");
             Assert.That(fade.CreatedMaterialCount, Is.EqualTo(copies), "Copies must not accumulate");
         }
+
+        // ------------------------------------------------------------- Step smoothing / sensitivity
+
+        IEnumerator DriveStairs(float rise, int count, System.Action<float> perFrame)
+        {
+            // +Z로 내려가는 계단. 카메라가 계단 위쪽 뒤편에 있도록 플레이어는 +Z를 본다.
+            float top = rise * count;
+            Wall("StairTop", new Vector3(0f, top / 2f, -1f), new Vector3(3f, top, 4f));
+            for (int i = 1; i < count; i++)
+            {
+                float h = rise * (count - i);
+                Wall($"Stair{i}", new Vector3(0f, h / 2f, 1f + (i - 1) * 0.6f + 0.3f), new Vector3(3f, h, 0.6f));
+            }
+            pc.Teleport(new Vector3(0f, top + 0.05f, -1f), 0f);
+            Settle();
+            cam.SnapBehind(0f);
+            yield return WaitSeconds(0.2f);
+            float end = 1f + (count - 1) * 0.6f + 1.5f;
+            for (int i = 0; i < 300 && player.transform.position.z < end; i++)
+            {
+                pc.SetCommand(PlayerTestWorld.Move(Vector3.forward));
+                pc.Simulate(Time.deltaTime > 0f ? Mathf.Min(Time.deltaTime, 1f / 30f) : 1f / 60f);
+                yield return null;
+                perFrame?.Invoke(Time.deltaTime);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator Stairs_CameraAndVisualHeightChangeSmoothly()
+        {
+            var smoother = player.GetComponent<GroundStepSmoother>();
+            Assert.That(smoother, Is.Not.Null, "Player prefab should have GroundStepSmoother");
+            var visual = player.transform.Find("Visual");
+            var cams = new System.Collections.Generic.List<float>();
+            var roots = new System.Collections.Generic.List<float>();
+            float maxOffset = 0f;
+            yield return DriveStairs(0.3f, 5, _ =>
+            {
+                cams.Add(pivot.position.y);
+                roots.Add(player.transform.position.y + 1f);
+                maxOffset = Mathf.Max(maxOffset, Mathf.Abs(smoother.Offset));
+            });
+            pc.SetCommand(default);
+            yield return WaitSeconds(0.6f);
+            // 높이 변화의 꺾임 정도(2차 차분 합)와 프레임당 최대 변화량을 루트와 비교한다.
+            float Rough(System.Collections.Generic.List<float> ys) { float r = 0f; for (int i = 2; i < ys.Count; i++) r += Mathf.Abs(ys[i] - 2f * ys[i - 1] + ys[i - 2]); return r; }
+            float MaxStep(System.Collections.Generic.List<float> ys) { float m = 0f; for (int i = 1; i < ys.Count; i++) m = Mathf.Max(m, Mathf.Abs(ys[i] - ys[i - 1])); return m; }
+            float rootRough = Rough(roots), pivotRough = Rough(cams);
+            Measure($"stairs 0.3m: root max step {MaxStep(roots):F3}m/frame, pivot max step {MaxStep(cams):F3}m/frame, roughness root {rootRough:F3} / pivot {pivotRough:F3}, max offset {maxOffset:F3}m, final offset {smoother.Offset:F4}, frames {roots.Count}");
+            Assert.That(pivotRough, Is.LessThan(rootRough * 0.6f), "Camera pivot height should change more smoothly than the root");
+            Assert.That(maxOffset, Is.LessThanOrEqualTo(0.45f));
+            Assert.That(Mathf.Abs(smoother.Offset), Is.LessThan(0.001f), "Smoothing must settle");
+            Assert.That(pivot.position.y - player.transform.position.y, Is.EqualTo(1f).Within(0.001f));
+            Assert.That(visual.position.y - player.transform.position.y, Is.EqualTo(0f).Within(0.001f));
+        }
+
+        [UnityTest]
+        public IEnumerator Slope_DoesNotLagCameraOrVisual()
+        {
+            var smoother = player.GetComponent<GroundStepSmoother>();
+            float angle = 30f, length = 8f, a = angle * Mathf.Deg2Rad;
+            var rot = Quaternion.Euler(-angle, 0f, 0f);
+            Vector3 center = new Vector3(0f, length * Mathf.Sin(a) / 2f, 1f + length * Mathf.Cos(a) / 2f) - rot * Vector3.up * 0.2f;
+            var ramp = Wall("Ramp", center, new Vector3(3f, 0.4f, length));
+            ramp.transform.rotation = rot;
+            Physics.SyncTransforms();
+            yield return null;
+            float maxOffset = 0f, maxY = 0f;
+            for (int i = 0; i < 120; i++)
+            {
+                pc.SetCommand(PlayerTestWorld.Move(Vector3.forward, true));
+                pc.Simulate(1f / 60f);
+                yield return null;
+                if (!pc.IsGrounded) break; // 경사로 끝(위쪽 발판 없음)에서 멈춘다
+                maxOffset = Mathf.Max(maxOffset, Mathf.Abs(smoother.Offset));
+                maxY = Mathf.Max(maxY, player.transform.position.y);
+            }
+            Measure($"slope 30 run up: max y {maxY:F2}, max smoothing offset {maxOffset:F4}");
+            Assert.That(maxY, Is.GreaterThan(3f));
+            Assert.That(maxOffset, Is.LessThan(0.02f));
+        }
+
+        [UnityTest]
+        public IEnumerator Jump_CameraPivotFollowsRootExactly()
+        {
+            var smoother = player.GetComponent<GroundStepSmoother>();
+            pc.SetCommand(PlayerTestWorld.Move(Vector3.zero, jump: true));
+            pc.Simulate(1f / 60f);
+            float maxError = 0f;
+            for (int i = 0; i < 40 && !pc.IsGrounded; i++)
+            {
+                pc.SetCommand(default);
+                pc.Simulate(1f / 60f);
+                yield return null;
+                maxError = Mathf.Max(maxError, Mathf.Abs(pivot.position.y - player.transform.position.y - 1f));
+            }
+            Measure($"jump: max pivot height error {maxError:F4}m, offset {smoother.Offset:F4}");
+            Assert.That(maxError, Is.LessThan(0.001f));
+        }
+
+        [UnityTest]
+        public IEnumerator Sensitivity_ScaleAndFrameIndependence()
+        {
+            Assert.That(cam.SensitivityScale, Is.EqualTo(1f));
+            float y0 = cam.Yaw;
+            cam.AddLookInput(new Vector2(100f, 0f));
+            float single = Mathf.DeltaAngle(y0, cam.Yaw);
+            cam.SnapBehind(0f);
+            yield return null;
+            y0 = cam.Yaw;
+            for (int i = 0; i < 10; i++) { cam.AddLookInput(new Vector2(10f, 0f)); yield return null; }
+            float split = Mathf.DeltaAngle(y0, cam.Yaw);
+            cam.SnapBehind(0f);
+            cam.SensitivityScale = 1.5f;
+            y0 = cam.Yaw;
+            float p0 = cam.Pitch;
+            cam.AddLookInput(new Vector2(100f, -100f));
+            float scaledYaw = Mathf.DeltaAngle(y0, cam.Yaw), scaledPitch = cam.Pitch - p0;
+            Measure($"sensitivity: 100px = {single:F2}° (one frame) / {split:F2}° (10 frames), x1.5 = {scaledYaw:F2}° yaw, {scaledPitch:F2}° pitch, effective {cam.EffectiveSensitivity:F3}°/px");
+            Assert.That(split, Is.EqualTo(single).Within(1e-3f));
+            Assert.That(single, Is.EqualTo(100f * cam.Tuning.mouseSensitivity).Within(1e-3f));
+            Assert.That(scaledYaw, Is.EqualTo(single * 1.5f).Within(1e-3f));
+            Assert.That(scaledPitch, Is.EqualTo(single * 1.5f).Within(1e-3f));
+        }
+
+        [UnityTest]
+        public IEnumerator Collision_PullInDampingComparison_NeverShowsBehindWall([Values(0f, 0.05f)] float pullIn)
+        {
+            cam.SetCollisionPullInTime(pullIn);
+            Wall("SideWall", new Vector3(-2f, 1.5f, 0f), new Vector3(0.4f, 4f, 12f)); // 면 x = -1.8
+            yield return WaitSeconds(0.2f);
+            float minGap = float.MaxValue, maxPull = 0f, prev = CameraDistance;
+            for (int i = 0; i < 90; i++)
+            {
+                // 빠르게(초당 약 300도) 카메라를 벽 쪽으로 돌린다.
+                cam.AddLookInput(new Vector2(300f * Mathf.Max(Time.deltaTime, 1f / 120f) / cam.EffectiveSensitivity, 0f));
+                yield return null;
+                minGap = Mathf.Min(minGap, unityCamera.transform.position.x - (-1.8f));
+                maxPull = Mathf.Max(maxPull, prev - CameraDistance);
+                prev = CameraDistance;
+            }
+            Measure($"pull-in damping {pullIn}s: min camera gap to wall face {minGap:F3}m, max pull-in per frame {maxPull:F3}m");
+            Assert.That(minGap, Is.GreaterThan(0f), "Camera must stay in front of the wall face");
+            cam.SetCollisionPullInTime(-1f);
+        }
     }
 }
