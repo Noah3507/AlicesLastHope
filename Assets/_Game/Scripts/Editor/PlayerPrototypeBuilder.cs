@@ -22,6 +22,7 @@ namespace AlicesLastHope.Editor
         public const string CameraTuningPath = "Assets/_Game/Data/Player/PlayerCameraTuning.asset";
         public const string BalancedPresetPath = "Assets/_Game/Data/Player/Presets/PlayerMovementTuning_Balanced.asset";
         public const string SmoothPresetPath = "Assets/_Game/Data/Player/Presets/PlayerMovementTuning_Smooth.asset";
+        public const string CandidatePresetPath = "Assets/_Game/Data/Player/Presets/PlayerMovementTuning_CandidateD.asset";
         public const string ControllerPath = "Assets/_Game/Animation/Player/PlayerLocomotion.controller";
         public const string PlayerPrefabPath = "Assets/_Game/Prefabs/Player/Player.prefab";
         public const string CameraRigPrefabPath = "Assets/_Game/Prefabs/Player/PlayerCameraRig.prefab";
@@ -134,6 +135,27 @@ namespace AlicesLastHope.Editor
         {
             EnsurePreset(BalancedPresetPath, 0.10f, 0.12f, 0.18f, 0.7f, log);
             EnsurePreset(SmoothPresetPath, 0.15f, 0.18f, 0.25f, 0.8f, log);
+            EnsureCandidatePreset(log);
+        }
+
+        /// <summary>
+        /// 최종 후보 D(2026-12-10 직접 플레이 피드백): B의 지상 가감속·회전·체공 + 즉시 방향 전환 + 독립 공중 가속 35m/s²(A와 같음).
+        /// 확정 기획값이 아니다(Q-020, Q-023). 이미 있으면 보존한다.
+        /// </summary>
+        static void EnsureCandidatePreset(System.Text.StringBuilder log)
+        {
+            if (AssetDatabase.LoadAssetAtPath<PlayerMovementTuning>(CandidatePresetPath) != null) { log.AppendLine("Kept " + CandidatePresetPath); return; }
+            EnsureFolder(Path.GetDirectoryName(CandidatePresetPath));
+            var t = ScriptableObject.CreateInstance<PlayerMovementTuning>();
+            t.walkAccelTime = 0.10f;
+            t.walkDecelTime = 0.12f;
+            t.turn180Time = 0.18f;
+            t.jumpAirTime = 0.7f;
+            t.moveDirectionFollowsFacing = false;
+            t.useIndependentAirAcceleration = true;
+            t.airAccelerationValue = 35f;
+            AssetDatabase.CreateAsset(t, CandidatePresetPath);
+            log.AppendLine("Created " + CandidatePresetPath);
         }
 
         static void EnsurePreset(string path, float accel, float decel, float turn180, float airTime, System.Text.StringBuilder log)
@@ -181,7 +203,16 @@ namespace AlicesLastHope.Editor
                 EditorSceneManager.SaveScene(scene);
                 log.AppendLine("Added DevTuningPresetSwitcher to " + ScenePath);
             }
-            else log.AppendLine("DevTuningPresetSwitcher already in " + ScenePath);
+            else
+            {
+                if (EnsureSwitcherEntries(Object.FindFirstObjectByType<DevTuningPresetSwitcher>()))
+                {
+                    EditorSceneManager.MarkSceneDirty(scene);
+                    EditorSceneManager.SaveScene(scene);
+                    log.AppendLine("Added missing presets to DevTuningPresetSwitcher in " + ScenePath);
+                }
+                else log.AppendLine("DevTuningPresetSwitcher already complete in " + ScenePath);
+            }
             AssetDatabase.SaveAssets();
             Debug.Log("[PlayerPrototypeBuilder] " + log);
             return log.ToString();
@@ -204,23 +235,34 @@ namespace AlicesLastHope.Editor
             var switcher = host.AddComponent<DevTuningPresetSwitcher>();
             SetRef(switcher, "player", player);
             SetRef(switcher, "playerCamera", camController);
+            EnsureSwitcherEntries(switcher);
+        }
+
+        static readonly (string name, string path, float sensitivity)[] SwitcherEntries =
+        {
+            ("A Original", MovementTuningPath, 1f),
+            ("B Balanced", BalancedPresetPath, 1.5f),
+            ("C Smooth", SmoothPresetPath, 1.5f),
+            ("D Candidate", CandidatePresetPath, 1f),
+        };
+
+        /// <summary>전환기 프리셋 목록 뒤에 빠진 항목만 추가한다. 기존 항목은 바꾸지 않는다. 추가했으면 true.</summary>
+        static bool EnsureSwitcherEntries(DevTuningPresetSwitcher switcher)
+        {
             var so = new SerializedObject(switcher);
             var presets = so.FindProperty("presets");
-            var entries = new (string name, string path, float sensitivity)[]
-            {
-                ("A Original", MovementTuningPath, 1f),
-                ("B Balanced", BalancedPresetPath, 1.5f),
-                ("C Smooth", SmoothPresetPath, 1.5f),
-            };
-            presets.arraySize = entries.Length;
-            for (int i = 0; i < entries.Length; i++)
+            int start = presets.arraySize;
+            if (start >= SwitcherEntries.Length) return false;
+            presets.arraySize = SwitcherEntries.Length;
+            for (int i = start; i < SwitcherEntries.Length; i++)
             {
                 var e = presets.GetArrayElementAtIndex(i);
-                e.FindPropertyRelative("displayName").stringValue = entries[i].name;
-                e.FindPropertyRelative("movement").objectReferenceValue = AssetDatabase.LoadAssetAtPath<PlayerMovementTuning>(entries[i].path);
-                e.FindPropertyRelative("sensitivityScale").floatValue = entries[i].sensitivity;
+                e.FindPropertyRelative("displayName").stringValue = SwitcherEntries[i].name;
+                e.FindPropertyRelative("movement").objectReferenceValue = AssetDatabase.LoadAssetAtPath<PlayerMovementTuning>(SwitcherEntries[i].path);
+                e.FindPropertyRelative("sensitivityScale").floatValue = SwitcherEntries[i].sensitivity;
             }
             so.ApplyModifiedPropertiesWithoutUndo();
+            return true;
         }
 
         // ---------------------------------------------------------------- Animator

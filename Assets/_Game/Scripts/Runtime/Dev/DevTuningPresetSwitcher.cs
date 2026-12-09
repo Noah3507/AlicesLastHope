@@ -7,7 +7,7 @@ using UnityEngine.InputSystem;
 namespace AlicesLastHope.Dev
 {
     /// <summary>
-    /// 개발용: 테스트 씬에서 이동 튜닝 프리셋을 F1/F2/F3로 바꿔 조작감을 비교한다. 실제 게임 입력 액션과 UI에는 연결하지 않는다.
+    /// 개발용: 테스트 씬에서 이동 튜닝 프리셋을 F1/F2/F3/F8(D 후보)로 바꿔 조작감을 비교한다. 실제 게임 입력 액션과 UI에는 연결하지 않는다.
     /// 프리셋은 같은 PlayerController에 다른 PlayerMovementTuning 에셋을 넣을 뿐이며, 지상에서 멈춘 상태에서만 적용한다.
     /// F4: 이동 방향 방식(즉시/몸 방향 따라감) 비교 토글, F5: 마우스 감도 배율 ×1.0/×1.5 토글,
     /// F7: 카메라 벽 당김 감쇠(튜닝 값/비교값) 토글, F6: 안내 표시 켜고 끄기.
@@ -77,6 +77,7 @@ namespace AlicesLastHope.Dev
                 if (keyboard.f5Key.wasPressedThisFrame) { sensitivityOverride = !sensitivityOverride; ApplySensitivity(); }
                 if (keyboard.f6Key.wasPressedThisFrame) showOverlay = !showOverlay;
                 if (keyboard.f7Key.wasPressedThisFrame) TogglePullIn();
+                if (keyboard.f8Key.wasPressedThisFrame) Request(3);
             }
 
             if (pendingIndex >= 0 && CanApplyNow()) ApplyNow(pendingIndex);
@@ -135,13 +136,13 @@ namespace AlicesLastHope.Dev
                 $"<b>[DEV] 이동 프리셋: {CurrentName}</b>{pending}\n" +
                 (t != null
                     ? $"걷기 {t.walkSpeed:0.##} / 달리기 {t.runSpeed:0.##} m/s  가속 {t.walkAccelTime:0.###}s  감속 {t.walkDecelTime:0.###}s\n" +
-                      $"180도 회전 {t.turn180Time:0.###}s  점프 {t.jumpHeight:0.##}m / 체공 {t.jumpAirTime:0.##}s  공중 가속 {t.AirAcceleration:0.#}m/s²\n" +
+                      $"180도 회전 {t.turn180Time:0.###}s  점프 {t.jumpHeight:0.##}m / 체공 {t.jumpAirTime:0.##}s  공중 가속 {t.AirAcceleration:0.#}m/s²{(t.useIndependentAirAcceleration ? " (독립값)" : " (지상×" + t.airAccelRatio.ToString("0.##") + ")")}\n" +
                       $"이동 방향: {(t.moveDirectionFollowsFacing ? "몸 방향 따라감" : "즉시 전환")}{(directionOverride ? " (F4 변경)" : "")}\n"
                     : "") +
                 $"마우스 감도 ×{(playerCamera != null ? playerCamera.SensitivityScale : 1f):0.##}{(sensitivityOverride ? " (F5 변경)" : "")}" +
                 $"   카메라 벽 당김 감쇠 {(playerCamera != null ? playerCamera.CollisionPullInTime : 0f):0.###}s{(pullInOverride ? " (F7 비교값)" : "")}\n" +
-                "F1 Original  F2 Balanced  F3 Smooth  F4 이동 방향  F5 감도  F7 카메라 당김  F6 숨기기";
-            GUI.Box(new Rect(10, 10, 600, 130), text, style);
+                "F1 Original  F2 Balanced  F3 Smooth  F8 D 후보  F4 이동 방향  F5 감도  F7 카메라 당김  F6 숨기기";
+            GUI.Box(new Rect(10, 10, 700, 130), text, style);
         }
     }
 }

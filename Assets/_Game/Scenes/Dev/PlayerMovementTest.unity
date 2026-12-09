@@ -11842,8 +11842,12 @@ MonoBehaviour:
   - displayName: C Smooth
     movement: {fileID: 11400000, guid: 1407034251783fa4785b7fe37299bf33, type: 2}
     sensitivityScale: 1.5
+  - displayName: D Candidate
+    movement: {fileID: 11400000, guid: dd60f68b01194a846962a5410e12dc43, type: 2}
+    sensitivityScale: 1
   showOverlay: 1
   applySpeedThreshold: 0.05
+  comparisonPullInTime: 0.05
 --- !u!1 &1971840990
 GameObject:
   m_ObjectHideFlags: 0

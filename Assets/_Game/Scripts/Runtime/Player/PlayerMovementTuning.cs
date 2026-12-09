@@ -40,6 +40,10 @@ namespace AlicesLastHope.Player
         [Header("공중 이동")]
         [Tooltip("공중 가속 = 지상 걷기 가속 × 이 비율 (기획 답변 0.5)")]
         [Range(0f, 2f)] public float airAccelRatio = 0.5f;
+        [Tooltip("켜면 공중 가속을 지상 가속과 무관하게 airAccelerationValue로 쓴다. 끄면 승인 규칙(지상 걷기 가속 × airAccelRatio)을 따른다. 비교용 잠정 예외, Q-023.")]
+        public bool useIndependentAirAcceleration;
+        [Tooltip("독립 공중 가속 m/s² (useIndependentAirAcceleration이 켜졌을 때만 사용, 임시 Q-023)")]
+        [Min(0f)] public float airAccelerationValue = 35f;
         [Tooltip("제자리·저속 도약 시 공중 최대 수평 속도 m/s (기획 답변 3.5). 도약 속력이 이보다 빠르면 도약 속력이 상한이다(임시 해석 Q-004).")]
         [Min(0f)] public float airStandingMaxSpeed = 3.5f;
         [Tooltip("이 속도 미만이면 공중 이동 방향과 몸 방향을 갱신하지 않는다 m/s (임시)")]
@@ -66,7 +70,7 @@ namespace AlicesLastHope.Player
         /// <summary>정지→걷기 가속도 m/s².</summary>
         public float GroundAcceleration => walkSpeed / walkAccelTime;
         /// <summary>공중 방향 전환·가속에 쓰는 가속도 m/s².</summary>
-        public float AirAcceleration => GroundAcceleration * airAccelRatio;
+        public float AirAcceleration => useIndependentAirAcceleration ? airAccelerationValue : GroundAcceleration * airAccelRatio;
         public float Gravity => JumpMath.Gravity(jumpHeight, jumpAirTime);
         public float JumpVelocity => JumpMath.LaunchVelocity(jumpHeight, jumpAirTime);
         /// <summary>지상 회전 속도 deg/s.</summary>
