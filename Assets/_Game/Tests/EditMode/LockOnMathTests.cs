@@ -356,5 +356,118 @@ namespace AlicesLastHope.Tests.EditMode
             input.minPitch = 20f; input.maxPitch = 20f;
             Assert.That(LockOnMath.SolveFramingPitch(input, out _), Is.EqualTo(20f).Within(1e-4f));
         }
+    
+        // ---------------------------------------------------------------- 구도 시야 확인 (구역 12 낮은 대상 회귀)
+
+        /// <summary>앨리스가 2m 단 위(발 y 2, 회전 중심 y 3)에 있고 대상이 5m 앞 바닥(기준점 y 0.3)에 있는 구역 12 배치.</summary>
+        static LockOnMath.FramingInput LowTargetFromDeck(float prev = float.NaN)
+        {
+            var input = Framing(new Vector3(0f, 0.3f, 5f), 0.7f, prev);
+            input.pivot = new Vector3(0f, 3f, 0f);
+            input.playerBottom = new Vector3(0f, 2.03f, 0f);
+            input.playerTop = new Vector3(0f, 3.43f, 0f);
+            input.playerSeparation = 28f / 1080f;
+            return input;
+        }
+
+        /// <summary>구역 12의 2m 단(중심 (0,1,-0.5), 크기 5×2×4)이 카메라 → 대상 기준점 선을 막는지.</summary>
+        static bool DeckClear(Vector3 cameraPosition, Vector3 targetPoint)
+        {
+            var deck = new Bounds(new Vector3(0f, 1f, -0.5f), new Vector3(5f, 2f, 4f));
+            Vector3 d = targetPoint - cameraPosition;
+            if (deck.Contains(cameraPosition)) return false;
+            return !deck.IntersectRay(new Ray(cameraPosition, d.normalized), out float hit) || hit > d.magnitude;
+        }
+
+        static LockOnMath.FramingInput WithPlayer(LockOnMath.FramingInput input)
+        {
+            input.playerBottom = input.pivot + new Vector3(0f, -0.97f, 0f);
+            input.playerTop = input.pivot + new Vector3(0f, 0.43f, 0f);
+            input.playerSeparation = 28f / 1080f;
+            return input;
+        }
+
+        [Test]
+        public void FramingPitch_LowTargetFromDeck_PreferredPitchHidesTargetBehindAlice()
+        {
+            var input = LowTargetFromDeck();
+            Assert.That(LockOnMath.FramingOverflow(input, 15f), Is.LessThanOrEqualTo(0f), "old rule: 15 deg looks fine (target inside safe area)");
+            Assert.That(LockOnMath.ClearOfPlayer(input, 15f), Is.False, "but the target point is inside Alice's screen span");
+            Assert.That(LockOnMath.SolveFramingPitch(input, out _), Is.EqualTo(15f).Within(1e-4f), "overload without visibility keeps the old result");
+        }
+
+        [Test]
+        public void FramingPitch_LowTargetFromDeck_WithVisibility_RaisesPitchUntilClear()
+        {
+            var input = LowTargetFromDeck();
+            Vector3 tp = input.target;
+            Assert.That(DeckClear(LockOnMath.FramingCameraPosition(input, 15f), tp), Is.False, "the deck edge also blocks the camera at 15 deg");
+            float pitch = LockOnMath.SolveFramingPitch(input, c => DeckClear(c, tp), out bool ok, out bool visible);
+            Assert.That(ok, Is.True);
+            Assert.That(visible, Is.True);
+            Assert.That(pitch, Is.GreaterThan(15f).And.LessThanOrEqualTo(60f));
+            Assert.That(LockOnMath.ClearOfPlayer(input, pitch), Is.True);
+            Assert.That(DeckClear(LockOnMath.FramingCameraPosition(input, pitch), tp), Is.True);
+            Assert.That(LockOnMath.FramingOverflow(input, pitch), Is.LessThanOrEqualTo(0f));
+            for (float p = pitch - 1f; p > 15f - (pitch - 15f); p -= 1f)
+                Assert.That(LockOnMath.ClearOfPlayer(input, p) && DeckClear(LockOnMath.FramingCameraPosition(input, p), tp), Is.False,
+                    $"no visible pitch closer to the preferred one ({p})");
+        }
+
+        [Test]
+        public void FramingPitch_LowTargetWithoutTerrain_LowerPitchShowsTargetBelowAlice()
+        {
+            // 지형이 없으면 카메라를 낮춰 대상이 화면에서 앨리스 발 아래에 보이는 각도도 허용된다(선호 각도에 더 가까운 쪽).
+            var input = LowTargetFromDeck();
+            float pitch = LockOnMath.SolveFramingPitch(input, _ => true, out _, out bool visible);
+            Assert.That(visible, Is.True);
+            Assert.That(pitch, Is.LessThan(15f).And.GreaterThanOrEqualTo(-10f));
+            Assert.That(LockOnMath.ClearOfPlayer(input, pitch), Is.True);
+        }
+
+        [Test]
+        public void FramingPitch_NormalTarget_WithVisibility_Unchanged()
+        {
+            var input = WithPlayer(Framing(new Vector3(0f, 1f, 5f), 0.7f));
+            Assert.That(LockOnMath.SolveFramingPitch(input, _ => true, out bool ok, out bool visible), Is.EqualTo(15f).Within(1e-4f));
+            Assert.That(ok && visible, Is.True);
+        }
+
+        [Test]
+        public void FramingPitch_LineOfSightBlockedBelow30_PicksClosestClearPitch()
+        {
+            var input = WithPlayer(Framing(new Vector3(0f, 1f, 5f), 0.7f));
+            int calls = 0;
+            float pitch = LockOnMath.SolveFramingPitch(input, camPos =>
+            {
+                calls++;
+                return camPos.y >= input.pivot.y + 4f * Mathf.Sin(30f * Mathf.Deg2Rad) - 1e-3f;
+            }, out _, out bool visible);
+            Assert.That(visible, Is.True);
+            Assert.That(pitch, Is.EqualTo(30f).Within(1e-4f));
+            Assert.That(calls, Is.LessThan(40), "stops at the first clear pitch");
+        }
+
+        [Test]
+        public void FramingPitch_NoClearPitch_FallsBackToOldRule()
+        {
+            var input = LowTargetFromDeck();
+            float pitch = LockOnMath.SolveFramingPitch(input, _ => false, out bool ok, out bool visible);
+            Assert.That(visible, Is.False);
+            Assert.That(pitch, Is.EqualTo(LockOnMath.SolveFramingPitch(input, out bool ok2)).Within(1e-4f));
+            Assert.That(ok, Is.EqualTo(ok2));
+        }
+
+        [Test]
+        public void FramingPitch_WithVisibility_HysteresisKeepsClearPreviousPitch()
+        {
+            var first = LowTargetFromDeck();
+            Vector3 tp = first.target;
+            float pitch = LockOnMath.SolveFramingPitch(first, c => DeckClear(c, tp), out _, out _);
+            var next = LowTargetFromDeck(prev: pitch + 1f);
+            Assert.That(LockOnMath.SolveFramingPitch(next, c => DeckClear(c, tp), out _, out _), Is.EqualTo(pitch + 1f).Within(1e-4f));
+            var hidden = LowTargetFromDeck(prev: pitch - 1f); // 1도 아래는 가려진다(위 테스트)
+            Assert.That(LockOnMath.SolveFramingPitch(hidden, c => DeckClear(c, tp), out _, out _), Is.EqualTo(pitch).Within(1e-4f), "hidden previous pitch is not kept");
+        }
     }
 }
