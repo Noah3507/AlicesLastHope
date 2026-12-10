@@ -1,0 +1,18 @@
+fileFormatVersion: 2
+guid: 3421424f29fb4d9581286d0c6ab1b195
+TextureImporter:
+  serializedVersion: 13
+  mipmaps:
+    enableMipMap: 1
+  textureFormat: 1
+  maxTextureSize: 2048
+  textureSettings:
+    serializedVersion: 2
+    filterMode: 1
+    aniso: 4
+  textureType: 1
+  sRGBTexture: 0
+  alphaUsage: 0
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 

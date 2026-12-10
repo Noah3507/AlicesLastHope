@@ -1,0 +1,55 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 8
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: BD_material_0.043
+  m_Shader: {fileID: 4800000, guid: 796acbd8ff3194ba38061832bbc7b55b, type: 3}
+  m_Parent: {fileID: 0}
+  m_ModifiedSerializedProperties: 0
+  m_ValidKeywords: []
+  m_InvalidKeywords: []
+  m_LightmapFlags: 4
+  m_EnableInstancingVariants: 0
+  m_DoubleSidedGI: 0
+  m_CustomRenderQueue: -1
+  stringTagMap: {}
+  disabledShaderPasses: []
+  m_LockedProperties: 
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs:
+    - _BaseMap:
+        m_Texture: {fileID: 2800000, guid: 4d67401b9191c40c194538c1f905b90a, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _DetailMap:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    m_Ints: []
+    m_Floats:
+    - _DetailBlur: 1.5
+    - _DetailFadeEnd: 160
+    - _DetailFadeStart: 40
+    - _DetailScale: 2.1
+    - _DetailStrength: 0
+    - _GlowFixed: 1
+    - _HazeEnd: 100
+    - _HazeHeight: 0.12
+    - _HazeMax: 0.72
+    - _HazeStart: 10
+    - _Saturation: 0.7
+    - _Shading: 0.85
+    - _Smoothness: 0.050000012
+    m_Colors:
+    - _BaseColor: {r: 0.78, g: 0.78, b: 0.78, a: 1}
+    - _DetailAvg: {r: 0.5, g: 0.5, b: 0.5, a: 1}
+    - _HazeColor: {r: 0.7, g: 0.82, b: 0.92, a: 1}
+    - _RoadTint: {r: 1, g: 1, b: 1, a: 1}
+  m_BuildTextureStacks: []
+  m_AllowLocking: 1

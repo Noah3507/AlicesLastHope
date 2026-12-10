@@ -5,3 +5,7 @@
 *.[tT][gG][aA] filter=lfs diff=lfs merge=lfs -text
 *.[eE][xX][rR] filter=lfs diff=lfs merge=lfs -text
 *.[wW][aA][vV] filter=lfs diff=lfs merge=lfs -text
+# Textures (Q-032, 2026-12-11). Files committed before this rule stay as regular Git blobs; no history migration.
+*.[pP][nN][gG] filter=lfs diff=lfs merge=lfs -text
+*.[tT][iI][fF] filter=lfs diff=lfs merge=lfs -text
+*.[tT][iI][fF][fF] filter=lfs diff=lfs merge=lfs -text
