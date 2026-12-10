@@ -43,6 +43,7 @@ namespace AlicesLastHope.Player
         Vector3 horizontalVelocity;
         float verticalVelocity;
         float groundSpeed;
+        float actualHorizontalSpeed;
         Vector3 lastMoveDirection = Vector3.forward;
         bool grounded;
         bool jumpUsed;
@@ -66,6 +67,14 @@ namespace AlicesLastHope.Player
         public bool IsGrounded => grounded;
         public Vector3 HorizontalVelocity => horizontalVelocity;
         public float HorizontalSpeed => horizontalVelocity.magnitude;
+        /// <summary>마지막 Simulate에서 CharacterController가 실제로 움직인 수평 속력 m/s. 벽에 막히면 명령 속력보다 작다.</summary>
+        public float ActualHorizontalSpeed => actualHorizontalSpeed;
+        /// <summary>
+        /// 이동 애니메이션에 쓰는 속력 m/s. 지상에서는 명령 속력과 실제 이동 속력 중 작은 값이라, 벽에 완전히 막히면 0(Idle),
+        /// 벽을 따라 미끄러지면 실제로 움직이는 속력이 된다. 공중에서는 명령 속력(벽에 막힌 성분은 이미 제거됨)을 쓴다.
+        /// 명령 속력(가감속·점프 도약 속력)은 바꾸지 않는다.
+        /// </summary>
+        public float LocomotionSpeed => grounded ? Mathf.Min(horizontalVelocity.magnitude, actualHorizontalSpeed) : horizontalVelocity.magnitude;
         public float VerticalVelocity => verticalVelocity;
         public float FacingYaw => facingYaw;
         public float AirSpeedCap => airSpeedCap;
@@ -140,8 +149,12 @@ namespace AlicesLastHope.Player
             int steps = Mathf.Clamp(Mathf.CeilToInt(dt / MaxSimulationStep - 1e-4f), 1, MaxSubSteps);
             float stepDt = dt / steps;
             LastSubStepCount = steps;
+            Vector3 start = transform.position;
             for (int i = 0; i < steps; i++)
                 Step(stepDt, jumpPressed && i == 0); // 점프 입력은 첫 단계에서만 처리한다.
+            Vector3 moved = transform.position - start;
+            moved.y = 0f;
+            actualHorizontalSpeed = moved.magnitude / dt;
         }
 
         /// <summary>마지막 Simulate에서 나눈 단계 수. 진단·테스트용.</summary>
@@ -439,6 +452,7 @@ namespace AlicesLastHope.Player
             horizontalVelocity = Vector3.zero;
             verticalVelocity = 0f;
             groundSpeed = 0f;
+            actualHorizontalSpeed = 0f;
             grounded = false;
             jumpUsed = true; // 공중에서 시작하므로 착지 전 코요테 점프를 막는다.
             timeSinceGrounded = float.MaxValue;

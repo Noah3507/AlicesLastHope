@@ -125,6 +125,14 @@ D는 2026-12-10 직접 비교 결과를 합친 설정으로, 사용자가 현재
 
 상태: Locomotion(Idle 0 / Walk 0.74 / Jog 3.5 / Sprint 6), JumpStart, Airborne, Land. 임시 클립 7개는 Quaternius UAL Standard에서 가져온다(Q-018).
 
+
+### 벽에 막혔을 때 이동 애니메이션 (2026-12-11, 기획 요청)
+
+- Animator `Speed`는 `PlayerController.LocomotionSpeed`다. 지상에서는 명령 속력과 마지막 `Simulate`에서 CharacterController가 실제로 움직인 수평 속력 중 작은 값이고, 공중에서는 명령 속력이다.
+- 투명벽·일반 벽에 정면으로 막혀 입력을 유지하면 0(Idle), 벽을 따라 미끄러지면 실제 속력, 벽에서 벗어나면 다시 명령 속력과 같아진다. 일반 이동·달리기·락온 이동에 같다.
+- 명령 속력(`HorizontalSpeed`), 가감속, 점프 도약 속력, D 프리셋 값은 바꾸지 않았다.
+- 테스트: `PlayerWallLocomotionTests`(14), `Chapter01MeadowSceneTests`(실제 맵 도로 벽·토끼굴 벽).
+
 ## 임시 모델 교체 방법
 
 1. 새 모델을 Humanoid(또는 확정된 리그 방식, Q-003)로 임포트한다.
