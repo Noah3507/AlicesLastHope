@@ -74,6 +74,7 @@ namespace AlicesLastHope.Editor
             var player = BuildPlayerPrefab(overwrite, defaultMovement, cameraTuning, controller, log);
             var rig = BuildCameraRigPrefab(overwrite, cameraTuning, log);
             BuildTestScene(overwrite, player, rig, log);
+            LockOnTestBuilder.BuildScene(overwrite, player, rig, log);
             AssetDatabase.SaveAssets();
             Debug.Log("[PlayerPrototypeBuilder]\n" + log);
             return log.ToString();
@@ -198,8 +199,16 @@ namespace AlicesLastHope.Editor
                 }
                 else log.AppendLine("GroundStepSmoother already on " + PlayerPrefabPath);
                 if (SetDefaultMovementTuning(contents, log)) PrefabUtility.SaveAsPrefabAsset(contents, PlayerPrefabPath);
+                if (LockOnTestBuilder.EnsurePlayerLockOn(contents, log)) PrefabUtility.SaveAsPrefabAsset(contents, PlayerPrefabPath);
             }
             finally { PrefabUtility.UnloadPrefabContents(contents); }
+
+            var rigContents = PrefabUtility.LoadPrefabContents(CameraRigPrefabPath);
+            try
+            {
+                if (LockOnTestBuilder.EnsureMarker(rigContents, log)) PrefabUtility.SaveAsPrefabAsset(rigContents, CameraRigPrefabPath);
+            }
+            finally { PrefabUtility.UnloadPrefabContents(rigContents); }
 
             var scene = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
             if (Object.FindFirstObjectByType<DevTuningPresetSwitcher>() == null)
@@ -220,6 +229,8 @@ namespace AlicesLastHope.Editor
                 }
                 else log.AppendLine("DevTuningPresetSwitcher already complete in " + ScenePath);
             }
+            LockOnTestBuilder.BuildScene(false, AssetDatabase.LoadAssetAtPath<GameObject>(PlayerPrefabPath),
+                AssetDatabase.LoadAssetAtPath<GameObject>(CameraRigPrefabPath), log);
             AssetDatabase.SaveAssets();
             Debug.Log("[PlayerPrototypeBuilder] " + log);
             return log.ToString();
@@ -444,6 +455,7 @@ namespace AlicesLastHope.Editor
             SetRef(fade, "tuning", cameraTuning);
             SetRef(fade, "pivot", pivot);
             AddStepSmoother(root);
+            LockOnTestBuilder.EnsurePlayerLockOn(root, log);
 
             var prefab = PrefabUtility.SaveAsPrefabAsset(root, PlayerPrefabPath);
             Object.DestroyImmediate(root);
@@ -474,6 +486,7 @@ namespace AlicesLastHope.Editor
             vcamGo.AddComponent<CinemachineDeoccluder>();
             var controller = vcamGo.AddComponent<PlayerCameraController>();
             SetRef(controller, "tuning", cameraTuning);
+            LockOnTestBuilder.EnsureMarker(root, log);
 
             var prefab = PrefabUtility.SaveAsPrefabAsset(root, CameraRigPrefabPath);
             Object.DestroyImmediate(root);
@@ -726,7 +739,7 @@ namespace AlicesLastHope.Editor
 
         // ---------------------------------------------------------------- Utilities
 
-        static void SetRef(Object target, string field, Object value)
+        internal static void SetRef(Object target, string field, Object value)
         {
             var so = new SerializedObject(target);
             var prop = so.FindProperty(field);
@@ -735,7 +748,7 @@ namespace AlicesLastHope.Editor
             so.ApplyModifiedPropertiesWithoutUndo();
         }
 
-        static void EnsureFolder(string folder)
+        internal static void EnsureFolder(string folder)
         {
             folder = folder.Replace('\\', '/');
             if (AssetDatabase.IsValidFolder(folder)) return;
