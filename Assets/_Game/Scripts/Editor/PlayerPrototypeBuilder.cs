@@ -34,8 +34,11 @@ namespace AlicesLastHope.Editor
         public const string ScenePath = "Assets/_Game/Scenes/Dev/PlayerMovementTest.unity";
         const string SceneMaterialFolder = "Assets/_Game/Scenes/Dev/PlayerMovementTest_Materials";
 
-        /// <summary>시각 모델 목표 키 m (명세 1.4칸).</summary>
-        public const float VisualHeight = 1.4f;
+        /// <summary>
+        /// 시각 모델 목표 키 m. 최종 앨리스 165cm(DD-028, 아트 담당자 답변)에 맞춘다. 기존 1127 명세 1.4칸은 초기 임시값이었다.
+        /// 캡슐 높이는 이동 튜닝 데이터(`PlayerMovementTuning.height`)가 정하며 같은 값이어야 한다(PlayerAssetTests).
+        /// </summary>
+        public const float VisualHeight = 1.65f;
 
         // 원본 클립을 Root Motion 버전 GLB에서 측정한 원본 스케일(키 약 1.83m)의 루트 이동 속도 m/s.
         // Walk_Loop 1.3m/1.333s, Jog_Fwd_Loop 5.0m/0.933s, Sprint_Loop 5.5m/0.667s.
@@ -202,6 +205,7 @@ namespace AlicesLastHope.Editor
                 if (LockOnTestBuilder.EnsurePlayerLockOn(contents, log)) PrefabUtility.SaveAsPrefabAsset(contents, PlayerPrefabPath);
             }
             finally { PrefabUtility.UnloadPrefabContents(contents); }
+            log.Append(ApplyVisualHeight());
 
             var rigContents = PrefabUtility.LoadPrefabContents(CameraRigPrefabPath);
             try
@@ -316,23 +320,17 @@ namespace AlicesLastHope.Editor
             ac.AddParameter("Jump", AnimatorControllerParameterType.Trigger);
 
             var sm = ac.layers[0].stateMachine;
-            var movement = ScriptableObject.CreateInstance<PlayerMovementTuning>();
             float scale = VisualScale;
 
             var tree = new BlendTree { name = "Locomotion", blendParameter = "Speed", blendType = BlendTreeType.Simple1D, useAutomaticThresholds = false, hideFlags = HideFlags.HideInHierarchy };
             AssetDatabase.AddObjectToAsset(tree, ac);
-            float walkNative = WalkClipSpeedAtSourceScale * scale;
-            float jogNative = JogClipSpeedAtSourceScale * scale;
-            float sprintNative = SprintClipSpeedAtSourceScale * scale;
-            tree.children = new[]
-            {
-                new ChildMotion { motion = LoadClip("Idle_Loop"), threshold = 0f, timeScale = 1f },
-                new ChildMotion { motion = LoadClip("Walk_Loop"), threshold = walkNative, timeScale = 1f },
-                // 게임의 걷기(3.5m/s)는 원본 Jog 클립을 재생 속도로 맞춰 쓴다. Walk_Loop는 원래 속도가 0.75m/s 수준이라 너무 느리다.
-                new ChildMotion { motion = LoadClip("Jog_Fwd_Loop"), threshold = movement.walkSpeed, timeScale = movement.walkSpeed / jogNative },
-                new ChildMotion { motion = LoadClip("Sprint_Loop"), threshold = movement.runSpeed, timeScale = movement.runSpeed / sprintNative },
-            };
-            Object.DestroyImmediate(movement);
+            var blend = LocomotionBlend(scale);
+            string[] clips = { "Idle_Loop", "Walk_Loop", "Jog_Fwd_Loop", "Sprint_Loop" };
+            var children = new ChildMotion[clips.Length];
+            for (int i = 0; i < clips.Length; i++)
+                children[i] = new ChildMotion { motion = LoadClip(clips[i]), threshold = blend[i].threshold, timeScale = blend[i].timeScale };
+            tree.children = children;
+            float walkNative = WalkClipSpeedAtSourceScale * scale, jogNative = JogClipSpeedAtSourceScale * scale, sprintNative = SprintClipSpeedAtSourceScale * scale;
 
             var locomotion = sm.AddState("Locomotion", new Vector3(300, 100));
             locomotion.motion = tree;
@@ -380,6 +378,99 @@ namespace AlicesLastHope.Editor
             EditorUtility.SetDirty(ac);
             log.AppendLine($"Built {ControllerPath} (visual scale {scale:F3}, walk/jog/sprint native {walkNative:F2}/{jogNative:F2}/{sprintNative:F2} m/s)");
             return ac;
+        }
+
+        /// <summary>
+        /// Locomotion Blend Tree의 Idle/Walk/Jog/Sprint 임계값과 재생 속도. 시각 모델 스케일이 바뀌면 클립 보폭이 바뀌므로 발이 미끄러지지 않게 다시 계산한다.
+        /// 게임의 걷기(3.5m/s)는 원본 Jog 클립을 재생 속도로 맞춰 쓴다. Walk_Loop는 원래 속도가 0.75m/s 수준이라 너무 느리다.
+        /// </summary>
+        static (float threshold, float timeScale)[] LocomotionBlend(float scale)
+        {
+            var movement = ScriptableObject.CreateInstance<PlayerMovementTuning>();
+            try
+            {
+                return new[]
+                {
+                    (0f, 1f),
+                    (WalkClipSpeedAtSourceScale * scale, 1f),
+                    (movement.walkSpeed, movement.walkSpeed / (JogClipSpeedAtSourceScale * scale)),
+                    (movement.runSpeed, movement.runSpeed / (SprintClipSpeedAtSourceScale * scale)),
+                };
+            }
+            finally { Object.DestroyImmediate(movement); }
+        }
+
+        [MenuItem("AlicesLastHope/Dev/Player Prototype/Apply Visual Height")]
+        static void ApplyVisualHeightMenu() => Debug.Log("[PlayerPrototypeBuilder] " + ApplyVisualHeight());
+
+        /// <summary>
+        /// 신장 기준(DD-028, DD-029)을 기존 Player.prefab에 반영한다: 캡슐(이동 튜닝 데이터), CameraPivot(카메라 튜닝 데이터),
+        /// Visual 스케일(<see cref="VisualHeight"/>), Animator Blend Tree 재생 속도. 프리팹·컨트롤러·씬을 다시 만들지 않으며, 이미 맞으면 아무것도 바꾸지 않는다.
+        /// </summary>
+        public static string ApplyVisualHeight()
+        {
+            var log = new System.Text.StringBuilder();
+            float scale = VisualScale;
+            var contents = PrefabUtility.LoadPrefabContents(PlayerPrefabPath);
+            try
+            {
+                bool dirty = false;
+                // 프리팹에 저장된 캡슐 값도 튜닝 데이터에 맞춘다(실행 중에는 PlayerController가 매번 튜닝 값을 적용한다).
+                var pc = contents.GetComponent<PlayerController>();
+                var cc = contents.GetComponent<CharacterController>();
+                if (pc != null && cc != null)
+                {
+                    float oldHeight = cc.height, oldCenter = cc.center.y;
+                    pc.ApplyTuningToController();
+                    if (Mathf.Abs(oldHeight - cc.height) > 1e-5f || Mathf.Abs(oldCenter - cc.center.y) > 1e-5f)
+                    {
+                        log.AppendLine($"Capsule height {oldHeight:F3} -> {cc.height:F3}, center y {oldCenter:F3} -> {cc.center.y:F3}");
+                        dirty = true;
+                    }
+                }
+                // 카메라 회전 중심도 카메라 튜닝 데이터에 맞춘다(DD-029). 실행 중에는 PlayerCameraController가 튜닝 값을 다시 적용한다.
+                var cameraTuning = AssetDatabase.LoadAssetAtPath<PlayerCameraTuning>(CameraTuningPath);
+                var pivot = contents.transform.Find("CameraPivot");
+                if (cameraTuning != null && pivot != null && Mathf.Abs(pivot.localPosition.y - cameraTuning.pivotHeight) > 1e-5f)
+                {
+                    log.AppendLine($"CameraPivot y {pivot.localPosition.y:F3} -> {cameraTuning.pivotHeight:F3}");
+                    pivot.localPosition = new Vector3(0f, cameraTuning.pivotHeight, 0f);
+                    dirty = true;
+                }
+                var visual = contents.transform.Find("Visual");
+                if (visual == null) log.AppendLine("Visual not found in " + PlayerPrefabPath);
+                else if (Mathf.Abs(visual.localScale.x - scale) > 1e-5f || Mathf.Abs(visual.localScale.y - scale) > 1e-5f || Mathf.Abs(visual.localScale.z - scale) > 1e-5f)
+                {
+                    log.AppendLine($"Visual scale {visual.localScale.x:F5} -> {scale:F5} ({VisualHeight:F2} m)");
+                    visual.localScale = Vector3.one * scale;
+                    dirty = true;
+                }
+                else log.AppendLine($"Visual scale already {scale:F5}");
+                if (dirty) PrefabUtility.SaveAsPrefabAsset(contents, PlayerPrefabPath);
+            }
+            finally { PrefabUtility.UnloadPrefabContents(contents); }
+
+            var ac = AssetDatabase.LoadAssetAtPath<AnimatorController>(ControllerPath);
+            var state = ac == null ? null : System.Array.Find(ac.layers[0].stateMachine.states, s => s.state.name == "Locomotion").state;
+            if (state?.motion is BlendTree tree && tree.children.Length == 4)
+            {
+                var blend = LocomotionBlend(scale);
+                var children = tree.children;
+                bool changed = false;
+                for (int i = 0; i < children.Length; i++)
+                {
+                    if (Mathf.Abs(children[i].threshold - blend[i].threshold) < 1e-5f && Mathf.Abs(children[i].timeScale - blend[i].timeScale) < 1e-5f) continue;
+                    log.AppendLine($"Blend {children[i].motion?.name}: threshold {children[i].threshold:F3} -> {blend[i].threshold:F3}, speed {children[i].timeScale:F3} -> {blend[i].timeScale:F3}");
+                    children[i].threshold = blend[i].threshold;
+                    children[i].timeScale = blend[i].timeScale;
+                    changed = true;
+                }
+                if (changed) { tree.children = children; EditorUtility.SetDirty(tree); EditorUtility.SetDirty(ac); }
+                else log.AppendLine("Blend tree already matches visual scale");
+            }
+            else log.AppendLine("Locomotion blend tree not found in " + ControllerPath);
+            AssetDatabase.SaveAssets();
+            return log.ToString();
         }
 
         static void Setup(AnimatorStateTransition t, float duration, bool hasExitTime, float exitTime = 0f)

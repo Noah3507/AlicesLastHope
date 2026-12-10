@@ -12,7 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: ab00e815fb5ce1a4293585d15e080f92, type: 3}
   m_Name: PlayerCameraTuning
   m_EditorClassIdentifier: AlicesLastHope.Runtime::AlicesLastHope.PlayerCamera.PlayerCameraTuning
-  pivotHeight: 1
+  pivotHeight: 1.2
   distance: 4
   minPitch: -10
   maxPitch: 60

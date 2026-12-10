@@ -33,7 +33,45 @@ namespace AlicesLastHope.Tests.EditMode
             Assert.That(t.coyoteTime, Is.EqualTo(0.1f));
             Assert.That(t.airAccelRatio, Is.EqualTo(0.5f));
             Assert.That(t.airStandingMaxSpeed, Is.EqualTo(3.5f));
-            Assert.That(t.height, Is.EqualTo(1.4f));
+            Assert.That(t.height, Is.EqualTo(AliceHeight), "DD-028: 165cm replaces the 1127 spec's temporary 1.4");
+        }
+
+        /// <summary>최종 앨리스 신장 m (DD-028, 아트 담당자 답변). 기존 1127 명세 1.4칸은 초기 임시값.</summary>
+        const float AliceHeight = 1.65f;
+
+        static readonly string[] MovementTuningAssets =
+        {
+            "Assets/_Game/Data/Player/PlayerMovementTuning.asset",
+            "Assets/_Game/Data/Player/Presets/PlayerMovementTuning_Balanced.asset",
+            "Assets/_Game/Data/Player/Presets/PlayerMovementTuning_Smooth.asset",
+            "Assets/_Game/Data/Player/Presets/PlayerMovementTuning_CandidateD.asset",
+        };
+
+        [Test]
+        public void AllMovementPresets_ShareTheSameCapsule()
+        {
+            // 조작감 프리셋을 바꿔도 몸 크기는 바뀌지 않아야 한다(F-키 프리셋 전환 시 캡슐이 바뀌면 시각 모델과 어긋난다).
+            foreach (var path in MovementTuningAssets)
+            {
+                var t = AssetDatabase.LoadAssetAtPath<PlayerMovementTuning>(path);
+                Assert.That(t, Is.Not.Null, path);
+                Assert.That(t.height, Is.EqualTo(AliceHeight), path);
+                Assert.That(t.radius, Is.EqualTo(0.25f), path);
+                Assert.That(t.skinWidth, Is.EqualTo(0.025f), path);
+                Assert.That(t.stepOffset, Is.EqualTo(0.3f), path);
+                Assert.That(t.Validate(), Is.Empty, path);
+            }
+        }
+
+        [Test]
+        public void PlayerPrefab_CapsuleMatchesTuning_FeetAtOrigin()
+        {
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(PlayerPrefabPath);
+            var cc = prefab.GetComponent<CharacterController>();
+            Assert.That(cc.height, Is.EqualTo(AliceHeight).Within(1e-4f));
+            Assert.That(cc.radius, Is.EqualTo(0.25f).Within(1e-4f));
+            // 캡슐 바닥(중심 - 높이/2)이 발(원점)보다 skin width만큼 위: CharacterController가 skin만큼 띄워 서므로 시각 모델 발이 지면에 닿는다.
+            Assert.That(cc.center.y - cc.height * 0.5f, Is.EqualTo(cc.skinWidth).Within(1e-4f));
         }
 
         [Test]
@@ -89,7 +127,7 @@ namespace AlicesLastHope.Tests.EditMode
         {
             var t = AssetDatabase.LoadAssetAtPath<PlayerCameraTuning>(CameraTuningPath);
             Assert.That(t, Is.Not.Null);
-            Assert.That(t.pivotHeight, Is.EqualTo(1f));
+            Assert.That(t.pivotHeight, Is.EqualTo(1.2f)); // DD-029
             Assert.That(t.distance, Is.EqualTo(4f));
             Assert.That(t.minPitch, Is.EqualTo(-10f));
             Assert.That(t.maxPitch, Is.EqualTo(60f));
@@ -143,7 +181,7 @@ namespace AlicesLastHope.Tests.EditMode
 
             var pivot = prefab.transform.Find("CameraPivot");
             Assert.That(pivot, Is.Not.Null);
-            Assert.That(pivot.localPosition, Is.EqualTo(new Vector3(0f, 1f, 0f)));
+            Assert.That(pivot.localPosition, Is.EqualTo(new Vector3(0f, 1.2f, 0f))); // DD-029 회전 중심 1.2m
 
             var visual = prefab.transform.Find("Visual");
             Assert.That(visual, Is.Not.Null);
@@ -180,7 +218,8 @@ namespace AlicesLastHope.Tests.EditMode
                 }
                 var cc = instance.GetComponent<CharacterController>();
                 TestContext.WriteLine($"visual min y {bounds.min.y:F3}, max y {bounds.max.y:F3}, capsule height {cc.height:F3}");
-                Assert.That(bounds.max.y, Is.EqualTo(1.4f).Within(0.05f));
+                Assert.That(bounds.max.y, Is.EqualTo(AliceHeight).Within(0.05f));
+                Assert.That(bounds.max.y, Is.EqualTo(cc.height).Within(0.05f));
                 Assert.That(bounds.min.y, Is.EqualTo(0f).Within(0.03f));
             }
             finally { Object.DestroyImmediate(instance); }

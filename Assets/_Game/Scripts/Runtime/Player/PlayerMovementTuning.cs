@@ -60,8 +60,8 @@ namespace AlicesLastHope.Player
         [Min(0f)] public float groundSnapDistance = 0.35f;
 
         [Header("캡슐")]
-        [Tooltip("캐릭터 높이 m (명세 1.4칸)")]
-        [Min(0.1f)] public float height = 1.4f;
+        [Tooltip("캐릭터 높이 m. 최종 앨리스 165cm(DD-028). 기존 1127 명세 1.4칸은 초기 임시값. 시각 모델 키(PlayerPrototypeBuilder.VisualHeight)와 같아야 한다.")]
+        [Min(0.1f)] public float height = 1.65f;
         [Tooltip("캡슐 반지름 m (임시)")]
         [Min(0.05f)] public float radius = 0.25f;
         [Tooltip("CharacterController skin width m (임시, 반지름의 10%)")]

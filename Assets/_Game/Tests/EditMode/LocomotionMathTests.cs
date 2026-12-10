@@ -173,11 +173,11 @@ namespace AlicesLastHope.Tests.EditMode
             Assert.That(cameraTuning.ClampPitch(15f), Is.EqualTo(15f));
             Assert.That(cameraTuning.defaultPitch, Is.EqualTo(15f));
             Assert.That(cameraTuning.distance, Is.EqualTo(4f));
-            Assert.That(cameraTuning.pivotHeight, Is.EqualTo(1f));
-            // 기본 위치: 수평 약 3.86m, 발 기준 높이 약 2.04m
+            Assert.That(cameraTuning.pivotHeight, Is.EqualTo(1.2f)); // DD-029 (DD-011의 1m에서 변경)
+            // 기본 위치: 수평 약 3.86m, 발 기준 높이 약 2.24m(DD-029 이전 2.04m)
             float rad = cameraTuning.defaultPitch * Mathf.Deg2Rad;
             Assert.That(cameraTuning.distance * Mathf.Cos(rad), Is.EqualTo(3.86f).Within(0.01f));
-            Assert.That(cameraTuning.pivotHeight + cameraTuning.distance * Mathf.Sin(rad), Is.EqualTo(2.04f).Within(0.01f));
+            Assert.That(cameraTuning.pivotHeight + cameraTuning.distance * Mathf.Sin(rad), Is.EqualTo(2.24f).Within(0.01f));
         }
 
         [Test]

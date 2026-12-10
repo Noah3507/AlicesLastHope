@@ -12,7 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 15af5cf55627e9141b22a3979163e693, type: 3}
   m_Name: LockOnTuning
   m_EditorClassIdentifier: AlicesLastHope.Runtime::AlicesLastHope.LockOn.LockOnTuning
-  eyeHeight: 1
+  eyeHeight: 1.2
   enterTime: 0.2
   switchTime: 0.2
   yawSmoothTime: 0.12
