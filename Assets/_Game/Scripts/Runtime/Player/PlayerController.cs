@@ -444,6 +444,12 @@ namespace AlicesLastHope.Player
         /// <summary>위치와 방향을 즉시 바꾸고 속도·공중·점프 상태를 초기화한다(개발용 복귀, 구간 시작).</summary>
         public void Teleport(Vector3 position, float yaw)
         {
+            // 유한하지 않은 좌표로 CharacterController를 다시 켜면 PhysX가 컨트롤러를 만들지 못하고 Editor가 종료될 수 있다.
+            if (!float.IsFinite(position.x) || !float.IsFinite(position.y) || !float.IsFinite(position.z) || !float.IsFinite(yaw))
+            {
+                Debug.LogError($"[PlayerController] Teleport ignored: invalid position {position} / yaw {yaw}", this);
+                return;
+            }
             controller.enabled = false;
             transform.SetPositionAndRotation(position, Quaternion.Euler(0f, yaw, 0f));
             controller.enabled = true;
