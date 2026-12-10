@@ -222,6 +222,148 @@ namespace AlicesLastHope.Tests.PlayMode
             Assert.That(minLoco, Is.GreaterThan(IdleThreshold));
         }
 
+        // ------------------------------------------------------------- Rabbit hole roots (compound collision)
+
+        /// <summary>사용자 재현 위치: 토끼굴 동남쪽, `TreeRoots_Ancient`의 71° 면과 `RabbitHole_Wall` 사이 틈(2026-12-11 직접 플레이).</summary>
+        static readonly Vector3 RootCreaseApproachStart = new(-31.2f, 0f, -9f);
+
+        void Rest(float seconds = 0.5f) => Drive(Vector3.zero, false, seconds);
+
+        /// <summary>현재 위치에서 8방향 입력을 각각 1초 줘서 가장 멀리 간 거리. 매번 같은 위치에서 다시 시작한다.</summary>
+        float BestEscape(Vector3 from, float dt, out float bestYaw)
+        {
+            float best = 0f; bestYaw = -1f;
+            for (int a = 0; a < 360; a += 45)
+            {
+                player.Teleport(from, 0f);
+                var dir = Quaternion.Euler(0f, a, 0f) * Vector3.forward;
+                int steps = Mathf.RoundToInt(1f / dt);
+                for (int i = 0; i < steps; i++) { player.SetCommand(new PlayerCommand { move = dir }); player.Simulate(dt); }
+                float moved = (player.transform.position - from).magnitude;
+                if (moved > best) { best = moved; bestYaw = a; }
+            }
+            return best;
+        }
+
+        static float DistanceToHole(Vector3 p) { p.y = 0f; return Vector3.Distance(p, RabbitHoleCenter); }
+
+        [UnityTest]
+        public IEnumerator RootCrease_UserRepro_RestsSupported_AndEscapes()
+        {
+            player.ManualSimulation = true;
+            yield return null;
+            player.Teleport(OnGround(RootCreaseApproachStart.x, RootCreaseApproachStart.z), 270f);
+            Rest();
+            float minVy = 0f;
+            Drive(Vector3.left, false, 3f, () => minVy = Mathf.Min(minVy, player.VerticalVelocity));
+            Vector3 p0 = player.transform.position;
+            float maxLoco = 0f; bool alwaysSupported = true;
+            Drive(Vector3.left, false, 1f, () => { maxLoco = Mathf.Max(maxLoco, player.LocomotionSpeed); alwaysSupported &= player.HasSupport; });
+            Vector3 rest = player.transform.position;
+            Measure($"root crease: rest {rest:F2} grounded {player.IsGrounded} support {player.HasSupport} vy {player.VerticalVelocity:F2} (min {minVy:F2}), moved {(rest - p0).magnitude:F3}, locomotion max {maxLoco:F3}, hole distance {DistanceToHole(rest):F2}");
+            // 수정 전: 공중 판정, 낙하 속도 -30 고정, 어느 방향으로도 0m.
+            Assert.That(player.VerticalVelocity, Is.GreaterThan(-1f), "Fall speed must not build up while the fall is blocked");
+            Assert.That(alwaysSupported, Is.True, "Resting in the crease must not show the airborne pose");
+            Assert.That(maxLoco, Is.LessThan(IdleThreshold), "Pushing into the crease plays Idle");
+            Assert.That(DistanceToHole(rest), Is.GreaterThan(1.0f));
+
+            float best = BestEscape(rest, Dt, out float yaw);
+            Measure($"root crease escape: best {best:F2}m toward yaw {yaw}");
+            Assert.That(best, Is.GreaterThan(1.5f), "Moving away from the crease must get the player out");
+        }
+
+        [UnityTest]
+        public IEnumerator RootCrease_FrameTimes_NoHoverOrPermanentStuck([Values(1f / 30f, 1f / 144f, 0.1f)] float dt)
+        {
+            player.ManualSimulation = true;
+            yield return null;
+            int runs = 0, rests = 0, failures = 0;
+            var report = new System.Text.StringBuilder();
+            var starts = new[] { new Vector2(-31.2f, -9f), new Vector2(-32.2f, -10f), new Vector2(-31.2f, -12f), new Vector2(-30.2f, -9f), new Vector2(-32.2f, -12f) };
+            foreach (var st in starts)
+                foreach (int yaw in new[] { 225, 270, 315 })
+                    foreach (int mode in new[] { 0, 1, 2 }) // 걷기, 달리기, 점프하며 접근
+                    {
+                        runs++;
+                        player.Teleport(OnGround(st.x, st.y) + Vector3.up * 0.02f, yaw);
+                        for (int i = 0; i < Mathf.RoundToInt(0.5f / dt); i++) { player.SetCommand(default); player.Simulate(dt); }
+                        var dir = Quaternion.Euler(0f, yaw, 0f) * Vector3.forward;
+                        int steps = Mathf.RoundToInt(3f / dt);
+                        float minHoleDist = float.MaxValue, minY = float.MaxValue;
+                        int tail = Mathf.RoundToInt(0.5f / dt), unsupportedTail = 0;
+                        Vector3 tailStart = Vector3.zero;
+                        for (int i = 0; i < steps; i++)
+                        {
+                            bool jump = mode == 2 && i % Mathf.Max(1, Mathf.RoundToInt(0.8f / dt)) == 0;
+                            player.SetCommand(new PlayerCommand { move = dir, sprint = mode >= 1, jumpPressed = jump });
+                            player.Simulate(dt);
+                            minHoleDist = Mathf.Min(minHoleDist, DistanceToHole(player.transform.position));
+                            minY = Mathf.Min(minY, player.transform.position.y);
+                            if (i == steps - tail) tailStart = player.transform.position;
+                            if (i > steps - tail && !player.IsGrounded && !player.HasSupport) unsupportedTail++;
+                        }
+                        Vector3 end = player.transform.position;
+                        // 공중 정지: 마지막 0.5초 내내 받쳐지지 않은(공중 자세) 상태인데 위치가 거의 변하지 않음. 점프 중 순간적인 공중 프레임은 제외된다.
+                        bool hovering = unsupportedTail >= tail - 1 && (end - tailStart).magnitude < 0.05f;
+                        bool entered = minHoleDist < 1.0f || minY < -0.5f;
+                        float best = 99f;
+                        if (!player.IsGrounded) { rests++; best = BestEscape(end, dt, out _); }
+                        if (hovering || entered || best < 0.5f)
+                        {
+                            failures++;
+                            report.AppendLine($"  start {st} yaw {yaw} mode {mode}: end {end:F2} hover {hovering} entered {entered} escape {best:F2}");
+                        }
+                    }
+            Measure($"root approach dt {dt:F4}: runs {runs}, ended off-ground {rests}, failures {failures}\n{report}");
+            Assert.That(failures, Is.EqualTo(0), report.ToString());
+        }
+
+        [UnityTest]
+        public IEnumerator RabbitHolePerimeter_BothDirections_NeverEntersOrSticks([Values(false, true)] bool clockwise, [Values(false, true)] bool sprint)
+        {
+            player.ManualSimulation = true;
+            yield return null;
+            const float radius = 2.3f;
+            Vector3 Ring(float deg) { var p = RabbitHoleCenter + Quaternion.Euler(0f, deg, 0f) * Vector3.forward * radius; return OnGround(p.x, p.z); }
+            player.Teleport(Ring(45f) + Vector3.up * 0.02f, 0f);
+            Rest();
+            float minHoleDist = float.MaxValue, minY = float.MaxValue;
+            int windows = 0, blockedWindows = 0, stuckWindows = 0;
+            Vector3 windowStart = player.transform.position;
+            var report = new System.Text.StringBuilder();
+            int steps = Mathf.RoundToInt(16f / Dt), window = Mathf.RoundToInt(1f / Dt);
+            for (int i = 1; i <= steps; i++)
+            {
+                Vector3 off = player.transform.position - RabbitHoleCenter; off.y = 0f;
+                Vector3 tangent = Vector3.Cross(Vector3.up, off.normalized) * (clockwise ? -1f : 1f);
+                Vector3 radial = off.normalized * Mathf.Clamp(radius - off.magnitude, -1f, 1f);
+                player.SetCommand(new PlayerCommand { move = (tangent + radial).normalized, sprint = sprint });
+                player.Simulate(Dt);
+                minHoleDist = Mathf.Min(minHoleDist, DistanceToHole(player.transform.position));
+                minY = Mathf.Min(minY, player.transform.position.y);
+                if (i % window == 0)
+                {
+                    windows++;
+                    Vector3 now = player.transform.position;
+                    if ((now - windowStart).magnitude < 0.1f)
+                    {
+                        blockedWindows++;
+                        // 뿌리에 막힌 것은 정상이다. 다른 방향으로는 빠져나올 수 있어야 한다.
+                        float best = BestEscape(now, Dt, out _);
+                        if (best < 0.5f) { stuckWindows++; report.AppendLine($"  stuck at {now:F2} escape {best:F2}"); }
+                        player.Teleport(now, 0f);
+                        // 막힌 쪽을 돌아 반대 방향으로 계속 돈다.
+                        clockwise = !clockwise;
+                    }
+                    windowStart = player.transform.position;
+                }
+            }
+            Measure($"perimeter cw {clockwise} sprint {sprint}: windows {windows}, blocked {blockedWindows}, stuck {stuckWindows}, min hole distance {minHoleDist:F2}, min y {minY:F2}\n{report}");
+            Assert.That(minHoleDist, Is.GreaterThan(1.0f), "Must not get past the rabbit hole walls");
+            Assert.That(minY, Is.GreaterThan(-0.5f), "Must not fall into the rabbit hole");
+            Assert.That(stuckWindows, Is.EqualTo(0), report.ToString());
+        }
+
         // ------------------------------------------------------------- Camera and lock-on vs invisible walls
 
         [UnityTest]

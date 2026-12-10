@@ -4,7 +4,7 @@ namespace AlicesLastHope.Player
 {
     /// <summary>
     /// 이동 상태를 Animator 파라미터로 넘긴다. 이동 로직은 Animator를 모르며, 애니메이션이 이동을 지연시키지 않는다.
-    /// 파라미터: Speed(float, 실제 이동을 반영한 수평 속력 m/s, PlayerController.LocomotionSpeed), Grounded(bool), VerticalSpeed(float, m/s, 위가 양수), Jump(trigger).
+    /// 파라미터: Speed(float, 실제 이동을 반영한 수평 속력 m/s, PlayerController.LocomotionSpeed), Grounded(bool, PlayerController.HasSupport), VerticalSpeed(float, m/s, 위가 양수), Jump(trigger).
     /// </summary>
     [DefaultExecutionOrder(10)]
     public sealed class PlayerAnimatorBridge : MonoBehaviour
@@ -46,7 +46,7 @@ namespace AlicesLastHope.Player
         {
             if (controller == null || animator == null || !animator.isActiveAndEnabled) return;
             animator.SetFloat(SpeedId, controller.LocomotionSpeed); // 벽에 막혀 제자리면 Idle
-            animator.SetBool(GroundedId, controller.IsGrounded);
+            animator.SetBool(GroundedId, controller.HasSupport); // 가파른 면 사이에 받쳐져 멈춘 경우도 서 있는 자세
             animator.SetFloat(VerticalSpeedId, controller.VerticalVelocity);
             if (controller.IsGrounded) animator.ResetTrigger(JumpId);
         }

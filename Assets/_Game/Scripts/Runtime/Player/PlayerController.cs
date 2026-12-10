@@ -44,6 +44,9 @@ namespace AlicesLastHope.Player
         float verticalVelocity;
         float groundSpeed;
         float actualHorizontalSpeed;
+        float supportedTime;
+        float supportAnchorY;
+        float noContactTime;
         Vector3 lastMoveDirection = Vector3.forward;
         bool grounded;
         bool jumpUsed;
@@ -74,7 +77,16 @@ namespace AlicesLastHope.Player
         /// 벽을 따라 미끄러지면 실제로 움직이는 속력이 된다. 공중에서는 명령 속력(벽에 막힌 성분은 이미 제거됨)을 쓴다.
         /// 명령 속력(가감속·점프 도약 속력)은 바꾸지 않는다.
         /// </summary>
-        public float LocomotionSpeed => grounded ? Mathf.Min(horizontalVelocity.magnitude, actualHorizontalSpeed) : horizontalVelocity.magnitude;
+        public float LocomotionSpeed => HasSupport ? Mathf.Min(horizontalVelocity.magnitude, actualHorizontalSpeed) : horizontalVelocity.magnitude;
+        /// <summary>
+        /// 몸이 받쳐져 있는지(애니메이션용). 걸을 수 있는 지면 위이거나, 걸을 수 없는 면 사이(예: 가파른 뿌리와 벽의 틈)에 아래가 막혀
+        /// <see cref="SupportedRestTime"/> 이상 떨어지지 않고 있으면 true. 이동 규칙(점프 가능 여부, 공중 가속)은 <see cref="IsGrounded"/>를 따른다(Q-024 유지).
+        /// </summary>
+        public bool HasSupport => grounded || supportedTime >= SupportedRestTime;
+        /// <summary>지면이 아닌 면에 받쳐져 멈춘 상태를 받쳐짐으로 보기까지의 시간 s. 가파른 면을 미끄러지기 시작하는 순간의 깜박임을 막는다.</summary>
+        public const float SupportedRestTime = 0.1f;
+        const float RestingFallSpeed = 0.5f;
+        const float RestingDropTolerance = 0.02f;
         public float VerticalVelocity => verticalVelocity;
         public float FacingYaw => facingYaw;
         public float AirSpeedCap => airSpeedCap;
@@ -258,6 +270,33 @@ namespace AlicesLastHope.Player
                 if ((flags & CollisionFlags.Above) != 0 && verticalVelocity > 0f)
                     verticalVelocity = 0f; // 천장 충돌: 상승 중단
 
+                // 아래가 막혀 실제로 내려가지 못했으면(가파른 면 사이의 틈 등) 내려간 만큼만 낙하 속도로 남긴다.
+                // 막힌 채로 최대 낙하 속도까지 쌓이면 다음 이동량이 커져 틈에 더 세게 박힌다. 실제로 떨어지는 동안은 actual.y ≈ displacement.y라 영향이 없다.
+                if ((flags & CollisionFlags.Below) != 0 && verticalVelocity < 0f && displacement.y < 0f)
+                    verticalVelocity = Mathf.Max(verticalVelocity, Mathf.Min(0f, actual.y / dt));
+            }
+
+            // 받쳐짐: 지면은 아니지만 면에 닿아 있고 실제로 떨어지지 않는 상태. 틈에 끼면 접촉이 프레임마다 Below/Sides/없음으로 바뀌고
+            // 높이가 몇 mm씩 흔들리므로(2026-12-11 측정), 최근 접촉 여부와 받쳐지기 시작한 뒤의 평균 하강 속도로 판단한다.
+            // 접촉 없이 떨어지는 공중 상태는 접촉 유예 시간이 지나면 제외된다.
+            bool touching = (flags & (CollisionFlags.Below | CollisionFlags.Sides)) != 0 || hadSteepContact;
+            noContactTime = touching ? 0f : noContactTime + dt;
+            if (grounded || noContactTime > SupportedRestTime || verticalVelocity > 0f)
+            {
+                supportedTime = 0f;
+            }
+            else
+            {
+                float y = transform.position.y;
+                if (supportedTime <= 0f) supportAnchorY = y;
+                supportAnchorY = Mathf.Max(supportAnchorY, y);
+                bool falling = supportAnchorY - y > RestingFallSpeed * supportedTime + RestingDropTolerance;
+                if (falling) { supportedTime = 0f; supportAnchorY = y; }
+                else supportedTime += dt;
+            }
+
+            if (!grounded)
+            {
                 if ((flags & CollisionFlags.Sides) != 0)
                 {
                     // 벽에 막힌 성분은 제거해 공중에서 속도가 벽 안쪽으로 쌓이지 않게 한다.
@@ -459,6 +498,8 @@ namespace AlicesLastHope.Player
             verticalVelocity = 0f;
             groundSpeed = 0f;
             actualHorizontalSpeed = 0f;
+            supportedTime = 0f;
+            noContactTime = 0f;
             grounded = false;
             jumpUsed = true; // 공중에서 시작하므로 착지 전 코요테 점프를 막는다.
             timeSinceGrounded = float.MaxValue;
