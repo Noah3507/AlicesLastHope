@@ -1,0 +1,75 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 8
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: BD_meadow_hills_mat
+  m_Shader: {fileID: 4800000, guid: 796acbd8ff3194ba38061832bbc7b55b, type: 3}
+  m_Parent: {fileID: 0}
+  m_ModifiedSerializedProperties: 0
+  m_ValidKeywords: []
+  m_InvalidKeywords: []
+  m_LightmapFlags: 4
+  m_EnableInstancingVariants: 0
+  m_DoubleSidedGI: 0
+  m_CustomRenderQueue: -1
+  stringTagMap: {}
+  disabledShaderPasses: []
+  m_LockedProperties: 
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs:
+    - _BaseMap:
+        m_Texture: {fileID: 2800000, guid: c50b5144a6e504d1e99a8d1718d686f5, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _CobbleMap:
+        m_Texture: {fileID: 2800000, guid: e791cd73e0b91417c9767ce84a219365, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _DetailMap:
+        m_Texture: {fileID: 2800000, guid: bca844cf9d4e44d9982e5e51e9bccd10, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _FloorMap:
+        m_Texture: {fileID: 2800000, guid: 00e9a5058198e459faafd53d8df92b26, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _FloorMask:
+        m_Texture: {fileID: 2800000, guid: 86adfdfef9f1f47fc9dc7c4d6b6255c6, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    m_Ints: []
+    m_Floats:
+    - _CobbleFade: 8
+    - _CobbleOn: 1
+    - _CobbleScale: 2
+    - _DetailBlur: 1.5
+    - _DetailFadeEnd: 160
+    - _DetailFadeStart: 40
+    - _DetailScale: 2.1
+    - _DetailStrength: 0.7
+    - _FloorOn: 1
+    - _FloorScale: 3
+    - _GlowFixed: 1
+    - _HazeEnd: 260
+    - _HazeHeight: 0.05
+    - _HazeMax: 0.35
+    - _HazeStart: 70
+    - _Saturation: 0.9
+    - _Shading: 0.85
+    - _Smoothness: 0.050000012
+    m_Colors:
+    - _BaseColor: {r: 0.78, g: 0.78, b: 0.78, a: 1}
+    - _CobbleSide: {r: 82.25, g: 0, b: 1, a: 0}
+    - _CobbleTint: {r: 1, g: 1, b: 1, a: 1}
+    - _DetailAvg: {r: 0.34128863, g: 0.49560085, b: 0.17723684, a: 1}
+    - _FloorRect: {r: -165.20001, g: -133, b: 347.2, a: 266}
+    - _HazeColor: {r: 0.7, g: 0.82, b: 0.92, a: 1}
+    - _RoadTint: {r: 1.0021746, g: 0.97476804, b: 1.0160599, a: 1}
+  m_BuildTextureStacks: []
+  m_AllowLocking: 1
