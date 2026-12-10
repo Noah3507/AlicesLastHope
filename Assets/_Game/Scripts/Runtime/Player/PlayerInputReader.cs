@@ -24,6 +24,8 @@ namespace AlicesLastHope.Player
         public Vector2 LookDelta { get; private set; }
         /// <summary>이번 프레임에 시점 정리를 해야 하는지. 가운데 버튼을 락온이 쓰지 않았을 때만 true다(DD-022).</summary>
         public bool RecenterPressed { get; private set; }
+        /// <summary>테스트용: 지정하면 포커스·커서 잠금 대신 이 값으로 시점·락온 입력 허용 여부를 정한다. 기본 null.</summary>
+        public bool? InputAllowedOverride { get; set; }
         /// <summary>이번 프레임의 휠 전환 방향(+1 위 = 오른쪽, -1 아래 = 왼쪽, 0 없음). 값의 크기는 쓰지 않는다.</summary>
         public int SwitchDirection { get; private set; }
 
@@ -51,7 +53,7 @@ namespace AlicesLastHope.Player
 
         void Update()
         {
-            bool lookAllowed = Application.isFocused && Cursor.lockState == CursorLockMode.Locked;
+            bool lookAllowed = InputAllowedOverride ?? (Application.isFocused && Cursor.lockState == CursorLockMode.Locked);
             LookDelta = lookAllowed ? look.ReadValue<Vector2>() : Vector2.zero;
             float scroll = switchTarget.ReadValue<float>();
             SwitchDirection = scroll > 0f ? 1 : scroll < 0f ? -1 : 0;
