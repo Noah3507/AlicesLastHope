@@ -1,3 +1,4 @@
+using AlicesLastHope.PlayerCamera;
 using Unity.Cinemachine;
 using UnityEngine;
 using UnityEngine.UI;
@@ -12,8 +13,12 @@ namespace AlicesLastHope.LockOn
     [DefaultExecutionOrder(1100)]
     public sealed class LockOnMarker : MonoBehaviour
     {
-        [Tooltip("비우면 씬에서 PlayerLockOn을 찾는다.")]
+        [Tooltip("이 카메라가 따라가는 플레이어의 PlayerLockOn을 표시한다. 카메라 대상이 바뀌면 따라 바뀐다.")]
+        [SerializeField] PlayerCameraController cameraController;
+        [Tooltip("cameraController가 없을 때 직접 지정하는 락온 컴포넌트.")]
         [SerializeField] PlayerLockOn lockOn;
+
+        PlayerLockOn subscribed;
         [Tooltip("마커 위치 계산 카메라. 비우면 Camera.main.")]
         [SerializeField] Camera targetCamera;
         [SerializeField] Image image;
@@ -35,7 +40,6 @@ namespace AlicesLastHope.LockOn
 
         void Awake()
         {
-            if (lockOn == null) lockOn = FindFirstObjectByType<PlayerLockOn>();
             if (image != null)
             {
                 rect = image.rectTransform;
@@ -54,17 +58,34 @@ namespace AlicesLastHope.LockOn
         /// <summary>락온 컴포넌트를 지정한다(테스트·씬 구성용).</summary>
         public void Bind(PlayerLockOn newLockOn, Camera cam = null)
         {
-            Unsubscribe();
+            cameraController = null;
             lockOn = newLockOn;
             if (cam != null) targetCamera = cam;
-            if (isActiveAndEnabled) Subscribe();
-            Refresh(targetCamera != null ? targetCamera : Camera.main);
+            Refresh(Cam);
+        }
+
+        /// <summary>현재 표시할 락온 컴포넌트. 카메라 대상이 바뀌면 구독을 옮긴다.</summary>
+        PlayerLockOn ResolveLockOn()
+        {
+            var desired = cameraController != null && cameraController.LockOn != null ? cameraController.LockOn : lockOn;
+            if (desired != subscribed && isActiveAndEnabled)
+            {
+                Unsubscribe();
+                subscribed = desired;
+                if (subscribed != null)
+                {
+                    subscribed.LockAcquired += OnLockChanged;
+                    subscribed.TargetChanged += OnTargetChanged;
+                    subscribed.LockReleased += OnReleased;
+                }
+            }
+            return desired;
         }
 
         void OnEnable()
         {
             CinemachineCore.CameraUpdatedEvent.AddListener(OnCameraUpdated);
-            Subscribe();
+            ResolveLockOn();
         }
 
         void OnDisable()
@@ -74,20 +95,15 @@ namespace AlicesLastHope.LockOn
             Hide();
         }
 
-        void Subscribe()
-        {
-            if (lockOn == null) return;
-            lockOn.LockAcquired += OnLockChanged;
-            lockOn.TargetChanged += OnTargetChanged;
-            lockOn.LockReleased += OnReleased;
-        }
-
         void Unsubscribe()
         {
-            if (lockOn == null) return;
-            lockOn.LockAcquired -= OnLockChanged;
-            lockOn.TargetChanged -= OnTargetChanged;
-            lockOn.LockReleased -= OnReleased;
+            if (subscribed != null)
+            {
+                subscribed.LockAcquired -= OnLockChanged;
+                subscribed.TargetChanged -= OnTargetChanged;
+                subscribed.LockReleased -= OnReleased;
+            }
+            subscribed = null;
         }
 
         void OnDestroy()
@@ -117,17 +133,18 @@ namespace AlicesLastHope.LockOn
         /// <summary>현재 상태로 마커를 다시 계산한다.</summary>
         public void Refresh(Camera cam)
         {
-            if (lockOn == null || cam == null || image == null || !lockOn.TryGetTargetPoint(out Vector3 point)) { Hide(); return; }
+            var source = ResolveLockOn();
+            if (source == null || cam == null || image == null || !source.TryGetTargetPoint(out Vector3 point)) { Hide(); return; }
             Vector3 screen = cam.WorldToScreenPoint(point);
             LastUpdateFrame = Time.frameCount;
-            ShownTarget = lockOn.CurrentTarget;
+            ShownTarget = source.CurrentTarget;
             bool onScreen = screen.z > cam.nearClipPlane && screen.x >= 0f && screen.x <= cam.pixelWidth && screen.y >= 0f && screen.y <= cam.pixelHeight;
             if (!onScreen) { SetShown(false); return; } // 화면 밖이면 숨기지만 락온은 유지된다.
-            var tuning = lockOn.Tuning;
+            var tuning = source.Tuning;
             ScreenPosition = new Vector2(screen.x, screen.y);
             rect.position = new Vector3(screen.x, screen.y, 0f);
             rect.sizeDelta = Vector2.one * tuning.markerSize; // CanvasScaler(1080p 기준, 높이 맞춤)가 화면 높이에 비례해 키운다.
-            Alpha = lockOn.CurrentTargetVisible ? 1f : tuning.occludedMarkerAlpha;
+            Alpha = source.CurrentTargetVisible ? 1f : tuning.occludedMarkerAlpha;
             var color = image.color;
             color.a = Alpha;
             image.color = color;
