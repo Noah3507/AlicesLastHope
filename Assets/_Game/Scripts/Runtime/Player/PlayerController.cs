@@ -14,6 +14,15 @@ namespace AlicesLastHope.Player
         public bool sprint;
         /// <summary>이번 프레임에 점프 키를 새로 눌렀는지. 누르고 있는 상태가 아니다.</summary>
         public bool jumpPressed;
+
+        /// <summary>락온 이동을 쓴다(DD-023). false면 아래 락온 필드는 무시하고 <see cref="move"/>를 쓴다.</summary>
+        public bool lockOn;
+        /// <summary>락온 중 원본 이동 입력(x = A/D, y = W/S). 대상 기준 방향은 이동 하위 단계마다 현재 위치에서 다시 계산한다.</summary>
+        public Vector2 lockInput;
+        /// <summary>락온 대상 기준점 월드 위치. 이번 프레임 동안 고정이며 미래 위치를 예측하지 않는다.</summary>
+        public Vector3 lockTargetPosition;
+        /// <summary>대상 기준 방향 안정화 거리 m(이보다 가까우면 직전 방향 사용). 0 이하면 기본값을 쓴다.</summary>
+        public float lockStabilizeDistance;
     }
 
     /// <summary>
@@ -40,6 +49,13 @@ namespace AlicesLastHope.Player
         float timeSinceGrounded;
         float airSpeedCap;
         float facingYaw;
+        Vector3 lockForward = Vector3.forward;
+        // 락온 중 마지막 이동 방향의 대상 기준 성분(x = 오른쪽, y = 대상 쪽). 입력을 놓은 뒤 감속하는 동안에도 원 궤도를 따라가게 한다.
+        Vector2 lockMoveLocal;
+        bool hasLockMoveLocal;
+
+        /// <summary>락온 명령에 안정화 거리가 없을 때 쓰는 기본값 m(LockOnTuning.moveStabilizeDistance 기본값과 같음).</summary>
+        public const float DefaultLockStabilizeDistance = 0.3f;
 
         /// <summary>점프를 시작한 순간 발생한다. 코요테 점프 포함.</summary>
         public event Action Jumped;
@@ -139,22 +155,48 @@ namespace AlicesLastHope.Player
             bool canJump = !jumpUsed && (grounded || timeSinceGrounded <= tuning.coyoteTime);
             if (jumpPressed && canJump) StartJump();
 
-            Vector3 move = command.move;
-            move.y = 0f;
-            if (move.sqrMagnitude > 1f) move.Normalize();
+            bool lockMove = command.lockOn;
+            if (!lockMove) hasLockMoveLocal = false;
+            float lockStabilize = command.lockStabilizeDistance > 0f ? command.lockStabilizeDistance : DefaultLockStabilizeDistance;
+            Vector3 move;
+            if (lockMove)
+            {
+                // 락온: 방향 기준만 대상으로 바꾼다. 하위 단계마다 현재 위치에서 대상 방향을 다시 계산한다.
+                move = LocomotionMath.TargetRelativeMove(command.lockInput, transform.position, command.lockTargetPosition, ref lockForward, lockStabilize);
+            }
+            else
+            {
+                move = command.move;
+                move.y = 0f;
+                if (move.sqrMagnitude > 1f) move.Normalize();
+            }
             bool hasInput = move.sqrMagnitude > 1e-6f;
 
             Vector3 displacement;
             if (grounded)
             {
                 float target = hasInput ? (command.sprint ? tuning.runSpeed : tuning.walkSpeed) * move.magnitude : 0f;
-                if (hasInput) lastMoveDirection = StepMoveDirection(lastMoveDirection, move.normalized, dt);
+                if (hasInput)
+                {
+                    lastMoveDirection = lockMove ? move.normalized : StepMoveDirection(lastMoveDirection, move.normalized, dt);
+                    if (lockMove) { lockMoveLocal = command.lockInput.normalized; hasLockMoveLocal = true; }
+                }
+                else if (lockMove && hasLockMoveLocal && groundSpeed > 0f)
+                {
+                    // 감속 중: 같은 대상 기준 방향을 현재 위치에서 다시 계산한다(고정 월드 방향이면 반경이 벌어진다).
+                    lastMoveDirection = LocomotionMath.TargetRelativeMove(lockMoveLocal, transform.position, command.lockTargetPosition, ref lockForward, lockStabilize).normalized;
+                }
                 groundSpeed = LocomotionMath.StepGroundSpeed(groundSpeed, target, tuning, dt);
                 horizontalVelocity = lastMoveDirection * groundSpeed;
 
                 float stick = tuning.groundStickSpeed + groundSpeed * Mathf.Tan(tuning.slopeLimit * Mathf.Deg2Rad);
                 verticalVelocity = 0f;
-                displacement = horizontalVelocity * dt + Vector3.down * (stick * dt);
+                // 락온 중에는 대상 중심 원의 현으로 이동해 A/D 반경을 유지한다. 속도(horizontalVelocity)는 접선 방향 × 지상 속력 그대로라
+                // 가감속·점프 도약 속력의 의미가 바뀌지 않는다. 충돌은 CharacterController 결과를 따른다.
+                Vector3 planar = lockMove
+                    ? LocomotionMath.OrbitDisplacement(transform.position, command.lockTargetPosition, lastMoveDirection, groundSpeed * dt, lockStabilize)
+                    : horizontalVelocity * dt;
+                displacement = planar + Vector3.down * (stick * dt);
             }
             else
             {
@@ -235,7 +277,7 @@ namespace AlicesLastHope.Player
                 airSpeedCap = LocomotionMath.AirSpeedCap(horizontalVelocity.magnitude, tuning);
             }
 
-            UpdateFacing(hasInput ? move : Vector3.zero, dt);
+            UpdateFacing(hasInput ? move : Vector3.zero, dt, lockMove, lockStabilize);
         }
 
         /// <summary>마지막으로 바닥 스냅으로 내려간 거리 m. 진단·테스트용.</summary>
@@ -366,10 +408,17 @@ namespace AlicesLastHope.Player
             Jumped?.Invoke();
         }
 
-        void UpdateFacing(Vector3 move, float dt)
+        void UpdateFacing(Vector3 move, float dt, bool lockMove, float lockStabilize)
         {
             Vector3 faceDirection;
-            if (grounded)
+            if (lockMove && !(grounded && command.sprint && move.sqrMagnitude > 1e-6f))
+            {
+                // 락온(DD-023): 정지·걷기·공중은 대상을 본다. 지상에서 Shift로 달리는 동안만 아래 기본 규칙(이동 방향)을 쓴다.
+                Vector3 toTarget = command.lockTargetPosition - transform.position;
+                toTarget.y = 0f;
+                faceDirection = toTarget.sqrMagnitude >= lockStabilize * lockStabilize ? toTarget : Vector3.zero;
+            }
+            else if (grounded)
                 faceDirection = move; // 지상: 입력 방향을 바라본다. 입력이 없으면 마지막 방향 유지.
             else
                 faceDirection = horizontalVelocity.magnitude >= tuning.airDirectionMinSpeed ? horizontalVelocity : Vector3.zero;
@@ -397,6 +446,8 @@ namespace AlicesLastHope.Player
             facingYaw = yaw;
             lastSupportY = position.y;
             lastMoveDirection = Quaternion.Euler(0f, yaw, 0f) * Vector3.forward;
+            lockForward = lastMoveDirection;
+            hasLockMoveLocal = false;
         }
     }
 }

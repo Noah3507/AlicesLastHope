@@ -119,5 +119,51 @@ namespace AlicesLastHope.Player
             => Mathf.MoveTowardsAngle(currentYaw, targetYaw, maxDegrees);
 
         public static float YawOf(Vector3 direction) => Mathf.Atan2(direction.x, direction.z) * Mathf.Rad2Deg;
+
+        /// <summary>
+        /// 락온 중 입력(x=좌우 A/D, y=앞뒤 W/S)을 대상 기준 월드 이동 벡터로 바꾼다(DD-023). W = 대상 쪽, D = 대상을 보고 오른쪽.
+        /// 크기는 최대 1로 정규화한다(기존 대각선 규칙). 수평 거리가 stabilizeDistance 미만이면 대상 방향 대신 forward(직전 유효 방향)를 쓴다.
+        /// forward는 유효한 대상 방향으로 갱신된다.
+        /// </summary>
+        public static Vector3 TargetRelativeMove(Vector2 input, Vector3 position, Vector3 target, ref Vector3 forward, float stabilizeDistance)
+        {
+            if (input.sqrMagnitude > 1f) input.Normalize();
+            Vector3 toTarget = target - position;
+            toTarget.y = 0f;
+            if (toTarget.sqrMagnitude >= stabilizeDistance * stabilizeDistance) forward = toTarget.normalized;
+            forward.y = 0f;
+            if (forward.sqrMagnitude < Epsilon) forward = Vector3.forward;
+            forward.Normalize();
+            Vector3 right = new Vector3(forward.z, 0f, -forward.x);
+            return right * input.x + forward * input.y;
+        }
+
+        /// <summary>
+        /// 대상 주위를 도는 지상 수평 변위(DD-023 원형 보정). 이동 방향을 대상 기준 반경(접근) 성분과 접선(A/D) 성분으로 나눠,
+        /// 접선 성분은 대상 중심 원의 현으로, 반경 성분은 반경 변화로 적용한다. 순수 접선 이동은 반경이 바뀌지 않는다.
+        /// 접선 방향으로 직선 이동하면 매 단계 반경이 √(r² + s²)로 커지는 문제를 없앤다.
+        /// 대상과의 수평 거리가 stabilizeDistance 미만이거나 대상을 지나쳐야 하는 경우에는 직선 변위(direction × distance)를 쓴다.
+        /// </summary>
+        public static Vector3 OrbitDisplacement(Vector3 position, Vector3 target, Vector3 direction, float distance, float stabilizeDistance)
+        {
+            direction.y = 0f;
+            if (distance <= 0f || direction.sqrMagnitude < Epsilon) return Vector3.zero;
+            Vector3 linear = direction.normalized * distance;
+            Vector3 offset = position - target;
+            offset.y = 0f;
+            float r0 = offset.magnitude;
+            if (r0 < stabilizeDistance) return linear;
+            Vector3 toTarget = -offset / r0;
+            Vector3 right = new Vector3(toTarget.z, 0f, -toTarget.x);
+            float radial = Vector3.Dot(linear, toTarget);   // 대상 쪽(+)
+            float tangential = Vector3.Dot(linear, right);  // 대상 기준 오른쪽(+)
+            float r1 = r0 - radial;
+            if (r1 < stabilizeDistance * 0.5f) return linear;
+            float meanRadius = 0.5f * (r0 + r1);
+            // Unity의 +각도(위에서 볼 때 시계 방향)는 offset을 대상 기준 왼쪽으로 돌리므로 오른쪽 이동은 음의 각도다.
+            float angle = -(tangential / meanRadius) * Mathf.Rad2Deg;
+            Vector3 newOffset = Quaternion.AngleAxis(angle, Vector3.up) * offset * (r1 / r0);
+            return newOffset - offset;
+        }
     }
 }

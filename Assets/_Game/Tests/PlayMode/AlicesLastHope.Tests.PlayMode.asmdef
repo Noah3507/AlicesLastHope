@@ -4,6 +4,7 @@
     "references": [
         "AlicesLastHope.Runtime",
         "Unity.Cinemachine",
+        "Unity.InputSystem",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner"
     ],

@@ -1,0 +1,28 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 15af5cf55627e9141b22a3979163e693, type: 3}
+  m_Name: LockOnTuning
+  m_EditorClassIdentifier: AlicesLastHope.Runtime::AlicesLastHope.LockOn.LockOnTuning
+  eyeHeight: 1
+  enterTime: 0.2
+  switchTime: 0.2
+  yawSmoothTime: 0.12
+  yawMaxSpeed: 720
+  pitchSmoothTime: 0.2
+  radiusSmoothTime: 0.3
+  preferredPitch: 15
+  verticalSafeFraction: 0.8
+  pitchHysteresis: 1.5
+  cameraYawStabilizeDistance: 0.6
+  moveStabilizeDistance: 0.3
+  markerSize: 28
+  occludedMarkerAlpha: 0.4
