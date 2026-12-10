@@ -296,8 +296,9 @@ namespace AlicesLastHope.Editor
 
             // 11 높은 발판 위 대상
             o = Zone(10, "High platform target");
-            Box("Platform_4m", o + new Vector3(0f, 2f, 7f), new Vector3(3f, 4f, 3f), blockMat);
-            Enemy("Enemy_High", o + new Vector3(0f, 4f, 6f));
+            // 3m 발판: 시작점 기본 카메라(15도)에서 화면 안에 들어오고 가슴 높이 시선이 발판 모서리를 넘는다.
+            Box("Platform_3m", o + new Vector3(0f, 1.5f, 8f), new Vector3(3f, 3f, 3f), blockMat);
+            Enemy("Enemy_High", o + new Vector3(0f, 3f, 7.5f));
 
             // 12 낮은 대상: 2m 단 위에서 아래의 작은 대상을 본다
             o = Zone(11, "Low target", spawnOffset: new Vector3(0f, 2f, -6f));
