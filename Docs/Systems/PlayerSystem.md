@@ -84,8 +84,8 @@ PlayerCameraRig
 | 지면 밀착 속도 | 2 m/s | 2 m/s | 임시 | `groundStickSpeed` |
 | 계단 하강 스냅 거리 | 0.35 m | 0.35 m | 임시(Q-019) | `groundSnapDistance` |
 | 이동 방향이 몸 회전을 따름 | 끔(즉시 전환) | 끔 | DD-018 | `moveDirectionFollowsFacing` |
-| 캐릭터 높이 / 반지름 / skin | 1.4 / 0.25 / 0.025 m | 같음 | 명세 / 임시 / 임시 | `height/radius/skinWidth` |
-| 카메라 중심 높이 / 거리 | 1 / 4 m | 1 / 4 m | 답변 | `PlayerCameraTuning.pivotHeight/distance` |
+| 캐릭터 높이 / 반지름 / skin | 1.65 / 0.25 / 0.025 m | 같음 | DD-028(165cm, 기존 명세 1.4는 임시) / 임시 / 임시 | `height/radius/skinWidth` (모든 프리셋 동일) |
+| 카메라 중심 높이 / 거리 | 1.2 / 4 m | 1.2 / 4 m | DD-029(165cm, 기존 답변 1m) / 답변 | `PlayerCameraTuning.pivotHeight/distance` |
 | 수직 각도 범위 / 기본 | -10~60° / 15° | -10~60° / 15° | 답변 | `minPitch/maxPitch/defaultPitch` |
 | 시점 정리 시간 | 0.2 s | 0.2 s | 답변 | `recenterTime` |
 | 마우스 감도 | 0.1 °/px × 배율 | 0.1 °/px × 배율 | DD-018 (Q-021) | `mouseSensitivity`, `invertY`, `PlayerCameraController.SensitivityScale`(설정 메뉴 연결 지점, 기본 1) |
@@ -142,11 +142,36 @@ D는 2026-12-10 직접 비교 결과를 합친 설정으로, 사용자가 현재
 - 테스트: `Chapter01MeadowSceneTests`의 `RootCrease_*`, `RabbitHolePerimeter_*`.
 - 사용자 재검수(2026-12-11): 끼임 해결, 정상 탈출 확인. 뿌리가 밀집된 곳에서 빠져나올 때 간헐적으로 발 움직임이 조금 어색함(비차단, 원인 미확정, Q-035) — 최종 모델·애니메이션 적용 시 재검토.
 
+## 앨리스 165cm 스케일 (DD-028, DD-029, 2026-12-11)
+
+최종 앨리스(165cm, 아트 담당자 답변)에 맞춰 임시 플레이어를 조정했다. 최종 모델은 아직 통합되지 않았다. 1 Unity Unit = 1m.
+
+| 항목 | 140cm (이전) | 165cm (현재) | 근거 |
+| --- | --- | --- | --- |
+| 캡슐 높이 / 중심 y | 1.4 / 0.725 m | 1.65 / 0.85 m | DD-028. 중심 = 높이/2 + skin(발 접지 유지) |
+| 캡슐 반지름 / skin | 0.25 / 0.025 m | 같음 | 맵 통로·토끼굴 벽·뿌리 검증을 그대로 유지. 165cm 어깨 폭(약 0.4m)보다 넉넉함 |
+| 턱 / 경사 한계 | 0.3 m / 45°(+1° 여유) | 같음 | 계단·경사 규칙(Q-009, DD-020)은 키와 무관. 프리팹에 저장된 경사 값만 실행값 46°로 맞춤 |
+| 시각 모델 키 / Visual 스케일 | 1.4 m / 0.7633 | 1.65 m / 0.8996 | `PlayerPrototypeBuilder.VisualHeight` |
+| Blend Tree 걷기 임계값 / Jog·Sprint 재생 속도 | 0.744 / 0.856·0.953 | 0.877 / 0.726·0.808 | 보폭이 커져 발 미끄러짐 방지(빌더가 스케일로 계산) |
+| 카메라 회전 중심 | 1.0 m | 1.2 m | DD-029(사용자 결정). 기본 시점 카메라 높이 2.04 → 2.24 m |
+| 카메라 거리 / 기본 각도 / 반투명 거리 | 4 m / 15° / 1·0.5 m | 같음 | 기존 결정 유지 |
+| 락온 판정 기준점(`eyeHeight`) | 1.0 m | 1.2 m | 가슴 높이(약 0.72 × 키). 임시(Q-028) |
+| 이동·점프 수치, D 프리셋, 락온 규칙 | - | 변경 없음 | |
+
+- 다시 만들 때: 이동 튜닝 4개 프리셋의 `height`, `PlayerCameraTuning.pivotHeight`, `LockOnTuning.eyeHeight`는 데이터에 있다. `AlicesLastHope/Dev/Player Prototype/Apply Visual Height`(또는 Apply Non-destructive Updates)가 프리팹 캡슐·CameraPivot·Visual 스케일과 Blend Tree를 데이터에 맞추며, 이미 맞으면 아무것도 바꾸지 않는다. Rebuild All과 초원 씬 빌더도 같은 값을 쓴다.
+- 측정(실제 카메라, `PlayerScaleComparisonTests`, `LockOnFramingTests`):
+  - 시작 지점 기본 시점: 화면 세로 중 앨리스 범위 0.282(140cm) → 0.338(165cm, 중심 1.0m) → 0.330(중심 1.2m). 머리 위치 0.586 → 0.597.
+  - 락온 같은 높이 적: 15° → 19°(중심 1.0m) → 16°(1.2m). 5m 큰 대상 화면 여백 0.007(1.0m, 머리에 겹침) → 0.048(1.2m). 벽 뒤 대상 카메라 추적 3° → 0°.
+  - 구역 12 낮은 대상(2m 단): 39°(140cm) → 41°(165cm·1.2m), 대상 보임, 여백 0.014.
+  - 천장 충돌: 머리 위 0.2m 천장에서 상승이 멈추고 바로 떨어짐.
+  - 초원 머리 위 공간: 1.4m 캡슐이 서는 37,029개 지점(0.5m 간격) 중 1.65m가 막히는 곳은 7개(남서쪽 숲의 전나무·나무 가지, 경로·토끼굴 밖).
+- 최종 모델 도착 시 재검증: 실제 키와 발 위치(바인드 포즈 1.65m, 발 y=0), 비율에 따른 캡슐 반지름, 클립 보폭과 Blend Tree 재생 속도, 가슴 높이(`eyeHeight`)와 카메라 회전 중심, 근접 반투명 셰이더 지원(Q-003), 머리와 낮은 천장·나뭇가지, 구역 12 구도, 뿌리 밀집 지점 발 움직임(Q-035).
+
 ## 임시 모델 교체 방법
 
 1. 새 모델을 Humanoid(또는 확정된 리그 방식, Q-003)로 임포트한다.
 2. `Player.prefab`의 Visual 아래 모델을 교체하고 Animator에 `PlayerLocomotion.controller`와 새 아바타를 연결한다. `applyRootMotion`은 끈다.
-3. 모델 발이 Visual 원점(y = 0)에 오고 키가 약 1.4m(현재 임시 기준, 165cm로 변경 확정 DD-028 — 별도 브랜치에서 캡슐·카메라와 함께 조정)가 되도록 Visual 아래 모델 스케일을 맞춘다. 앞이 +Z가 아니면 모델 회전으로 보정한다.
+3. 모델 발이 Visual 원점(y = 0)에 오고 키가 `PlayerPrototypeBuilder.VisualHeight`(1.65m, DD-028)가 되도록 Visual 아래 모델 스케일을 맞춘다. 앞이 +Z가 아니면 모델 회전으로 보정한다.
 4. 셰이더가 URP Lit이 아니면 `CameraProximityFade`가 경고를 출력하고 그림자만 남기는 대체 처리를 한다.
 5. 클립을 바꾸면 Blend Tree 임계값과 재생 속도를 새 클립의 이동 속도에 맞춘다.
 
