@@ -237,6 +237,7 @@ namespace AlicesLastHope.PlayerCamera
             }
 
             var lockTuning = lockOn.Tuning;
+            recentering = false; // 락온 중에는 시점 정리를 하지 않는다(요청이 와도 버린다).
             if (currentTarget != lockTarget || lockOn.TargetSerial != lockSerial)
             {
                 bool switching = lockTarget != null;
@@ -249,7 +250,6 @@ namespace AlicesLastHope.PlayerCamera
                 lockStartPitch = orbital.VerticalAxis.Value;
                 lockYawVelocity = lockPitchVelocity = 0f;
                 lockDesiredPitch = float.NaN;
-                recentering = false; // 시점 정리 중 락온하면 시점 정리를 멈춘다.
                 if (!switching) lastLockYaw = orbital.HorizontalAxis.Value;
             }
 
