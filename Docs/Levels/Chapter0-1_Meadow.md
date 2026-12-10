@@ -1,0 +1,87 @@
+# 챕터 0-1 초원 맵 통합
+
+- 작성: 2026-12-11, 브랜치 `level/chapter-0-1-integration`
+- 원본 패키지: `Alice_chapter0-1.unitypackage` (358,554,702 bytes, 140개 항목, SHA-256 `d7949c53…f745`)
+- 참고: 독립 검수 보고서 `_Verification/Chapter01MapReview_v2/REVIEW_REPORT_v2.md` (읽기 전용 참고)
+
+## 임포트 범위
+
+| 구분 | 경로 | 내용 |
+| --- | --- | --- |
+| 포함 | `Assets/Alice project/**` | 104개 에셋. 패키지의 `.meta`(GUID) 그대로. 폴더 `.meta` 16개는 패키지에 없어 Unity가 새로 만들었다 |
+| 제외 | `Assets/Starter Assets/**` | 36개. 임시 3인칭 플레이어·카메라·입력(검수 C-1-1). 게임 씬이 참조하지 않는다 |
+| 없음 | `Assets/Settings`, `ProjectSettings`, `Packages` | 패키지에 들어 있지 않다. 프로젝트 설정은 바뀌지 않았다 |
+
+- 임포트 방법: 패키지(tar.gz)에서 `Assets/Alice project/` 항목만 `asset`·`asset.meta` 그대로 풀고 AssetDatabase를 갱신했다. 임포트 후 104개 모두 로드, 셰이더 9개 오류 0, `.meta` 재작성 0, GUID 불일치 0.
+- 아트 원본 씬 `Assets/Alice project/1. Scene/chapter 0-1_PlaneRabbit.unity`는 수정하지 않는다(아트 담당 기준본).
+- 경로 이동은 Q-002 결정 후 Unity 안에서 `.meta`와 함께 한다.
+
+## 게임 씬
+
+- `Assets/_Game/Scenes/Levels/Chapter0-1_Meadow.unity`: 메뉴 `AlicesLastHope/Levels/Build Chapter 0-1 Meadow Game Scene`(`Chapter01SceneBuilder`)으로 아트 원본을 복제해 만든다. 새 아트 패키지가 오면 같은 메뉴로 다시 만든다(게임 씬에서 직접 바꾼 내용은 사라지므로 바꿀 내용은 빌더에 넣는다).
+- 빌더가 하는 일
+  - 삭제: `TEMP_ThirdPersonPlayer`(Starter 플레이어, `PlayerFollowCamera`, `UI_EventSystem`), 루트 `Main Camera`(Brain, AudioListener)
+  - 레이어: 투명벽 182개(`Road_InvisibleWalls` 150, `RabbitHole_Wall` 32)만 Ignore Raycast(DD-027)
+  - 추가: `Player.prefab`, `PlayerCameraRig.prefab`(target 연결), `PlayerSpawn_Temp`, `DevTools`(`DevCursorLock`, `DevFallRespawn`, `DevPerfBenchmark`)
+  - 맵 모델·재질·나무·지형·잔디·조명·Volume과 경계 배치는 그대로
+- 결과: 활성 카메라 1(MainCamera), CinemachineBrain 1, AudioListener 1, EventSystem 0, PlayerInput 0, 락온 대상 0(테스트 적 없음), 누락 스크립트·프리팹 0, Starter Assets 의존 0.
+- 시작 위치 [임시, 미확정 Q-030 — 최신 0장 기획서 수신 후 확인]: 아트 마커 `trig_spawn_alice_wake`(38.58, 2.40, −0.99)를 지면으로 내린 (38.58, 2.05, −0.99), 방향은 토끼굴 쪽(yaw −95.1°). 마을 쪽 막힘(x=57)에서 약 18m, Spon tree(36.99, 4.93) 옆이다.
+- Build Settings에는 등록하지 않았다(빌드는 장면 목록을 지정해 실행).
+
+## 이동 경로와 충돌 (자동 테스트, 실제 Player)
+
+- 스폰 → 토끼굴 앞: 달리기로 12.4초, 공중 판정 0프레임, 추락 0, 막힘 0.
+- 토끼굴: 중심으로 4초 밀어도 중심에서 1.81m 밖에서 멈추고 높이 변화 0, 그동안 이동 애니메이션 속력 0(Idle).
+- 경로상 계단·턱은 없다. 최대 경사 약 18°(검수 보고서), 18.4° 경사 오르기 테스트에서 애니메이션 끊김 없음.
+
+## 투명벽과 카메라·락온 (DD-027 적용)
+
+도로 투명벽 150개(높이 4~6m, 렌더러 없음), 토끼굴 벽 32개(반지름 1.31~1.58m, 윗면 y 2.70). 회랑 폭 약 11.4~18.7m. 게임 씬에서는 모두 Ignore Raycast(2) 레이어이고 아트 원본 씬은 Default 그대로다.
+
+측정 방법: Play Mode에서 실제 Player·PlayerCameraRig, 30°마다 카메라를 돌려 카메라-피벗 거리를 비교(`Chapter01MeadowSceneTests.Measure_CameraPullInNearInvisibleWalls`, Explicit). 결정 전 측정(2026-12-11):
+
+| 조건 | 회랑 중앙 | 벽에서 0.6m | 토끼굴 앞 |
+| --- | --- | --- | --- |
+| Default(원본) | 당겨짐 0/48 | 46/96 방향에서 0.3m 이상 당겨짐, 대부분 최소 거리 0.5m(앨리스 머리 안) | 6/12 방향에서 0.5m |
+| Ignore Raycast(현재) | 0/48 | 0/96 | 0/12 |
+
+- 락온 가시선(`PlayerLockOn.IsVisible`): 벽 바깥 3·6m 대상 Default 0/14 → Ignore Raycast 13/14. 회랑 안 7/7 유지. 나무 줄기는 계속 가린다(테스트).
+- 이동 충돌: 레이어 충돌 행렬에서 Default↔Ignore Raycast가 켜져 있어 CharacterController는 계속 막힌다. 정면 충돌 시 Idle, 벽 따라 미끄러짐 3.35m/s, 점프해도 벽 안쪽에 착지(테스트).
+- 자동 테스트: `Scene_SingleCameraStack_NoTempPlayer_SpawnGrounded`(투명벽만 레이어 2, 182개), `Camera_NotPulledInByInvisibleWalls`, `LockOn_SeesAcrossInvisibleWall_ButNotThroughTree`, `RoadInvisibleWall_*`, `Route_SpawnToRabbitHole_*`.
+
+### Ignore Raycast 레이어가 이후 시스템에 미치는 영향
+
+Ignore Raycast(2)는 `Physics.DefaultRaycastLayers`에서 빠진다. 레이어 마스크를 지정하지 않은 `Physics.Raycast`·`SphereCast`·`OverlapSphere`·`CheckCapsule` 등은 투명벽을 무시한다. 물리 충돌(CharacterController, Rigidbody)은 충돌 행렬을 따르므로 그대로 막힌다.
+
+| 이후 기능 | 영향 | 권장 |
+| --- | --- | --- |
+| 상호작용(F) 감지 | 기본 마스크의 Raycast·Overlap은 투명벽 너머 대상도 찾는다. 토끼굴 둘레 벽 안쪽(구멍)을 대상으로 잡을 수 있다 | 상호작용 범위는 트리거 볼륨이나 거리로 정하고, 벽 너머를 막아야 하면 마스크에 레이어 2를 명시한다. 상호작용 트리거 자체를 Ignore Raycast에 두지 않는다(같은 마스크로 다시 걸러질 수 있음) |
+| 공격 판정(근접·투사체) | 기본 마스크의 Raycast·SphereCast 공격은 투명벽을 통과해 벽 너머 적을 맞힌다. Rigidbody 투사체는 충돌 행렬대로 투명벽에 부딪힌다 | 회랑 밖에 적을 두지 않는다면 문제 없다. 막아야 하면 공격 질의 마스크에 레이어 2를 추가한다 |
+| 적 AI 시야·경로 | 기본 마스크 시야 Raycast는 투명벽을 무시하므로 벽 너머 앨리스를 "본다". NavMesh는 투명벽을 Ignore Raycast여도 굽기 설정(레이어 포함 여부)에 따라 다르다 | 시야 질의 마스크를 명시하고, NavMesh 굽기 시 투명벽 레이어 포함 여부를 정한다 |
+| 지면 검사·스폰 배치 | 기본 마스크 하향 Raycast가 투명벽 윗면에 닿지 않아 오히려 안전하다(빌더 스폰 계산도 이 방식) | 그대로 |
+| 카메라 충돌(Deoccluder) | `CollideAgainst` = Default만이라 투명벽을 무시한다. 다른 레이어를 추가할 때 레이어 2를 넣지 않는다 | 그대로 |
+| 락온 | `DefaultRaycastLayers` 기준이라 투명벽 너머 대상도 보인다(락온 거리 15m 안) | 회랑 밖 적 배치 시 기획 확인 |
+
+다른 레벨에도 같은 용도의 벽이 늘어나면 전용 레이어(예: `PlayerBlocker`, TagManager 변경·승인 필요)로 옮기는 것을 검토한다.
+
+## 토끼굴 상호작용 위치 (분석만, 구현 안 함, Q-033)
+
+- 중심 `RabbitHole_Spot`(−33.88, 0.00, −7.44), 빈 마커 `trig_rabbit_hole_fall`(−33.90, 0.53, −7.49).
+- 오브젝트: `RabbitHole_Mound`(지름 4.5m 흙더미, 충돌 없음), `RabbitHole_Dirt`(MeshCollider), `RabbitHole_Shaft`(깊이 약 25m), `rabbit hole` 나무, 뒤쪽 `Rabbit tree`(−34.59, −10.31)와 `TreeRoots_Ancient`.
+- 설 수 있는 위치(반지름 2.2m 원, 30° 간격): 북·동·서 쪽은 가능, 남~남서(180~240°)는 뿌리 때문에 불가. 경로는 북동쪽에서 도착한다.
+- 제안(미확정, Q-033): 중심 기준 수평 반지름 약 2.6m 원기둥 트리거(높이 3m 내외). 구멍 쪽을 볼 때만 안내할지는 기획 답변 후 사용자가 정한다. 트리거는 Ignore Raycast가 아닌 레이어에 두고 상호작용 감지는 트리거 이벤트나 거리로 한다(아래 영향 표). 토끼굴 벽은 유지한다. 상호작용·대사·튜토리얼은 구현하지 않았다.
+
+## 성능 (2026-12-11, 최종)
+
+- 측정 도구: `DevPerfBenchmark`(게임 씬 `DevTools`). 빌드를 `-alh-perfbench` 인자로 실행하면 지점마다 3초 대기 후 15초 동안 카메라를 360° 돌리며 프레임 시간을 기록하고 `%USERPROFILE%/AppData/LocalLow/DefaultCompany/AlicesLastHope/perfbench.txt`에 쓴 뒤 종료한다. 인자가 없으면 동작하지 않는다.
+- 환경: Windows 릴리스 빌드(Mono, D3D12, 210MB), 1920×1080 창 모드, VSync 끔·프레임 제한 없음(실행 중에만), 품질 PC(URP 설정 변경 없음). Samsung 960XHA, Intel Core Ultra 5 228V, Intel Arc 130V, RAM 32GB. 측정 중 Unity Editor가 백그라운드에서 실행 중이었고 노트북 전원 모드는 통제하지 않았다.
+
+| 지점 | 위치 | 프레임 수 | 평균 ms | 평균 FPS | p95 ms | p99 ms | 최대 ms | 1% Low FPS |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 시작 지점 | (38.58, 2.05, −0.99) | 2738 | 5.48 | 182.5 | 7.31 | 8.05 | 20.91 | 111.9 |
+| 흙길 중간 | (5.00, 1.73, −1.50) | 2373 | 6.32 | 158.2 | 8.11 | 8.89 | 10.35 | 106.9 |
+| 숲 | (−20.00, 0.73, 1.00) | 2065 | 7.27 | 137.6 | 8.13 | 8.79 | 18.67 | 93.6 |
+| 토끼굴 앞 | (−32.50, 0.25, −4.60) | 1991 | 7.54 | 132.7 | 8.63 | 9.27 | 10.13 | 104.5 |
+
+- 1% Low = 가장 느린 1% 프레임의 평균 시간을 FPS로 바꾼 값.
+- 플레이어 시점(카메라 반경 4m) 기준이다. 넓은 시야(상공 전경)는 측정하지 않았다. 검수 보고서의 넓은 시야 53~98 FPS와 LOD 없음(C-2-4)은 그대로 유효하다.
