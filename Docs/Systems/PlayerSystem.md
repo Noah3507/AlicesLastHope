@@ -1,6 +1,6 @@
 # 플레이어 시스템 (Phase 1: 이동·점프·3인칭 카메라)
 
-승인 근거는 [DESIGN_DECISIONS.md](../DESIGN_DECISIONS.md)의 DD-005~DD-020이다(현재 조작감 개발 기준은 DD-018). 임시 해석은 [OPEN_QUESTIONS.md](../OPEN_QUESTIONS.md)의 Q-002~Q-024에 있다. 이 문서는 현재 코드에 구현된 내용만 다룬다.
+승인 근거는 [DESIGN_DECISIONS.md](../DESIGN_DECISIONS.md)의 DD-005~DD-020이다(현재 조작감 개발 기준은 DD-018). 임시 해석은 [OPEN_QUESTIONS.md](../OPEN_QUESTIONS.md)의 Q-002~Q-024에 있다. 이 문서는 현재 코드에 구현된 내용만 다룬다. 락온(Phase 2)은 [LockOnSystem.md](LockOnSystem.md)에 있다.
 
 ## 프리팹 구조
 
@@ -59,7 +59,8 @@ PlayerCameraRig
 | Look | `<Pointer>/delta` | 카메라 회전(감도 0.1도/픽셀) |
 | Sprint | Left Shift | 달리기(지상만) |
 | Jump | Space | 점프(누른 순간만) |
-| RecenterCamera | `<Mouse>/middleButton` | 시점 정리. 이번 작업에서 추가 |
+| RecenterCamera | `<Mouse>/middleButton` | 락온 토글. 락온하지 않았고 대상이 없을 때만 시점 정리(DD-022, [LockOnSystem.md](LockOnSystem.md)) |
+| SwitchTarget | `<Mouse>/scroll/y` | 락온 중 대상 전환(Phase 2 추가) |
 
 ## 튜닝 데이터
 
@@ -220,13 +221,16 @@ unity command test status --project-path . -- --detail summary
 - D 프리셋 수치: 최종 모델·애니메이션·맵에서 조작감을 다시 확인할 수 있다(DD-018, DD-019 절차).
 - 아래 "알려진 문제"의 낮음 등급 항목.
 
-## 향후 락온·전투 연결 지점 (미구현)
+## 락온 연결 지점 (Phase 2 구현)
 
-- 입력: `PlayerInputReader.RecenterPressed`를 락온 토글 판단으로 바꾸고, 대상이 없을 때만 `PlayerCameraController.BeginRecenter()`를 호출한다(Q-015).
-- 몸 방향: `PlayerController.UpdateFacing`이 지상은 이동 방향, 공중은 속도 방향을 사용한다. 락온 시 대상 방향을 넘기는 분기를 추가한다(DD-017, Q-016).
-- 이동 기준: 이동 벡터는 `PlayerCommand.move`(월드 수평)로 들어오므로 락온 이동(대상 기준 원형 이동)은 입력 리더에서 벡터를 만들어 넘기면 된다.
-- 카메라: 락온 카메라는 별도 CinemachineCamera를 추가해 우선순위로 전환하는 방식을 검토한다. 현재 카메라의 Yaw/Pitch는 공개되어 있어 락온 해제 시 방향 유지에 사용할 수 있다.
-- 애니메이션: 현재 Animator는 이동·점프만 있다. 회피·공격 상태는 실제 애니메이션 확정(Q-003) 후 추가한다.
+자세한 내용은 [LockOnSystem.md](LockOnSystem.md)를 따른다. 플레이어 코드와 맞닿는 부분만 적는다.
+
+- 프리팹: `Player` 루트에 `PlayerLockOn`(-110)이 추가되었다(콜라이더 추가 없음). `PlayerCameraRig`에 임시 마커 Canvas(`LockOnMarker`)가 추가되었다.
+- 입력: `PlayerInputReader`가 가운데 버튼·휠을 `PlayerLockOn.HandleInput`에 먼저 넘기고, 락온이 쓰지 않은 가운데 버튼만 `RecenterPressed`로 넘긴다(Q-015 → DD-022).
+- 이동: `PlayerCommand`에 `lockOn`, `lockInput`, `lockTargetPosition`, `lockStabilizeDistance`가 추가되었다. `lockOn`이 false면 기존 경로를 그대로 쓴다. 락온 중에는 하위 스텝마다 대상 기준 방향을 다시 계산하고 지상 A/D는 원의 현으로 이동한다(DD-023). 가감속·점프·공중·계단·경사 규칙과 D 수치는 바뀌지 않았다.
+- 몸 방향: `UpdateFacing`이 락온 중 정지·걷기·공중은 대상, 지상 달리기는 이동 방향을 본다(DD-017, DD-023).
+- 카메라: 별도 Cinemachine 카메라 대신 `PlayerCameraController`가 락온 중 Orbital Follow 축과 반경을 직접 정한다. 해제 시 축 값을 유지한다(DD-024).
+- 애니메이션: 락온 전용 옆걸음·뒷걸음이 없어 기존 이동 블렌드 트리를 쓴다(Q-029). 회피·공격 상태는 실제 애니메이션 확정(Q-003) 후 추가한다.
 
 ## 알려진 문제 (Phase 1 최종 검수, 2026-12-10)
 
