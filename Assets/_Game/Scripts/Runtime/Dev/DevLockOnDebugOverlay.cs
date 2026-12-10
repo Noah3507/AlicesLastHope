@@ -57,8 +57,9 @@ namespace AlicesLastHope.Dev
                 sb.AppendFormat("Cam yaw {0:F1} (target {1:F1})  pitch {2:F1} (target {3:F1})\n",
                     playerCamera.Yaw, target != null ? playerCamera.LockDesiredYaw : float.NaN,
                     playerCamera.Pitch, target != null ? playerCamera.LockDesiredPitch : float.NaN);
-                sb.AppendFormat("Radius {0:F2} (target {1:F2})  framing {2}\n", playerCamera.Radius, playerCamera.DesiredRadius,
-                    target == null ? "-" : playerCamera.LockFramingFeasible ? "ok" : "IMPOSSIBLE");
+                sb.AppendFormat("Radius {0:F2} (target {1:F2})  framing {2}  camera view {3}\n", playerCamera.Radius, playerCamera.DesiredRadius,
+                    target == null ? "-" : playerCamera.LockFramingFeasible ? "ok" : "IMPOSSIBLE",
+                    target == null ? "-" : playerCamera.LockTargetInView ? "clear" : "blocked");
                 var cam = lockOn.ViewCamera;
                 if (target != null && cam != null && player != null)
                 {

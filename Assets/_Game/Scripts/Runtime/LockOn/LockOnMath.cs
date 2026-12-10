@@ -163,14 +163,28 @@ namespace AlicesLastHope.LockOn
             /// <summary>직전에 고른 상하 각도. NaN이면 없음.</summary>
             public float previousPitch;
             public float hysteresis;
+            /// <summary>앨리스 몸의 아래·위 끝(세로 축 위의 점). 시야 확인을 할 때만 쓴다.</summary>
+            public Vector3 playerBottom, playerTop;
+            /// <summary>대상 기준점이 화면에서 앨리스 몸 세로 범위와 떨어져야 하는 최소 거리(NDC). 시야 확인을 할 때만 쓴다.</summary>
+            public float playerSeparation;
         }
+
+        /// <summary>후보 카메라 위치에서 대상 기준점까지 지형·벽에 가려지지 않는지 확인하는 콜백(SolveFramingPitch용). 앨리스 몸은 ClearOfPlayer가 따로 본다.</summary>
+        public delegate bool FramingLineOfSight(Vector3 cameraPosition);
 
         /// <summary>
         /// 대상 세로 범위가 화면 세로 안전 영역에 들어가는 상하 각도를 1도 간격으로 찾는다. 카메라는 회전 중심을 바라보는 기존 구조(HardLookAt)이므로
         /// 앨리스는 항상 화면 중앙에 있다. 가능한 각도 중 선호 각도에 가장 가까운 값을 고르고, 직전 값도 가능하며 차이가 hysteresis 미만이면 직전 값을 유지한다.
         /// 가능한 각도가 없으면 넘친 정도가 가장 작은 각도를 고르고 feasible = false. 결과는 항상 [minPitch, maxPitch] 안이다. 메모리를 할당하지 않는다.
         /// </summary>
-        public static float SolveFramingPitch(in FramingInput input, out bool feasible)
+        public static float SolveFramingPitch(in FramingInput input, out bool feasible) => SolveFramingPitch(input, null, out feasible, out _);
+
+        /// <summary>
+        /// 위와 같되 lineOfSight가 있으면 화면 안전 영역에 들어가는 각도 중 대상 기준점이 보이는 각도를 먼저 고른다.
+        /// 보인다 = 화면에서 앨리스 몸 세로 범위 밖에 있고(ClearOfPlayer, 카메라·앨리스·대상이 수평 일직선이라 세로만 본다) lineOfSight가 true.
+        /// 선호 각도에 가까운 순서로 확인하고 처음 보이는 각도에서 멈춘다. 보이는 각도가 없으면 기존 규칙과 같은 결과를 내고 targetVisible = false.
+        /// </summary>
+        public static float SolveFramingPitch(in FramingInput input, FramingLineOfSight lineOfSight, out bool feasible, out bool targetVisible)
         {
             float lo = Mathf.Min(input.minPitch, input.maxPitch), hi = Mathf.Max(input.minPitch, input.maxPitch);
             float preferred = Mathf.Clamp(input.preferredPitch, lo, hi);
@@ -193,11 +207,75 @@ namespace AlicesLastHope.LockOn
             }
             feasible = !float.IsNaN(bestFeasible);
             float result = feasible ? bestFeasible : bestOverflowPitch;
+
+            targetVisible = false;
+            if (feasible && lineOfSight != null)
+            {
+                float visible = float.NaN;
+                if (ClearOfPlayer(input, bestFeasible) && lineOfSight(FramingCameraPosition(input, bestFeasible))) visible = bestFeasible;
+                else
+                {
+                    // 정수 각도를 선호 각도에 가까운 순서로 확인한다(k가 같으면 더 가까운 쪽 먼저).
+                    int center = Mathf.RoundToInt(preferred);
+                    bool upFirst = preferred >= center;
+                    for (int k = 0; k <= end - start + 1 && float.IsNaN(visible); k++)
+                    {
+                        for (int side = 0; side < 2 && float.IsNaN(visible); side++)
+                        {
+                            if (k == 0 && side == 1) break;
+                            int p = (side == 0) == upFirst ? center + k : center - k;
+                            if (p < start || p > end || Mathf.Approximately(p, bestFeasible)) continue;
+                            if (FramingOverflow(input, p) > 0f || !ClearOfPlayer(input, p)) continue;
+                            if (lineOfSight(FramingCameraPosition(input, p))) visible = p;
+                        }
+                    }
+                }
+                if (!float.IsNaN(visible)) { result = visible; targetVisible = true; }
+            }
+
             float prev = input.previousPitch;
-            if (!float.IsNaN(prev) && prev >= lo && prev <= hi && Mathf.Abs(prev - result) < input.hysteresis
-                && (FramingOverflow(input, prev) <= 0f || !feasible))
-                result = prev;
+            if (!float.IsNaN(prev) && prev >= lo && prev <= hi && Mathf.Abs(prev - result) < input.hysteresis)
+            {
+                bool prevFits = FramingOverflow(input, prev) <= 0f;
+                bool keep = targetVisible ? prevFits && ClearOfPlayer(input, prev) && lineOfSight(FramingCameraPosition(input, prev)) : (prevFits || !feasible);
+                if (keep) result = prev;
+            }
             return Mathf.Clamp(result, lo, hi);
+        }
+
+        /// <summary>
+        /// 해당 상하 각도에서 대상 기준점이 화면 세로로 앨리스 몸 범위(playerBottom~playerTop)에서 playerSeparation 이상 떨어져 있는지(위나 아래).
+        /// 카메라 뒤의 점이 있으면 false.
+        /// </summary>
+        public static bool ClearOfPlayer(in FramingInput input, float pitch)
+        {
+            Vector3 cam = FramingCameraPosition(input, pitch);
+            Vector3 camForward = (input.pivot - cam).normalized;
+            Vector3 camRight = Vector3.Cross(Vector3.up, camForward).normalized;
+            Vector3 camUp = Vector3.Cross(camForward, camRight);
+            float tanHalf = Mathf.Tan(input.verticalFov * 0.5f * Mathf.Deg2Rad);
+            if (!TryNdcY(input.target - cam, camForward, camUp, tanHalf, out float t)
+                || !TryNdcY(input.playerBottom - cam, camForward, camUp, tanHalf, out float b)
+                || !TryNdcY(input.playerTop - cam, camForward, camUp, tanHalf, out float top)) return false;
+            float lo = Mathf.Min(b, top), hi = Mathf.Max(b, top);
+            return t >= hi + input.playerSeparation || t <= lo - input.playerSeparation;
+        }
+
+        static bool TryNdcY(Vector3 v, Vector3 forward, Vector3 up, float tanHalf, out float ndcY)
+        {
+            float z = Vector3.Dot(v, forward);
+            ndcY = 0f;
+            if (z <= 0.05f) return false;
+            ndcY = Vector3.Dot(v, up) / z / tanHalf;
+            return true;
+        }
+
+        /// <summary>해당 상하 각도에서 명목 반경의 카메라 위치(Deoccluder 보정 전).</summary>
+        public static Vector3 FramingCameraPosition(in FramingInput input, float pitch)
+        {
+            float yawRad = input.yaw * Mathf.Deg2Rad, pitchRad = pitch * Mathf.Deg2Rad;
+            Vector3 forwardH = new Vector3(Mathf.Sin(yawRad), 0f, Mathf.Cos(yawRad));
+            return input.pivot - forwardH * (input.radius * Mathf.Cos(pitchRad)) + Vector3.up * (input.radius * Mathf.Sin(pitchRad));
         }
 
         /// <summary>
@@ -206,9 +284,7 @@ namespace AlicesLastHope.LockOn
         /// </summary>
         public static float FramingOverflow(in FramingInput input, float pitch)
         {
-            float yawRad = input.yaw * Mathf.Deg2Rad, pitchRad = pitch * Mathf.Deg2Rad;
-            Vector3 forwardH = new Vector3(Mathf.Sin(yawRad), 0f, Mathf.Cos(yawRad));
-            Vector3 cam = input.pivot - forwardH * (input.radius * Mathf.Cos(pitchRad)) + Vector3.up * (input.radius * Mathf.Sin(pitchRad));
+            Vector3 cam = FramingCameraPosition(input, pitch);
             Vector3 camForward = (input.pivot - cam).normalized;
             Vector3 camRight = Vector3.Cross(Vector3.up, camForward).normalized;
             Vector3 camUp = Vector3.Cross(camForward, camRight);

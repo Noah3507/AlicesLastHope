@@ -42,6 +42,13 @@ namespace AlicesLastHope.PlayerCamera
         /// <summary>선행 보정 속도 상한 deg/s.</summary>
         const float MaxLeadYawRate = 540f;
         bool lockFramingFeasible = true;
+        bool lockTargetInView = true;
+        // 구도 계산용 시야 확인(카메라 → 대상 기준점). 할당을 피하려고 대리자와 버퍼를 재사용한다.
+        LockOnMath.FramingLineOfSight framingLineOfSight;
+        RaycastHit[] framingHits = new RaycastHit[16];
+        const int MaxFramingHits = 1024;
+        Vector3 framingTargetPoint;
+        CharacterController playerBody;
 
         bool recentering;
         float recenterElapsed;
@@ -65,6 +72,8 @@ namespace AlicesLastHope.PlayerCamera
         public float LockYawRate => lockYawRate;
         /// <summary>마지막 상하 각도 계산에서 대상 세로 범위를 안전 영역에 담을 수 있었는지.</summary>
         public bool LockFramingFeasible => lockFramingFeasible;
+        /// <summary>마지막 구도 계산에서 고른 상하 각도의 카메라 위치에서 대상 기준점이 보였는지. 앨리스가 대상을 보지 못하면 확인하지 않고 false.</summary>
+        public bool LockTargetInView => lockTargetInView;
         /// <summary>현재 궤도 반경 m.</summary>
         public float Radius => orbital != null ? orbital.Radius : 0f;
         /// <summary>목표 궤도 반경 m(락온 대상 프로필 또는 기본 거리).</summary>
@@ -105,6 +114,7 @@ namespace AlicesLastHope.PlayerCamera
                 pivot = target.transform.Find("CameraPivot");
             if (pivot == null) pivot = target.transform;
             input = target.GetComponent<PlayerInputReader>();
+            playerBody = target.GetComponent<CharacterController>();
             lockOn = target.GetComponent<PlayerLockOn>();
             lockTarget = null;
             cinemachineCamera.Follow = pivot;
@@ -290,8 +300,25 @@ namespace AlicesLastHope.PlayerCamera
                 preferredPitch = lockTuning.preferredPitch,
                 previousPitch = lockDesiredPitch,
                 hysteresis = lockTuning.pitchHysteresis,
+                playerSeparation = lockTuning.markerSize / 1080f, // 마커 반지름(1080p 기준 NDC)만큼 앨리스 몸과 떨어뜨린다
             };
-            lockDesiredPitch = LockOnMath.SolveFramingPitch(framing, out lockFramingFeasible);
+            if (playerBody != null)
+            {
+                Vector3 center = playerPosition + playerBody.center;
+                framing.playerBottom = center - Vector3.up * (playerBody.height * 0.5f);
+                framing.playerTop = center + Vector3.up * (playerBody.height * 0.5f);
+            }
+            else
+            {
+                framing.playerBottom = playerPosition;
+                framing.playerTop = framing.pivot;
+            }
+            // 앨리스는 대상을 보는데 카메라 화면에서 대상이 앨리스 몸 뒤에 겹치거나 지형에 가려지면, 화면 안전 영역 안에서 대상이 보이는 상하 각도를 고른다.
+            // 앨리스도 보지 못하는 대상(벽 뒤 등)은 기존 규칙만 쓴다(가림 해제 타이머가 처리).
+            framingTargetPoint = targetPoint;
+            framingLineOfSight ??= CameraSeesTargetPoint;
+            lockDesiredPitch = LockOnMath.SolveFramingPitch(framing, lockOn.CurrentTargetVisible ? framingLineOfSight : null,
+                out lockFramingFeasible, out lockTargetInView);
 
             float currentYaw = orbital.HorizontalAxis.Value, currentPitch = orbital.VerticalAxis.Value;
             float newYaw, newPitch;
@@ -321,12 +348,40 @@ namespace AlicesLastHope.PlayerCamera
             return true;
         }
 
+        /// <summary>
+        /// cameraPosition에서 현재 대상 기준점까지 지형·벽 콜라이더가 없는지. 앨리스 몸은 화면 기준(LockOnMath.ClearOfPlayer)으로 따로 보므로 무시한다.
+        /// 트리거와 락온 대상(현재 대상 포함)의 콜라이더도 무시한다(PlayerLockOn.IsVisible과 같은 임시 규칙, Q-028).
+        /// </summary>
+        bool CameraSeesTargetPoint(Vector3 cameraPosition)
+        {
+            Vector3 delta = framingTargetPoint - cameraPosition;
+            float distance = delta.magnitude;
+            if (distance < 1e-4f) return true;
+            Vector3 dir = delta / distance;
+            int count;
+            while (true)
+            {
+                count = Physics.RaycastNonAlloc(cameraPosition, dir, framingHits, distance, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+                if (count < framingHits.Length || framingHits.Length >= MaxFramingHits) break;
+                framingHits = new RaycastHit[framingHits.Length * 2];
+            }
+            for (int i = 0; i < count; i++)
+            {
+                var col = framingHits[i].collider;
+                if (col == null || (target != null && col.transform.IsChildOf(target.transform))
+                    || col.GetComponentInParent<LockOnTarget>() != null) continue;
+                return false;
+            }
+            return true;
+        }
+
         void ResetLockState()
         {
             lockTarget = null;
             lockTransition = false;
             lockYawVelocity = lockPitchVelocity = 0f;
             lockDesiredPitch = float.NaN;
+            lockTargetInView = true;
             recentering = false;
         }
 
