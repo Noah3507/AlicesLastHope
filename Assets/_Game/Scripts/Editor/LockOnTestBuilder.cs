@@ -282,8 +282,9 @@ namespace AlicesLastHope.Editor
 
             // 8 2초 넘게 가려지는 대상
             o = Zone(7, "Occluded over 2 s");
-            Box("Wall_Wide", o + new Vector3(0f, 1.5f, 5.5f), new Vector3(8f, 3f, 0.3f), wallMat);
-            Mover(Enemy("Enemy_Mover", o + new Vector3(-9f, 0f, 7f)), o + new Vector3(-9f, 0f, 7f), o + new Vector3(9f, 0f, 7f), 2.5f);
+            // 경로 끝(±7, 6)은 10m 안이고, 가운데 약 7.5m 구간(2.5m/s로 약 3초)이 벽에 가려진다.
+            Box("Wall_Wide", o + new Vector3(0f, 1.5f, 4.5f), new Vector3(5.6f, 3f, 0.3f), wallMat);
+            Mover(Enemy("Enemy_Mover", o + new Vector3(-7f, 0f, 6f)), o + new Vector3(-7f, 0f, 6f), o + new Vector3(7f, 0f, 6f), 2.5f);
 
             // 9 직선 왕복
             o = Zone(8, "Linear ping-pong mover");
