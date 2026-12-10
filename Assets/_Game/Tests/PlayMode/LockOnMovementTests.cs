@@ -93,6 +93,18 @@ namespace AlicesLastHope.Tests.PlayMode
         }
 
         [Test]
+        public void Orbit_StopAfterSprint_DecelerationFollowsCircle()
+        {
+            CreateAt(3f);
+            float r0 = Radius(), maxError = 0f;
+            world.Run(Lock(new Vector2(1f, 0f), sprint: true), 2f, 1f / 60f);
+            world.Run(Lock(Vector2.zero), 1f, 1f / 60f, _ => maxError = Mathf.Max(maxError, Mathf.Abs(Radius() - r0)));
+            Measure($"orbit sprint D then release keys (still locked): max radius error during deceleration {maxError:F4} m");
+            Assert.That(maxError, Is.LessThanOrEqualTo(RadiusTolerance));
+            Assert.That(Player.HorizontalSpeed, Is.LessThan(0.01f));
+        }
+
+        [Test]
         public void Orbit_D_MovesClockwiseAroundTarget_A_Counter()
         {
             CreateAt(4f);

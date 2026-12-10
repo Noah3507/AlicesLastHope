@@ -39,6 +39,51 @@ namespace AlicesLastHope.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator OrbitingStationaryTarget_CollinearWithin2Deg_MeasureOvershoot([Values(false, true)] bool sprint,
+            [Values(0, 30, 60, 144)] int fixedFps)
+        {
+            // fixedFps > 0: Time.captureDeltaTime으로 게임 시간 간격을 고정한 시뮬레이션 프레임률(실제 렌더링 FPS와 무관).
+            // 0: 에디터의 실제 프레임 간격(포커스·부하에 따라 흔들림). 실제 프레임은 측정만 하고 일직선 판정은 고정 간격에서 한다.
+            var t = MakeTarget("T", new Vector3(0f, 0f, 3f));
+            yield return Frames();
+            Assert.That(lockOn.TryAcquire(), Is.True);
+            yield return WaitSeconds(0.4f);
+            Time.captureDeltaTime = fixedFps > 0 ? 1f / fixedFps : 0f;
+            pc.ManualSimulation = false; // PlayerController(-50)가 카메라(-40)보다 먼저 움직이는 실제 순서로 시뮬레이션
+            pc.SetCommand(new AlicesLastHope.Player.PlayerCommand { lockOn = true, lockInput = Vector2.right, sprint = sprint,
+                lockTargetPosition = t.TargetPosition, lockStabilizeDistance = 0.3f });
+            yield return WaitSeconds(1f);
+            float maxErr = 0f, sumErr = 0f;
+            int frames = 0;
+            for (float t0 = Time.time; Time.time - t0 < 3f;)
+            {
+                yield return new WaitForEndOfFrame(); // Brain(LateUpdate)이 카메라를 옮긴 뒤 측정
+                float e = CollinearError(t);
+                maxErr = Mathf.Max(maxErr, e);
+                sumErr += e;
+                frames++;
+            }
+            pc.SetCommand(new AlicesLastHope.Player.PlayerCommand { lockOn = true, lockTargetPosition = t.TargetPosition, lockStabilizeDistance = 0.3f });
+            float stopMax = 0f;
+            for (float t0 = Time.time; Time.time - t0 < 1f;)
+            {
+                yield return new WaitForEndOfFrame(); // Brain(LateUpdate)이 카메라를 옮긴 뒤 측정
+                stopMax = Mathf.Max(stopMax, CollinearError(t));
+            }
+            yield return WaitSeconds(0.5f);
+            yield return new WaitForEndOfFrame();
+            float final = CollinearError(t);
+            pc.ManualSimulation = true;
+            Time.captureDeltaTime = 0f;
+            Vector3 o = player.transform.position - t.transform.position; o.y = 0f;
+            string mode = fixedFps > 0 ? $"fixed {fixedFps}fps" : "real frames";
+            Measure($"orbit stationary target r3 sprint={sprint} {mode}: steady collinear mean {sumErr / Mathf.Max(1, frames):F2} max {maxErr:F2} deg, after stop max {stopMax:F2} final {final:F2} deg, radius {o.magnitude:F3} m");
+            if (fixedFps > 0) Assert.That(maxErr, Is.LessThanOrEqualTo(2f), "steady orbit keeps camera-Alice-target collinear");
+            Assert.That(final, Is.LessThanOrEqualTo(2f));
+            Assert.That(o.magnitude, Is.EqualTo(3f).Within(0.02f), "radius kept through deceleration");
+        }
+
+        [UnityTest]
         public IEnumerator Locked_MouseAndRecenterIgnored_ReleaseKeepsAxes()
         {
             var t = MakeTarget("T", new Vector3(-3f, 0f, 5f));

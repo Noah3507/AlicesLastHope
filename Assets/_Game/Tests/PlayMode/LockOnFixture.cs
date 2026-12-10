@@ -71,6 +71,7 @@ namespace AlicesLastHope.Tests.PlayMode
 
         protected void TearDownWorld()
         {
+            Time.captureDeltaTime = 0f;
             if (lockOn != null) lockOn.ReleaseLock(LockOnReleaseReason.Manual);
             foreach (var o in extras) if (o != null) Object.Destroy(o);
             extras.Clear();
