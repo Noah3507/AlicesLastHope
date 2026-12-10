@@ -36,6 +36,11 @@ namespace AlicesLastHope.PlayerCamera
         float lockStartYaw, lockStartPitch;
         float lockYawVelocity, lockPitchVelocity, radiusVelocity;
         float lastLockYaw, lockDesiredYaw, lockDesiredPitch = float.NaN;
+        float lockYawRate, lockPrevDesiredYaw;
+        /// <summary>한 프레임 목표 yaw 변화가 이보다 크면 연속 이동이 아닌 불연속(순간 이동, 머리 위 통과)으로 보고 선행 보정 속도에 넣지 않는다.</summary>
+        const float YawRateDiscontinuity = 20f;
+        /// <summary>선행 보정 속도 상한 deg/s.</summary>
+        const float MaxLeadYawRate = 540f;
         bool lockFramingFeasible = true;
 
         bool recentering;
@@ -56,6 +61,8 @@ namespace AlicesLastHope.PlayerCamera
         /// <summary>락온 목표 yaw·상하 각도 deg(디버그용).</summary>
         public float LockDesiredYaw => lockDesiredYaw;
         public float LockDesiredPitch => lockDesiredPitch;
+        /// <summary>선행 보정에 쓰는 목표 yaw 변화 속도 deg/s(디버그용).</summary>
+        public float LockYawRate => lockYawRate;
         /// <summary>마지막 상하 각도 계산에서 대상 세로 범위를 안전 영역에 담을 수 있었는지.</summary>
         public bool LockFramingFeasible => lockFramingFeasible;
         /// <summary>현재 궤도 반경 m.</summary>
@@ -251,6 +258,8 @@ namespace AlicesLastHope.PlayerCamera
                 lockYawVelocity = lockPitchVelocity = 0f;
                 lockDesiredPitch = float.NaN;
                 if (!switching) lastLockYaw = orbital.HorizontalAxis.Value;
+                lockYawRate = 0f;
+                lockPrevDesiredYaw = float.NaN;
             }
 
             Vector3 playerPosition = target.transform.position;
@@ -258,6 +267,13 @@ namespace AlicesLastHope.PlayerCamera
             if (LockOnMath.TryHorizontalYaw(playerPosition, targetPoint, lockTuning.cameraYawStabilizeDistance, out float yaw))
                 lastLockYaw = yaw;
             lockDesiredYaw = lastLockYaw;
+            if (dt > 0f)
+            {
+                float step = float.IsNaN(lockPrevDesiredYaw) ? 0f : Mathf.DeltaAngle(lockPrevDesiredYaw, lockDesiredYaw);
+                float rawRate = Mathf.Abs(step) > YawRateDiscontinuity ? 0f : Mathf.Clamp(step / dt, -MaxLeadYawRate, MaxLeadYawRate);
+                lockYawRate += (rawRate - lockYawRate) * (1f - Mathf.Exp(-dt / lockTuning.yawRateFilterTime));
+                lockPrevDesiredYaw = lockDesiredYaw;
+            }
 
             var profile = lockOn.CurrentProfile;
             var framing = new LockOnMath.FramingInput
@@ -286,11 +302,18 @@ namespace AlicesLastHope.PlayerCamera
                 float s = t * t * (3f - 2f * t);
                 newYaw = lockStartYaw + Mathf.DeltaAngle(lockStartYaw, lockDesiredYaw) * s;
                 newPitch = Mathf.Lerp(lockStartPitch, lockDesiredPitch, s);
-                if (t >= 1f) { lockTransition = false; lockYawVelocity = lockPitchVelocity = 0f; }
+                if (t >= 1f)
+                {
+                    lockTransition = false;
+                    lockYawVelocity = lockYawRate * lockTuning.yawLeadFactor; // 움직이는 목표를 이어서 따라가도록 현재 속도로 시작한다
+                    lockPitchVelocity = 0f;
+                }
             }
             else if (dt > 0f)
             {
-                newYaw = Mathf.SmoothDampAngle(currentYaw, lockDesiredYaw, ref lockYawVelocity, lockTuning.yawSmoothTime, lockTuning.yawMaxSpeed, dt);
+                // 선행 보정: SmoothDamp는 일정한 속도로 움직이는 목표를 속도 × smoothTime만큼 늦게 따라가므로 그만큼 앞선 값을 목표로 쓴다.
+                float lead = lockYawRate * lockTuning.yawSmoothTime * lockTuning.yawLeadFactor;
+                newYaw = Mathf.SmoothDampAngle(currentYaw, lockDesiredYaw + lead, ref lockYawVelocity, lockTuning.yawSmoothTime, lockTuning.yawMaxSpeed, dt);
                 newPitch = Mathf.SmoothDamp(currentPitch, lockDesiredPitch, ref lockPitchVelocity, lockTuning.pitchSmoothTime, Mathf.Infinity, dt);
             }
             else { newYaw = currentYaw; newPitch = currentPitch; }

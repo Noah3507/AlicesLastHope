@@ -24,6 +24,10 @@ namespace AlicesLastHope.LockOn
         [Min(0.001f)] public float yawSmoothTime = 0.12f;
         [Tooltip("yaw 추적 SmoothDampAngle의 maxSpeed deg/s. 엄격한 각속도 상한은 아니다.")]
         [Min(1f)] public float yawMaxSpeed = 720f;
+        [Tooltip("yaw 추적 선행 보정 비율. 목표 yaw 변화 속도 × yawSmoothTime만큼 앞서 따라가 원 궤도 이동·이동 대상에서 생기는 일정한 지연을 없앤다. 0이면 끈다.")]
+        [Range(0f, 1f)] public float yawLeadFactor = 1f;
+        [Tooltip("선행 보정에 쓰는 목표 yaw 변화 속도의 저역 통과 시간 s")]
+        [Min(0.001f)] public float yawRateFilterTime = 0.1f;
         [Tooltip("상하 각도 추적 SmoothDamp 시간 s")]
         [Min(0.001f)] public float pitchSmoothTime = 0.2f;
         [Tooltip("카메라 반경 전환 SmoothDamp 시간 s")]
