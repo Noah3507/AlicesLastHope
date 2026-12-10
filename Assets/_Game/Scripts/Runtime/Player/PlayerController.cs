@@ -50,6 +50,9 @@ namespace AlicesLastHope.Player
         float airSpeedCap;
         float facingYaw;
         Vector3 lockForward = Vector3.forward;
+        // 락온 중 마지막 이동 방향의 대상 기준 성분(x = 오른쪽, y = 대상 쪽). 입력을 놓은 뒤 감속하는 동안에도 원 궤도를 따라가게 한다.
+        Vector2 lockMoveLocal;
+        bool hasLockMoveLocal;
 
         /// <summary>락온 명령에 안정화 거리가 없을 때 쓰는 기본값 m(LockOnTuning.moveStabilizeDistance 기본값과 같음).</summary>
         public const float DefaultLockStabilizeDistance = 0.3f;
@@ -153,6 +156,7 @@ namespace AlicesLastHope.Player
             if (jumpPressed && canJump) StartJump();
 
             bool lockMove = command.lockOn;
+            if (!lockMove) hasLockMoveLocal = false;
             float lockStabilize = command.lockStabilizeDistance > 0f ? command.lockStabilizeDistance : DefaultLockStabilizeDistance;
             Vector3 move;
             if (lockMove)
@@ -173,7 +177,15 @@ namespace AlicesLastHope.Player
             {
                 float target = hasInput ? (command.sprint ? tuning.runSpeed : tuning.walkSpeed) * move.magnitude : 0f;
                 if (hasInput)
+                {
                     lastMoveDirection = lockMove ? move.normalized : StepMoveDirection(lastMoveDirection, move.normalized, dt);
+                    if (lockMove) { lockMoveLocal = command.lockInput.normalized; hasLockMoveLocal = true; }
+                }
+                else if (lockMove && hasLockMoveLocal && groundSpeed > 0f)
+                {
+                    // 감속 중: 같은 대상 기준 방향을 현재 위치에서 다시 계산한다(고정 월드 방향이면 반경이 벌어진다).
+                    lastMoveDirection = LocomotionMath.TargetRelativeMove(lockMoveLocal, transform.position, command.lockTargetPosition, ref lockForward, lockStabilize).normalized;
+                }
                 groundSpeed = LocomotionMath.StepGroundSpeed(groundSpeed, target, tuning, dt);
                 horizontalVelocity = lastMoveDirection * groundSpeed;
 
@@ -435,6 +447,7 @@ namespace AlicesLastHope.Player
             lastSupportY = position.y;
             lastMoveDirection = Quaternion.Euler(0f, yaw, 0f) * Vector3.forward;
             lockForward = lastMoveDirection;
+            hasLockMoveLocal = false;
         }
     }
 }
