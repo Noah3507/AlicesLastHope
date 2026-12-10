@@ -1,3 +1,4 @@
+using AlicesLastHope.LockOn;
 using AlicesLastHope.Player;
 using Unity.Cinemachine;
 using UnityEngine;
@@ -25,6 +26,17 @@ namespace AlicesLastHope.PlayerCamera
         CinemachineOrbitalFollow orbital;
         CinemachineDeoccluder deoccluder;
         PlayerInputReader input;
+        PlayerLockOn lockOn;
+
+        // 락온 카메라 상태(DD-024)
+        LockOnTarget lockTarget;
+        int lockSerial;
+        bool lockTransition;
+        float lockTransitionElapsed, lockTransitionDuration;
+        float lockStartYaw, lockStartPitch;
+        float lockYawVelocity, lockPitchVelocity, radiusVelocity;
+        float lastLockYaw, lockDesiredYaw, lockDesiredPitch = float.NaN;
+        bool lockFramingFeasible = true;
 
         bool recentering;
         float recenterElapsed;
@@ -36,6 +48,28 @@ namespace AlicesLastHope.PlayerCamera
         public float Yaw => orbital != null ? orbital.HorizontalAxis.Value : 0f;
         public float Pitch => orbital != null ? orbital.VerticalAxis.Value : 0f;
         public bool IsRecentering => recentering;
+        public PlayerLockOn LockOn => lockOn;
+        /// <summary>락온 카메라가 대상을 따라가는 중.</summary>
+        public bool IsLockTracking => lockTarget != null;
+        /// <summary>락온 진입·전환 보간 중.</summary>
+        public bool IsLockTransitioning => lockTarget != null && lockTransition;
+        /// <summary>락온 목표 yaw·상하 각도 deg(디버그용).</summary>
+        public float LockDesiredYaw => lockDesiredYaw;
+        public float LockDesiredPitch => lockDesiredPitch;
+        /// <summary>마지막 상하 각도 계산에서 대상 세로 범위를 안전 영역에 담을 수 있었는지.</summary>
+        public bool LockFramingFeasible => lockFramingFeasible;
+        /// <summary>현재 궤도 반경 m.</summary>
+        public float Radius => orbital != null ? orbital.Radius : 0f;
+        /// <summary>목표 궤도 반경 m(락온 대상 프로필 또는 기본 거리).</summary>
+        public float DesiredRadius
+        {
+            get
+            {
+                if (tuning == null) return 0f;
+                var profile = lockTarget != null && lockOn != null ? lockOn.CurrentProfile : null;
+                return profile != null && profile.cameraRadius > 0f ? profile.cameraRadius : tuning.distance;
+            }
+        }
         /// <summary>마우스 감도 배율(설정 메뉴 연결 지점). 수평·수직에 같은 배율을 적용한다.</summary>
         public float SensitivityScale { get => sensitivityScale; set => sensitivityScale = Mathf.Max(0.01f, value); }
         /// <summary>실제 적용 감도 deg/px.</summary>
@@ -64,6 +98,8 @@ namespace AlicesLastHope.PlayerCamera
                 pivot = target.transform.Find("CameraPivot");
             if (pivot == null) pivot = target.transform;
             input = target.GetComponent<PlayerInputReader>();
+            lockOn = target.GetComponent<PlayerLockOn>();
+            lockTarget = null;
             cinemachineCamera.Follow = pivot;
             cinemachineCamera.LookAt = pivot;
             ApplyTuning();
@@ -135,6 +171,9 @@ namespace AlicesLastHope.PlayerCamera
         {
             if (orbital == null || tuning == null) return;
 
+            UpdateRadius(Time.deltaTime);
+            if (UpdateLockOn(Time.deltaTime)) return;
+
             if (input != null && input.RecenterPressed) BeginRecenter();
 
             if (recentering)
@@ -181,6 +220,101 @@ namespace AlicesLastHope.PlayerCamera
             recentering = false;
             SetAxes(yaw, tuning.defaultPitch);
             cinemachineCamera.PreviousStateIsValid = false;
+        }
+
+        /// <summary>
+        /// 락온 카메라 한 단계. 락온 중이면 true(마우스·시점 정리 무시). 카메라·앨리스·대상이 수평으로 일직선이 되도록 yaw를 맞추고,
+        /// 진입·전환은 lockTuning의 시간 동안 실시간 목표로 보간한 뒤 SmoothDampAngle로 따라간다. 해제되면 그 순간 축 값을 그대로 두고
+        /// 추적 속도를 버려 다음 마우스 입력부터 자유 조작으로 돌아간다.
+        /// </summary>
+        bool UpdateLockOn(float dt)
+        {
+            var currentTarget = lockOn != null && lockOn.isActiveAndEnabled ? lockOn.CurrentTarget : null;
+            if (currentTarget == null)
+            {
+                if (lockTarget != null || lockTransition) ResetLockState();
+                return false;
+            }
+
+            var lockTuning = lockOn.Tuning;
+            if (currentTarget != lockTarget || lockOn.TargetSerial != lockSerial)
+            {
+                bool switching = lockTarget != null;
+                lockTarget = currentTarget;
+                lockSerial = lockOn.TargetSerial;
+                lockTransition = true;
+                lockTransitionElapsed = 0f;
+                lockTransitionDuration = switching ? lockTuning.switchTime : lockTuning.enterTime;
+                lockStartYaw = orbital.HorizontalAxis.Value;
+                lockStartPitch = orbital.VerticalAxis.Value;
+                lockYawVelocity = lockPitchVelocity = 0f;
+                lockDesiredPitch = float.NaN;
+                recentering = false; // 시점 정리 중 락온하면 시점 정리를 멈춘다.
+                if (!switching) lastLockYaw = orbital.HorizontalAxis.Value;
+            }
+
+            Vector3 playerPosition = target.transform.position;
+            Vector3 targetPoint = currentTarget.TargetPosition;
+            if (LockOnMath.TryHorizontalYaw(playerPosition, targetPoint, lockTuning.cameraYawStabilizeDistance, out float yaw))
+                lastLockYaw = yaw;
+            lockDesiredYaw = lastLockYaw;
+
+            var profile = lockOn.CurrentProfile;
+            var framing = new LockOnMath.FramingInput
+            {
+                pivot = playerPosition + Vector3.up * tuning.pivotHeight, // 계단 보정 오프셋은 넣지 않는다.
+                target = targetPoint,
+                targetHalfHeight = profile != null ? profile.framingHeight * 0.5f : 0.7f,
+                yaw = lockDesiredYaw,
+                radius = orbital.Radius,
+                verticalFov = cinemachineCamera.Lens.FieldOfView,
+                safeFraction = lockTuning.verticalSafeFraction,
+                minPitch = tuning.minPitch,
+                maxPitch = tuning.maxPitch,
+                preferredPitch = lockTuning.preferredPitch,
+                previousPitch = lockDesiredPitch,
+                hysteresis = lockTuning.pitchHysteresis,
+            };
+            lockDesiredPitch = LockOnMath.SolveFramingPitch(framing, out lockFramingFeasible);
+
+            float currentYaw = orbital.HorizontalAxis.Value, currentPitch = orbital.VerticalAxis.Value;
+            float newYaw, newPitch;
+            if (lockTransition)
+            {
+                lockTransitionElapsed += dt;
+                float t = Mathf.Clamp01(lockTransitionElapsed / lockTransitionDuration);
+                float s = t * t * (3f - 2f * t);
+                newYaw = lockStartYaw + Mathf.DeltaAngle(lockStartYaw, lockDesiredYaw) * s;
+                newPitch = Mathf.Lerp(lockStartPitch, lockDesiredPitch, s);
+                if (t >= 1f) { lockTransition = false; lockYawVelocity = lockPitchVelocity = 0f; }
+            }
+            else if (dt > 0f)
+            {
+                newYaw = Mathf.SmoothDampAngle(currentYaw, lockDesiredYaw, ref lockYawVelocity, lockTuning.yawSmoothTime, lockTuning.yawMaxSpeed, dt);
+                newPitch = Mathf.SmoothDamp(currentPitch, lockDesiredPitch, ref lockPitchVelocity, lockTuning.pitchSmoothTime, Mathf.Infinity, dt);
+            }
+            else { newYaw = currentYaw; newPitch = currentPitch; }
+            SetAxes(newYaw, newPitch);
+            return true;
+        }
+
+        void ResetLockState()
+        {
+            lockTarget = null;
+            lockTransition = false;
+            lockYawVelocity = lockPitchVelocity = 0f;
+            lockDesiredPitch = float.NaN;
+            recentering = false;
+        }
+
+        /// <summary>궤도 반경을 목표(락온 대상 프로필 또는 기본 거리)로 부드럽게 바꾼다. ApplyTuning을 반복 호출하지 않는다.</summary>
+        void UpdateRadius(float dt)
+        {
+            float desired = DesiredRadius;
+            if (Mathf.Abs(orbital.Radius - desired) < 1e-4f) { orbital.Radius = desired; radiusVelocity = 0f; return; }
+            if (dt <= 0f) return;
+            float smooth = lockOn != null ? lockOn.Tuning.radiusSmoothTime : 0.3f;
+            orbital.Radius = Mathf.SmoothDamp(orbital.Radius, desired, ref radiusVelocity, smooth, Mathf.Infinity, dt);
         }
 
         void SetAxes(float yaw, float pitch)
