@@ -85,7 +85,7 @@ PlayerCameraRig
 | 계단 하강 스냅 거리 | 0.35 m | 0.35 m | 임시(Q-019) | `groundSnapDistance` |
 | 이동 방향이 몸 회전을 따름 | 끔(즉시 전환) | 끔 | DD-018 | `moveDirectionFollowsFacing` |
 | 캐릭터 높이 / 반지름 / skin | 1.65 / 0.25 / 0.025 m | 같음 | DD-028(165cm, 기존 명세 1.4는 임시) / 임시 / 임시 | `height/radius/skinWidth` (모든 프리셋 동일) |
-| 카메라 중심 높이 / 거리 | 1.2 / 4 m | 1.2 / 4 m | DD-029(165cm, 기존 답변 1m) / 답변 | `PlayerCameraTuning.pivotHeight/distance` |
+| 카메라 중심 높이 / 거리 | 1.2 / 4 m | 1.2 / 4 m | DD-029(165cm, 기존 답변 1m, 직접 플레이 채택) / 답변 | `PlayerCameraTuning.pivotHeight/distance` |
 | 수직 각도 범위 / 기본 | -10~60° / 15° | -10~60° / 15° | 답변 | `minPitch/maxPitch/defaultPitch` |
 | 시점 정리 시간 | 0.2 s | 0.2 s | 답변 | `recenterTime` |
 | 마우스 감도 | 0.1 °/px × 배율 | 0.1 °/px × 배율 | DD-018 (Q-021) | `mouseSensitivity`, `invertY`, `PlayerCameraController.SensitivityScale`(설정 메뉴 연결 지점, 기본 1) |
@@ -165,7 +165,11 @@ D는 2026-12-10 직접 비교 결과를 합친 설정으로, 사용자가 현재
   - 구역 12 낮은 대상(2m 단): 39°(140cm) → 41°(165cm·1.2m), 대상 보임, 여백 0.014.
   - 천장 충돌: 머리 위 0.2m 천장에서 상승이 멈추고 바로 떨어짐.
   - 초원 머리 위 공간: 1.4m 캡슐이 서는 37,029개 지점(0.5m 간격) 중 1.65m가 막히는 곳은 7개(남서쪽 숲의 전나무·나무 가지, 경로·토끼굴 밖).
-- 최종 모델 도착 시 재검증: 실제 키와 발 위치(바인드 포즈 1.65m, 발 y=0), 비율에 따른 캡슐 반지름, 클립 보폭과 Blend Tree 재생 속도, 가슴 높이(`eyeHeight`)와 카메라 회전 중심, 근접 반투명 셰이더 지원(Q-003), 머리와 낮은 천장·나뭇가지, 구역 12 구도, 뿌리 밀집 지점 발 움직임(Q-035).
+- 비교 스크린샷: [player-165cm-scale-comparison.jpg](../Images/player-165cm-scale-comparison.jpg) — 열은 140cm / 165cm·회전 중심 1.0m / 165cm·회전 중심 1.2m(채택), 행은 시작 지점 / 흙길 벽 / 토끼굴 / 락온 구역 12. `PlayerScaleComparisonTests.Capture_ScaleComparisonShots`(Explicit)로 다시 찍을 수 있다.
+- 사용자 직접 플레이 검수(2026-12-11, PR #10): 165cm 크기, 이동, 점프, 애니메이션, 기본 카메라 구도 정상. 카메라 회전 중심 1.2m 최종 채택(DD-029). 초원·토끼굴 나무뿌리 끼임 재발 없음. 락온 구역 2, 6, 12, 13 정상.
+- 비차단 사항(수정하지 않음): 큰 나무뿌리가 간헐적으로 카메라 시야를 가림, 이동하면 해소(Q-037). 구역 12에서 앨리스 머리와 대상 하단이 아주 조금 겹치지만 대상과 마커는 충분히 보임(Q-038).
+- 미실행·미해결: 이 작업(PR #10)에서는 Windows 빌드를 실행하지 않았다(빌드 설정 변경 없음, 마지막 빌드는 PR #9 시점). 실제 입력 락온 테스트(`RealInputActions_MiddleButtonAndWheel_DriveLockOn`)의 간헐 실패는 미해결로 추적 중이다(PR #10 전체 실행에서 1회 실패, 단독 재실행 22/22 통과, [LockOnSystem](LockOnSystem.md#알려진-제한)).
+- 최종 모델 도착 시 재검증: 실제 키와 발 위치(바인드 포즈 1.65m, 발 y=0), 비율에 따른 캡슐 반지름, 클립 보폭과 Blend Tree 재생 속도, 가슴 높이(`eyeHeight`)와 카메라 회전 중심, 근접 반투명 셰이더 지원(Q-003), 머리와 낮은 천장·나뭇가지, 구역 12 구도와 머리 겹침(Q-038), 토끼굴 뿌리 카메라 가림(Q-037), 뿌리 밀집 지점 발 움직임(Q-035).
 
 ## 임시 모델 교체 방법
 

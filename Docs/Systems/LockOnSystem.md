@@ -282,5 +282,5 @@ lockOn.LockAcquired / TargetChanged / LockReleased  // 이벤트
 - 시야 확인은 대상 기준점 한 점만 본다. 기준점이 보이면 대상 몸 아래쪽 일부는 앨리스 머리에 가려질 수 있다(구역 12에서 대상 위쪽과 마커는 보임).
 - 락온 전용 옆걸음·뒷걸음 애니메이션이 없어 현재 이동 블렌드 트리를 그대로 쓴다(Q-029).
 - 선행 보정 때문에 원 궤도 이동을 멈추면 카메라가 3~6도 지나쳤다가 돌아온다. 끄려면 `yawLeadFactor`를 0으로 둔다(대신 걷기 원 궤도에서 약 8도 지연).
-- 추적 사항(간헐 실패 테스트): `LockOnTargetingTests.RealInputActions_MiddleButtonAndWheel_DriveLockOn`이 PR #9 전체 PlayMode 실행(2026-12-11)에서 한 번 "middle button via Player/RecenterCamera acquires" 실패(대상 null)했고, 같은 클래스 단독 재실행 2회는 22/22 통과. 가상 마우스 입력 이벤트와 프레임 타이밍에 의존하는 테스트로 추정하며 원인은 미확정. 같은 실행에서 `LockOnCameraTests.BossRadius_SmoothlyTo6_AndBackOnRelease`도 한 번 실패(반경 변화 0.66 > 0.5)한 뒤 재실행에서 통과. 다시 실패하면 입력 이벤트 처리 프레임과 대기 프레임 수를 기록해 조사한다. 이동 코드 변경과는 관련이 없다(락온 코드 미변경).
+- 추적 사항(간헐 실패 테스트): `LockOnTargetingTests.RealInputActions_MiddleButtonAndWheel_DriveLockOn`이 PR #9 전체 PlayMode 실행(2026-12-11)에서 한 번 "middle button via Player/RecenterCamera acquires" 실패(대상 null)했고, 같은 클래스 단독 재실행 2회는 22/22 통과. 가상 마우스 입력 이벤트와 프레임 타이밍에 의존하는 테스트로 추정하며 원인은 미확정. 같은 실행에서 `LockOnCameraTests.BossRadius_SmoothlyTo6_AndBackOnRelease`도 한 번 실패(반경 변화 0.66 > 0.5)한 뒤 재실행에서 통과. PR #10(165cm 스케일, 2026-12-11) 전체 실행에서도 1회 실패, 단독 재실행 22/22 통과. 미해결. 다시 실패하면 입력 이벤트 처리 프레임과 대기 프레임 수를 기록해 조사한다. 이동 코드 변경과는 관련이 없다(락온 코드 미변경).
 - 개발 빌드는 실행 확인(20초, 로그 오류 없음)만 했고 실제 마우스·키보드 입력은 확인하지 않았다.
