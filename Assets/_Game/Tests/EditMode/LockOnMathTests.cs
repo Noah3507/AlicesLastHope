@@ -360,12 +360,12 @@ namespace AlicesLastHope.Tests.EditMode
         // ---------------------------------------------------------------- 구도 시야 확인 (구역 12 낮은 대상 회귀)
 
         /// <summary>앨리스가 2m 단 위(발 y 2, 회전 중심 y 3)에 있고 대상이 5m 앞 바닥(기준점 y 0.3)에 있는 구역 12 배치.</summary>
-        static LockOnMath.FramingInput LowTargetFromDeck(float prev = float.NaN)
+        static LockOnMath.FramingInput LowTargetFromDeck(float prev = float.NaN, float aliceHeight = 1.4f)
         {
             var input = Framing(new Vector3(0f, 0.3f, 5f), 0.7f, prev);
             input.pivot = new Vector3(0f, 3f, 0f);
             input.playerBottom = new Vector3(0f, 2.03f, 0f);
-            input.playerTop = new Vector3(0f, 3.43f, 0f);
+            input.playerTop = new Vector3(0f, 2.03f + aliceHeight, 0f);
             input.playerSeparation = 28f / 1080f;
             return input;
         }
@@ -396,13 +396,15 @@ namespace AlicesLastHope.Tests.EditMode
             Assert.That(LockOnMath.SolveFramingPitch(input, out _), Is.EqualTo(15f).Within(1e-4f), "overload without visibility keeps the old result");
         }
 
-        [Test]
-        public void FramingPitch_LowTargetFromDeck_WithVisibility_RaisesPitchUntilClear()
+        [TestCase(1.4f)]
+        [TestCase(1.65f)] // DD-028 앨리스 165cm: 머리가 0.25m 높아져 대상을 가리는 화면 범위가 넓어진다.
+        public void FramingPitch_LowTargetFromDeck_WithVisibility_RaisesPitchUntilClear(float aliceHeight)
         {
-            var input = LowTargetFromDeck();
+            var input = LowTargetFromDeck(aliceHeight: aliceHeight);
             Vector3 tp = input.target;
             Assert.That(DeckClear(LockOnMath.FramingCameraPosition(input, 15f), tp), Is.False, "the deck edge also blocks the camera at 15 deg");
             float pitch = LockOnMath.SolveFramingPitch(input, c => DeckClear(c, tp), out bool ok, out bool visible);
+            TestContext.WriteLine($"zone 12 deck framing, Alice {aliceHeight:F2} m: pitch {pitch:F1}");
             Assert.That(ok, Is.True);
             Assert.That(visible, Is.True);
             Assert.That(pitch, Is.GreaterThan(15f).And.LessThanOrEqualTo(60f));

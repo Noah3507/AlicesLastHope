@@ -29,6 +29,6 @@ MonoBehaviour:
   stepOffset: 0.3
   slopeLimit: 45
   groundStickSpeed: 2
-  height: 1.4
+  height: 1.65
   radius: 0.25
   skinWidth: 0.025

@@ -10,8 +10,8 @@ namespace AlicesLastHope.PlayerCamera
     public sealed class PlayerCameraTuning : ScriptableObject
     {
         [Header("궤도")]
-        [Tooltip("회전 중심 높이: 발 기준 m (기획 답변)")]
-        public float pivotHeight = 1f;
+        [Tooltip("회전 중심 높이: 발 기준 m. 기획 답변 1m(DD-011)를 앨리스 165cm에 맞춰 1.2m로 변경(DD-029, 2026-12-11 사용자 결정). 락온 중 앨리스 머리가 대상을 가리지 않게 한다.")]
+        public float pivotHeight = 1.2f;
         [Tooltip("회전 중심에서 카메라까지 거리 m (기획 답변)")]
         [Min(0.1f)] public float distance = 4f;
         [Tooltip("수직 각도 하한 (기획 답변 -10)")]

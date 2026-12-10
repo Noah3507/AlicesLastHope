@@ -279,7 +279,9 @@ namespace AlicesLastHope.Tests.PlayMode
         [Test]
         public void Jump_StopsRisingAtCeiling()
         {
-            world.Box("Ceiling", new Vector3(0f, 1.75f, 0f), new Vector3(4f, 0.3f, 4f));
+            // 천장 아래면을 머리 위 0.2m에 둔다(캡슐 높이 기준, DD-028 이전에는 1.6m).
+            float ceilingBottom = P.GetComponent<CharacterController>().height + 0.2f;
+            world.Box("Ceiling", new Vector3(0f, ceilingBottom + 0.15f, 0f), new Vector3(4f, 0.3f, 4f));
             world.Settle();
             float maxY = 0f, airTime = 0f;
             const float dt = 1f / 120f;
@@ -290,8 +292,8 @@ namespace AlicesLastHope.Tests.PlayMode
                 airTime += dt;
                 maxY = Mathf.Max(maxY, P.transform.position.y);
             }
-            Measure($"ceiling 1.6m: max foot y {maxY:F3}, air time {airTime:F3}s");
-            Assert.That(maxY, Is.LessThan(1.6f - 1.4f + 0.05f));
+            Measure($"ceiling {ceilingBottom:F2}m: max foot y {maxY:F3}, air time {airTime:F3}s");
+            Assert.That(maxY, Is.LessThan(0.2f + 0.05f));
             Assert.That(airTime, Is.LessThan(0.45f), "Should fall right after hitting the ceiling");
         }
 

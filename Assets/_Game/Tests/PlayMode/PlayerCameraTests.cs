@@ -96,11 +96,11 @@ namespace AlicesLastHope.Tests.PlayMode
             yield return null;
             Vector3 d = unityCamera.transform.position - pivot.position;
             Measure($"distance {d.magnitude:F3}, horizontal {new Vector2(d.x, d.z).magnitude:F3}, cam height from feet {unityCamera.transform.position.y - player.transform.position.y:F3}, pitch {cam.Pitch:F2}");
-            Assert.That(pivot.position.y - player.transform.position.y, Is.EqualTo(1f).Within(1e-3f));
+            Assert.That(pivot.position.y - player.transform.position.y, Is.EqualTo(cam.Tuning.pivotHeight).Within(1e-3f));
             Assert.That(d.magnitude, Is.EqualTo(4f).Within(0.01f));
             Assert.That(cam.Pitch, Is.EqualTo(15f).Within(0.01f));
             Assert.That(new Vector2(d.x, d.z).magnitude, Is.EqualTo(3.864f).Within(0.01f));
-            Assert.That(unityCamera.transform.position.y - player.transform.position.y, Is.EqualTo(2.035f).Within(0.01f));
+            Assert.That(unityCamera.transform.position.y - player.transform.position.y, Is.EqualTo(2.235f).Within(0.01f)); // 1.2 + 4·sin15° (DD-029, 이전 2.035)
             // 등 뒤: 카메라는 캐릭터 정면 반대쪽
             Assert.That(Vector3.Dot(d.normalized, player.transform.forward), Is.LessThan(-0.9f));
         }
@@ -318,7 +318,7 @@ namespace AlicesLastHope.Tests.PlayMode
             Assert.That(pivotRough, Is.LessThan(rootRough * 0.6f), "Camera pivot height should change more smoothly than the root");
             Assert.That(maxOffset, Is.LessThanOrEqualTo(0.45f));
             Assert.That(Mathf.Abs(smoother.Offset), Is.LessThan(0.001f), "Smoothing must settle");
-            Assert.That(pivot.position.y - player.transform.position.y, Is.EqualTo(1f).Within(0.001f));
+            Assert.That(pivot.position.y - player.transform.position.y, Is.EqualTo(cam.Tuning.pivotHeight).Within(0.001f));
             Assert.That(visual.position.y - player.transform.position.y, Is.EqualTo(0f).Within(0.001f));
         }
 
@@ -362,7 +362,7 @@ namespace AlicesLastHope.Tests.PlayMode
                 Assert.That(maxOffset, Is.LessThanOrEqualTo(0.45f));
                 Assert.That(maxPivotStep, Is.LessThanOrEqualTo(maxRootStep + 0.001f), "camera pivot must not jump more than the root");
                 Assert.That(Mathf.Abs(smoother.Offset), Is.LessThan(0.001f));
-                Assert.That(pivot.position.y - player.transform.position.y, Is.EqualTo(1f).Within(0.001f));
+                Assert.That(pivot.position.y - player.transform.position.y, Is.EqualTo(cam.Tuning.pivotHeight).Within(0.001f));
 
                 // 0.5m 턱에서 실제 낙하: 보정이 생기면 안 된다.
                 Wall("Ledge", new Vector3(10f, 0.25f, -3f), new Vector3(3f, 0.5f, 6f));
@@ -421,7 +421,7 @@ namespace AlicesLastHope.Tests.PlayMode
                 pc.SetCommand(default);
                 pc.Simulate(1f / 60f);
                 yield return null;
-                maxError = Mathf.Max(maxError, Mathf.Abs(pivot.position.y - player.transform.position.y - 1f));
+                maxError = Mathf.Max(maxError, Mathf.Abs(pivot.position.y - player.transform.position.y - cam.Tuning.pivotHeight));
             }
             Measure($"jump: max pivot height error {maxError:F4}m, offset {smoother.Offset:F4}");
             Assert.That(maxError, Is.LessThan(0.001f));

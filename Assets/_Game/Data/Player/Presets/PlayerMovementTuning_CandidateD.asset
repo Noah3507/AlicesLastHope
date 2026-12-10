@@ -33,6 +33,6 @@ MonoBehaviour:
   slopeLimit: 45
   groundStickSpeed: 2
   groundSnapDistance: 0.35
-  height: 1.4
+  height: 1.65
   radius: 0.25
   skinWidth: 0.025

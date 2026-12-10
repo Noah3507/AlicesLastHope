@@ -10,8 +10,8 @@ namespace AlicesLastHope.LockOn
     public sealed class LockOnTuning : ScriptableObject
     {
         [Header("판정 기준 (임시 Q-028)")]
-        [Tooltip("가시성 Raycast와 거리 측정 시작점: 플레이어 발(루트) 기준 높이 m. 계단 보정이 적용되는 CameraPivot이 아니라 루트를 쓴다.")]
-        [Min(0f)] public float eyeHeight = 1.0f;
+        [Tooltip("가시성 Raycast와 거리 측정 시작점: 플레이어 발(루트) 기준 높이 m. 앨리스 가슴 높이(165cm 기준 약 1.2m, DD-028). 계단 보정이 적용되는 CameraPivot이 아니라 루트를 쓴다.")]
+        [Min(0f)] public float eyeHeight = 1.2f;
 
         [Header("카메라 전환")]
         [Tooltip("락온 진입 시 카메라가 대상 쪽으로 도는 시간 s (명세 0.2)")]

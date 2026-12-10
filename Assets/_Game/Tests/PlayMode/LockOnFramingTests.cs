@@ -95,7 +95,8 @@ namespace AlicesLastHope.Tests.PlayMode
             yield return Frames();
             yield return LockAndSettle();
             AssertBothVisible(t, "same height 5m");
-            Assert.That(cam.Pitch, Is.EqualTo(15f).Within(0.5f), "already visible target keeps the preferred pitch");
+            // 앨리스 165cm(DD-028)에서는 15도일 때 머리 윗부분이 대상 기준점 화면 여백(28px)에 닿아 1도 올린다(회전 중심 1.2m, DD-029 측정 16도).
+            Assert.That(cam.Pitch, Is.InRange(15f - 0.5f, 15f + 1.5f), "already visible target stays at (or within 1.5 deg of) the preferred pitch");
         }
 
         [UnityTest]
