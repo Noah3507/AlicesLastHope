@@ -71,6 +71,15 @@ Ignore Raycast(2)는 `Physics.DefaultRaycastLayers`에서 빠진다. 레이어 �
 - 설 수 있는 위치(반지름 2.2m 원, 30° 간격): 북·동·서 쪽은 가능, 남~남서(180~240°)는 뿌리 때문에 불가. 경로는 북동쪽에서 도착한다.
 - 제안(미확정, Q-033): 중심 기준 수평 반지름 약 2.6m 원기둥 트리거(높이 3m 내외). 구멍 쪽을 볼 때만 안내할지는 기획 답변 후 사용자가 정한다. 트리거는 Ignore Raycast가 아닌 레이어에 두고 상호작용 감지는 트리거 이벤트나 거리로 한다(아래 영향 표). 토끼굴 벽은 유지한다. 상호작용·대사·튜토리얼은 구현하지 않았다.
 
+## 토끼굴 뿌리 끼임 버그 (2026-12-11, 직접 플레이 발견, 수정)
+
+- 현상: 토끼굴 동남쪽 큰 나무 뿌리 근처에서 공중 자세로 멈추고 어떤 입력으로도 움직이지 못함.
+- 재현 위치: (−32.92, 0.57, −8.92). `TreeRoots_Ancient`(concave MeshCollider, Default)의 71° 면과 `RabbitHole_Wall`의 W_26~W_28(BoxCollider, Ignore Raycast) 사이 틈. 지형(`terrain`, `RabbitHole_Dirt`)은 캡슐 바닥에서 약 0.25m 아래에 있다. 콜라이더끼리 관통하거나 잘못 겹친 것은 아니며, 캡슐(반지름 0.25m)이 두 면에 동시에 닿아 지면까지 내려가지 못하는 기하 구조다.
+- 수정 전 측정: grounded false, CharacterController.isGrounded true, CollisionFlags Below|Sides, verticalVelocity −30.0(최대 낙하 속도 고정), HorizontalSpeed 0, ActualHorizontalSpeed 0, 8방향 입력 각 1초 이동 거리 0.000~0.001m, 점프+입력도 0.001m. 낙하 속도만 매 프레임 0으로 두면 2.7m 빠져나와, 쌓인 낙하 속도가 원인임을 확인했다. 원시 `CharacterController.Move`로는 같은 위치에서 1m 이동할 수 있었다.
+- 주변 2,560가지 접근(시작점 × 8방향 × 걷기/달리기)에서 공중 판정으로 0m에 갇히는 경우 8건 → 수정 후 영구 끼임 0, 공중 자세 정지 0, 제자리 달리기 0. 틈에서 막힌 방향으로 미는 동안 멈춰 있는 것(28건)은 정상 막힘이며 모두 다른 방향으로 3m 이상 빠져나온다.
+- 맵 콜라이더, 아트 원본, 씬 빌더는 바꾸지 않았다. 토끼굴 투명벽은 그대로이며 둘레 양방향 주행에서 구멍 중심 1.0m 이내 진입과 추락이 없다.
+- 상세 원인과 판정 규칙: [PlayerSystem](../Systems/PlayerSystem.md#가파른-면-사이에-받쳐졌을-때-2026-12-11-직접-플레이-버그-수정).
+
 ## 성능 (2026-12-11, 최종)
 
 - 측정 도구: `DevPerfBenchmark`(게임 씬 `DevTools`). 빌드를 `-alh-perfbench` 인자로 실행하면 지점마다 3초 대기 후 15초 동안 카메라를 360° 돌리며 프레임 시간을 기록하고 `%USERPROFILE%/AppData/LocalLow/DefaultCompany/AlicesLastHope/perfbench.txt`에 쓴 뒤 종료한다. 인자가 없으면 동작하지 않는다.
