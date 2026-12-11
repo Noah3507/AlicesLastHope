@@ -344,6 +344,51 @@ namespace AlicesLastHope.Tests.PlayMode
             Assert.That(fader.Alpha, Is.Zero, "failure (no AfterTeleport) does not leave the screen black");
             Assert.That(gate.IsBlocked, Is.False);
         }
+        // ------------------------------------------------------------------ 비활성 페이더와 낙하 복구(기술 부채 C)
+
+        IEnumerator RecoverWithInactiveFader(System.Action deactivate, System.Action reactivate, string label)
+        {
+            yield return StandAt(new Vector3(2f, 0f, 1f));
+            Assert.That(recovery.HasSafePosition, Is.True, "a safe position is recorded before the fall");
+            Vector3 safe = recovery.SafePosition;
+            var other = new object();
+            gate.Block(other);
+            deactivate();
+            Assert.That(fader.isActiveAndEnabled, Is.False, label + ": fader is inactive");
+            bool teleported = false;
+            Vector3 teleportedTo = default;
+            recovery.RecoveryTeleported += p => { teleported = true; teleportedTo = p; };
+            Assert.That(recovery.RequestRecovery(), Is.True);
+            Assert.That(gate.IsBlockedBy(recovery), Is.True);
+            float start = Time.realtimeSinceStartup;
+            while (recovery.IsRecovering && Time.realtimeSinceStartup - start < 5f) yield return null;
+            string state = $"{label}: recovering={recovery.IsRecovering}, count={recovery.RecoveryCount}, failed={recovery.HasFailed}, teleported={teleported}, " +
+                           $"alpha={fader.Alpha:F3}, gate owners=[{gate.DescribeOwners()}], real {Time.realtimeSinceStartup - start:F2}s";
+            if (recovery.IsRecovering) Assert.Fail("recovery with an inactive fader did not finish within 5 s real time: " + state);
+            Assert.That(recovery.HasFailed, Is.False, state);
+            Assert.That(teleported, Is.True, state);
+            Assert.That(Vector3.Distance(teleportedTo, safe), Is.LessThan(0.05f), "teleported to the safe position: " + state);
+            Assert.That(Vector3.Distance(pc.transform.position, safe), Is.LessThan(0.3f), state);
+            Assert.That(recovery.RecoveryCount, Is.EqualTo(1), state);
+            Assert.That(fader.Alpha, Is.Zero, state);
+            Assert.That(gate.IsBlockedBy(recovery), Is.False, "the recovery's block is released: " + state);
+            Assert.That(gate.IsBlockedBy(other), Is.True, "another owner's block is kept: " + state);
+            reactivate();
+            yield return null;
+            Assert.That(fader.isActiveAndEnabled, Is.True);
+            Assert.That(fader.Alpha, Is.Zero, "re-enabling the fader does not bring back a black screen: " + state);
+            yield return Realtime(0.3f);
+            Assert.That(fader.Alpha, Is.Zero);
+            gate.Unblock(other);
+        }
+
+        [UnityTest]
+        public IEnumerator Recovery_WithFaderComponentDisabled_CompletesAndScreenStaysClear() =>
+            RecoverWithInactiveFader(() => fader.enabled = false, () => fader.enabled = true, "component disabled");
+
+        [UnityTest]
+        public IEnumerator Recovery_WithFaderGameObjectInactive_CompletesAndScreenStaysClear() =>
+            RecoverWithInactiveFader(() => fader.gameObject.SetActive(false), () => fader.gameObject.SetActive(true), "GameObject inactive");
     }
 }
 #endif
