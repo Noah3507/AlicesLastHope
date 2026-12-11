@@ -758,12 +758,24 @@ namespace AlicesLastHope.Tests.PlayMode
             var a = A("a", "짧다");
             a.voiceClip = Clip(2f);
             runner.Play(Seq(a), DialoguePlayMode.Cutscene);
-            float t = 0f;
-            while (runner.IsPlaying && t < 6f) { t += 1f / 60f; yield return null; }
+            // 실제 AudioSource는 실시간으로 재생되므로(captureDeltaTime과 무관), 프레임이 실시간보다 빠르면 실제 음성이 끝날 때까지 더 기다린다(의도한 동작).
+            // 그래서 대기 상한은 논리 시간이 아니라 실제 시간으로 둔다. 논리 시간은 단언을 위해 계속 누적한다.
+            float t = 0f, start = Time.realtimeSinceStartup, voiceEndReal = -1f;
+            int frames = 0;
+            while (runner.IsPlaying && Time.realtimeSinceStartup - start < 8f)
+            {
+                t += 1f / 60f;
+                frames++;
+                yield return null;
+                if (voiceEndReal < 0f && !voice.isPlaying) voiceEndReal = Time.realtimeSinceStartup - start;
+            }
+            float real = Time.realtimeSinceStartup - start;
+            string state = $"logical {t:F2}s, real {real:F3}s, {frames} frames, state {runner.State}, voice playing {voice.isPlaying} at {voice.time:F2}/{a.voiceClip.length:F2}s, " +
+                           $"voice stopped at {(voiceEndReal < 0f ? "-" : voiceEndReal.ToString("F3"))}s real";
+            TestContext.WriteLine($"voiced auto line: {state}");
+            if (runner.IsPlaying) Assert.Fail($"voiced auto line did not end within 8 s real time: {state}");
             Assert.That(runner.IsPlaying, Is.False);
             Assert.That(t, Is.GreaterThanOrEqualTo(3f - 0.05f), "max(text, voice 2 s) + 1 s tail");
-            // 실제 AudioSource는 실시간으로 재생되므로(captureDeltaTime과 무관), 프레임이 실시간보다 빠르면 실제 음성이 끝날 때까지 더 기다린다(의도한 동작).
-            TestContext.WriteLine($"voiced auto line ended after {t:F2}s logical time");
         }
 
         [UnityTest]

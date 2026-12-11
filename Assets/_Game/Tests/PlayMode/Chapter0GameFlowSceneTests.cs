@@ -271,15 +271,35 @@ namespace AlicesLastHope.Tests.PlayMode
             Vector3 safe = recovery.SafePosition;
             Vector3 voidPoint = FindVoid(player.transform.position);
             player.Teleport(voidPoint, 0f);
-            float t = 0f;
-            while (recovery.RecoveryCount < 1 && t < 6f) { t += 1f / 60f; yield return null; }
-            for (int i = 0; i < 30; i++) yield return null;
-            Measure($"meadow fall from {voidPoint:F1}: recovered after {t:F2}s to {player.transform.position:F2} (safe {safe:F2}), reason {recovery.LastReason}");
+            // 페이드는 실시간(unscaled), 낙하와 입력 유지는 논리 시간(captureDeltaTime)으로 진행한다. 실제 프레임 속도와 무관하도록
+            // 고정 프레임 수 대신 완료 상태를 기다리고, 상한은 실제 시간으로 둔다.
+            float t = 0f, realStart = Time.realtimeSinceStartup;
+            while (recovery.RecoveryCount < 1 && Time.realtimeSinceStartup - realStart < 6f) { t += 1f / 60f; yield return null; }
+            if (recovery.RecoveryCount < 1)
+                Assert.Fail($"no teleport within 6 s real time ({t:F2}s logical): {RecoveryState()}");
+            // 순간 이동 뒤 페이드인(실시간 0.25 s)과 입력 유지(논리 0.2 s)가 끝나 복구가 끝날 때까지 기다린다.
+            float holdStart = Time.realtimeSinceStartup;
+            int holdFrames = 0;
+            while (recovery.IsRecovering && Time.realtimeSinceStartup - holdStart < 3f) { holdFrames++; yield return null; }
+            float holdReal = Time.realtimeSinceStartup - holdStart;
+            if (recovery.IsRecovering)
+                Assert.Fail($"recovery did not finish within 3 s real time after the teleport ({holdFrames} frames): {RecoveryState()}");
+            Measure($"meadow fall from {voidPoint:F1}: recovered after {t:F2}s to {player.transform.position:F2} (safe {safe:F2}), reason {recovery.LastReason}; " +
+                    $"teleport to recovery end {holdReal:F3}s real / {holdFrames} frames, {Time.realtimeSinceStartup - realStart:F3}s real in total");
             Assert.That(recovery.RecoveryCount, Is.EqualTo(1));
             Vector3 flat = player.transform.position - safe; flat.y = 0f;
             Assert.That(flat.magnitude, Is.LessThan(0.1f));
             Assert.That(player.IsGrounded, Is.True);
             Assert.That(gate.IsBlocked, Is.False);
+        }
+
+        string RecoveryState()
+        {
+            var fader = Object.FindFirstObjectByType<AlicesLastHope.UI.ScreenFader>();
+            var fade = fader != null ? fader.Current : null;
+            return $"recovering={recovery.IsRecovering}, count={recovery.RecoveryCount}, failed={recovery.HasFailed} ({recovery.LastFailure}), " +
+                   $"gate owners=[{gate.DescribeOwners()}], fader alpha={(fader != null ? fader.Alpha : -1f):F3}, " +
+                   $"fade={(fade != null ? $"#{fade.Id}->{fade.TargetAlpha} {fade.Status}" : "none")}";
         }
 
         static Vector3 FindVoid(Vector3 origin)

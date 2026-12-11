@@ -331,7 +331,14 @@ namespace AlicesLastHope.Tests.PlayMode
             recovery.ClearSafePosition();
             LogAssert.Expect(LogType.Error, new Regex("No usable recovery position"));
             pc.Teleport(Void, 0f);
-            yield return Frames60(2f);
+            // 낙하는 논리 시간, 페이드아웃은 실시간이라 고정 프레임 수 대신 실패 판정을 기다린다. 상한은 실제 시간이다.
+            float start = Time.realtimeSinceStartup;
+            int frames = 0;
+            while (!recovery.HasFailed && Time.realtimeSinceStartup - start < 4f) { frames++; yield return null; }
+            string state = $"recovering={recovery.IsRecovering}, failed={recovery.HasFailed} ({recovery.LastFailure}), gate owners=[{gate.DescribeOwners()}], " +
+                           $"fader alpha={fader.Alpha:F3}, fade={(fader.Current != null ? $"#{fader.Current.Id}->{fader.Current.TargetAlpha} {fader.Current.Status}" : "none")}";
+            TestContext.WriteLine($"recovery failure after {Time.realtimeSinceStartup - start:F3}s real / {frames} frames: {state}");
+            if (!recovery.HasFailed) Assert.Fail($"recovery failure was not reached within 4 s real time ({frames} frames): {state}");
             Assert.That(recovery.HasFailed, Is.True);
             yield return Realtime(0.4f);
             Assert.That(fader.Alpha, Is.Zero, "failure (no AfterTeleport) does not leave the screen black");

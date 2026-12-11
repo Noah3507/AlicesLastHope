@@ -352,3 +352,16 @@ lockOn.LockAcquired / TargetChanged / LockReleased  // 이벤트
 - 공통점: 모두 실제 시간(오디오 재생 `AudioSource.isPlaying`, `Time.unscaledDeltaTime`, 실제 프레임 시간)에 영향을 받는 테스트다. 전체 실행 시간도 2단계(약 300초)보다 짧아졌다(149~210초).
 - 같은 GPU·드라이버였고 창 최소화·포커스와 무관하게(창이 앞에 있는 상태에서도) 실패했다. 실행 당시 노트북이 배터리 전원이었으나 이것이 원인인지는 확인하지 않았다.
 - 원인을 확인하지 못했으므로 테스트나 런타임은 바꾸지 않았다. 별도 조사가 필요하다.
+
+### 처리 결과: 타이밍 테스트 4종 (2026-12-12, PR #14 병합 후 후속 PR)
+
+PR #14는 위 4개 실패가 남은 상태(전체 PlayMode 316/319, 315/319)로 병합됐다. 후속 조사와 수정은 별도 PR(`test/clock-robust-playmode-waits`)에서 했다.
+
+- **원인(확인)**: 런타임 결함이 아니라 테스트의 실제 프레임 속도 의존이다. `Time.captureDeltaTime`은 `deltaTime`만 고정하고 `unscaledDeltaTime`은 실제 프레임 시간을 따른다. `ScreenFader`(unscaled)와 `AudioSource`는 실제 시간으로 진행하는데 테스트는 고정 프레임 수로 기다렸다. 실제 프레임을 30·60 fps로 제한하면 모두 통과하고, 제한 없는 약 240~260 fps에서 4개가 함께 실패했다(2회 재현). 실행 환경의 프레임이 2단계 때보다 빨라진 이유는 확인하지 않았다.
+  - A `RealMap_FallOffMap_RecoversToSafeGround`: 순간 이동 뒤 고정 30프레임이 실시간 페이드인 0.25초 + 논리 입력 유지 0.2초보다 짧았다. 실패 순간 게이트 소유자는 복구 하나, 페이드는 `Completed`, 복구는 마지막 유지 단계였다.
+  - B `VoicedAutoLine_EndsOneSecondAfterVoice`: 논리 6초(360프레임)가 실제 약 1.9초 만에 지나 2초 음성이 아직 재생 중이었다.
+  - C `RecoveryFailure_ClearsScreen`: 고정 120프레임 시점에 실시간 페이드아웃이 진행 중이라 실패 판정과 오류 로그 단계에 도달하지 못했다.
+  - D `Collision_PullInDampingComparison_NeverShowsBehindWall`: 회전 입력이 `max(deltaTime, 1/120)`이라 120 fps를 넘으면 초당 300도보다 빠르게(약 250 fps에서 약 625도) 돌았다.
+- **수정(테스트만)**: 완료 상태 기반 대기 + 실제 시간 상한([게임 진행 시스템 테스트 시간 원칙](GameFlow.md#테스트-대기-시간-원칙) 참고). D는 `captureDeltaTime = 1/60`으로 초당 300도·90프레임(450도)을 고정하고 이전 값을 `finally`에서 복원한다. 단언과 허용 오차는 바꾸지 않았다.
+- **검증(Editor `-runTests`, 로그는 저장소 밖 `_Verification/ClockRobust/`)**: 대상 5건이 실측 약 30·60·113~120·233~253 fps에서 모두 통과(낙하 복구 구간은 무거운 초원 씬이라 제한 없이도 약 110 fps). 관련 5개 클래스 84/84. 전체 EditMode 132/132, 전체 PlayMode(`^AlicesLastHope\.`) **319/319 ×2**. 모든 테스트 뒤 `captureDeltaTime` 0, `timeScale` 1 복원 확인.
+- **카메라 감쇠 관련 기술 부채**: [플레이어 시스템 카메라 설정](PlayerSystem.md#카메라-벽-당김-감쇠-기술-부채-2026-12-12) 참고.
