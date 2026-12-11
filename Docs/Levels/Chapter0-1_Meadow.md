@@ -25,7 +25,7 @@
   - 추가: `Player.prefab`, `PlayerCameraRig.prefab`(target 연결), `PlayerSpawn_Temp`, `DevTools`(`DevCursorLock`, `DevFallRespawn`, `DevPerfBenchmark`)
   - 맵 모델·재질·나무·지형·잔디·조명·Volume과 경계 배치는 그대로
 - 결과: 활성 카메라 1(MainCamera), CinemachineBrain 1, AudioListener 1, EventSystem 0, PlayerInput 0, 락온 대상 0(테스트 적 없음), 누락 스크립트·프리팹 0, Starter Assets 의존 0.
-- 시작 위치 [임시, 미확정 Q-030 — 최신 0장 기획서 수신 후 확인]: 아트 마커 `trig_spawn_alice_wake`(38.58, 2.40, −0.99)를 지면으로 내린 (38.58, 2.05, −0.99), 방향은 토끼굴 쪽(yaw −95.1°). 마을 쪽 막힘(x=57)에서 약 18m, Spon tree(36.99, 4.93) 옆이다.
+- 시작 위치 [임시, Q-030 검토 중 — 조건은 DD-032로 확정: 마을에서 가장 가까운 나무 바로 옆 그늘, 토끼굴 방향, 카메라 등 뒤에서 시작 후 자유. 아래 좌표가 조건에 맞는지는 측정 전]: 아트 마커 `trig_spawn_alice_wake`(38.58, 2.40, −0.99)를 지면으로 내린 (38.58, 2.05, −0.99), 방향은 토끼굴 쪽(yaw −95.1°). 마을 쪽 막힘(x=57)에서 약 18m, Spon tree(36.99, 4.93) 옆이다.
 - Build Settings에는 등록하지 않았다(빌드는 장면 목록을 지정해 실행).
 
 ## 이동 경로와 충돌 (자동 테스트, 실제 Player)
@@ -66,10 +66,23 @@ Ignore Raycast(2)는 `Physics.DefaultRaycastLayers`에서 빠진다. 레이어 �
 
 ## 토끼굴 상호작용 위치 (분석만, 구현 안 함, Q-033)
 
+- 2026-12-11 기획 답변으로 조건 확정(DD-034): 접근 가능한 투명벽 주변 전체에서 상호작용, 벽에 닿기 전 안내, 방향 제한 없음, 최초 성공 전까지 접근할 때마다 안내, 성공 시 즉시 입력 제한. 아래 "구멍 쪽을 볼 때만" 선택지는 종료됐다. 남은 것은 범위 수치(임시 반지름 3.0m, T-08)다. 구현 계획: [챕터 0 콘텐츠 개발 계획](../Plans/Chapter0_Meadow_Content_Plan.md) 5단계.
+
 - 중심 `RabbitHole_Spot`(−33.88, 0.00, −7.44), 빈 마커 `trig_rabbit_hole_fall`(−33.90, 0.53, −7.49).
 - 오브젝트: `RabbitHole_Mound`(지름 4.5m 흙더미, 충돌 없음), `RabbitHole_Dirt`(MeshCollider), `RabbitHole_Shaft`(깊이 약 25m), `rabbit hole` 나무, 뒤쪽 `Rabbit tree`(−34.59, −10.31)와 `TreeRoots_Ancient`.
 - 설 수 있는 위치(반지름 2.2m 원, 30° 간격): 북·동·서 쪽은 가능, 남~남서(180~240°)는 뿌리 때문에 불가. 경로는 북동쪽에서 도착한다.
 - 제안(미확정, Q-033): 중심 기준 수평 반지름 약 2.6m 원기둥 트리거(높이 3m 내외). 구멍 쪽을 볼 때만 안내할지는 기획 답변 후 사용자가 정한다. 트리거는 Ignore Raycast가 아닌 레이어에 두고 상호작용 감지는 트리거 이벤트나 거리로 한다(아래 영향 표). 토끼굴 벽은 유지한다. 상호작용·대사·튜토리얼은 구현하지 않았다.
+
+## 챕터 0 진행용 맵 기준점 (2026-12-11, 분석만)
+
+| 대상 | Unity 위치 | 용도 |
+| --- | --- | --- |
+| `trig_UI_off_halfway`(`Meadow.fbx` 노드, 2.8×1.4×2.8m) | 약 (−4.88, 2.26, −3.29) | 이동 튜토리얼 종료(DD-036). 회랑 폭(11~19m)보다 작아 통과 면으로 넓혀 쓰는 것을 제안(Q-044) |
+| `Forest_DarkVolume`(로컬 Volume, priority 10, blendDistance 14, 트리거 상자 77개, Default 레이어) | 흙길 부근 상자 경계 x ≈ −28~−30, 효과 시작 약 x = −14 | 숲 진입 대사(DD-037, Q-045) |
+
+- `Meadow.fbx` 노드 좌표는 Editor 없이 FBX를 직접 읽었고, Unity 좌표는 FBX x 부호를 뒤집은 값이다(시작·토끼굴 마커로 검증). 구현 단계에서 Editor로 다시 측정한다.
+- 기존 카메라·락온·지면 질의는 `QueryTriggerInteraction.Ignore`라 볼륨 트리거 상자의 영향을 받지 않는다.
+- 상세: [챕터 0 정리](../Story/Chapter0_Spec.md) 5장.
 
 ## 토끼굴 뿌리 끼임 버그 (2026-12-11, 직접 플레이 발견, 수정)
 
