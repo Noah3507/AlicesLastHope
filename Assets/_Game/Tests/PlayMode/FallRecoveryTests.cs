@@ -283,6 +283,121 @@ namespace AlicesLastHope.Tests.PlayMode
             Assert.That(recovery.HasFailed, Is.True, "spawn repeating too -> clear failure state, no infinite loop");
             Assert.That(recovery.RecoveryCount, Is.EqualTo(4));
         }
+
+        // ------------------------------------------------------------------ 비활성화 중 취소(교차 검토 1-1)
+
+        /// <summary>BeforeTeleport를 외부에서 풀 때까지 기다리는 테스트용 연출.</summary>
+        sealed class HoldTransition : IFallRecoveryTransition
+        {
+            public bool ReleaseBefore;
+            public int BeforeCalls, AfterCalls;
+            public IEnumerator BeforeTeleport(FallRecoveryReason reason)
+            {
+                BeforeCalls++;
+                while (!ReleaseBefore) yield return null;
+            }
+            public IEnumerator AfterTeleport() { AfterCalls++; yield break; }
+        }
+
+        int finishedEvents, teleportedEvents;
+        void CountFinished() => finishedEvents++;
+        void CountTeleported(Vector3 _) => teleportedEvents++;
+
+        [UnityTest]
+        public IEnumerator DisabledWhileWaitingBeforeTeleport_CancelsRecovery_NoResumeOnEnable()
+        {
+            yield return StandAt(new Vector3(3f, 0f, 3f), 0f);
+            var transition = new HoldTransition();
+            recovery.SetTransition(transition);
+            recovery.RecoveryFinished += CountFinished;
+            recovery.RecoveryTeleported += CountTeleported;
+            Assert.That(recovery.RequestRecovery(), Is.True);
+            yield return Frames(3);
+            Assert.That(transition.BeforeCalls, Is.EqualTo(1));
+            Assert.That(gate.IsBlockedBy(recovery), Is.True, "recovery blocks input while the transition runs");
+            Vector3 before = player.transform.position;
+
+            recovery.enabled = false;
+            Assert.That(recovery.IsRecovering, Is.False, "disable cancels the pending recovery");
+            Assert.That(gate.IsBlocked, Is.False, "the recovery's own block is released");
+            transition.ReleaseBefore = true; // 취소된 루틴이 남아 있다면 여기서 순간 이동하게 된다
+            yield return Frames(10);
+            Assert.That(recovery.RecoveryCount, Is.Zero, "no count after cancel");
+            Assert.That(teleportedEvents, Is.Zero, "no teleport after cancel");
+            Assert.That(finishedEvents, Is.Zero, "no RecoveryFinished after cancel");
+            Assert.That(Vector3.Distance(player.transform.position, before), Is.LessThan(0.05f));
+
+            recovery.enabled = true;
+            yield return Frames(10);
+            Assert.That(transition.BeforeCalls, Is.EqualTo(1), "old routine does not restart on enable");
+            Assert.That(recovery.IsRecovering, Is.False);
+            Assert.That(recovery.RecoveryCount, Is.Zero);
+            Assert.That(gate.IsBlocked, Is.False);
+
+            // 다시 켠 뒤에는 새 복구가 정상 동작한다.
+            Assert.That(recovery.RequestRecovery(), Is.True);
+            yield return WaitRecovered(1);
+            Assert.That(recovery.RecoveryCount, Is.EqualTo(1));
+            Assert.That(finishedEvents, Is.EqualTo(1));
+            Assert.That(gate.IsBlocked, Is.False);
+            recovery.RecoveryFinished -= CountFinished;
+            recovery.RecoveryTeleported -= CountTeleported;
+        }
+
+        [UnityTest]
+        public IEnumerator DisabledDuringPostTeleportHold_KeepsTeleport_NoFinish()
+        {
+            settings.postRecoveryInputHold = 0.5f;
+            yield return StandAt(new Vector3(3f, 0f, 3f), 0f);
+            recovery.RecoveryFinished += CountFinished;
+            recovery.RecoveryTeleported += CountTeleported;
+            pc.Teleport(Void, 0f);
+            float t = 0f;
+            while (recovery.RecoveryCount < 1 && t < 5f) { t += 1f / 60f; yield return null; }
+            Assert.That(recovery.RecoveryCount, Is.EqualTo(1), "teleported");
+            Assert.That(recovery.IsRecovering, Is.True, "still in the post-teleport hold");
+            Assert.That(gate.IsBlockedBy(recovery), Is.True);
+            Vector3 recovered = player.transform.position;
+
+            recovery.enabled = false;
+            Assert.That(gate.IsBlocked, Is.False, "hold block released on disable");
+            yield return Frames60(1f);
+            Assert.That(finishedEvents, Is.Zero, "no RecoveryFinished after cancel");
+            Assert.That(recovery.RecoveryCount, Is.EqualTo(1), "earlier teleport is kept, nothing more counted");
+            // 복구 위치는 바닥 위 teleportLift(0.05m)라 그 뒤 착지로 높이만 조금 내려간다. 수평 위치와 순간 이동 이벤트 수로 판정한다.
+            Vector3 flat = player.transform.position - recovered; flat.y = 0f;
+            Assert.That(flat.magnitude, Is.LessThan(0.05f), "no second teleport (horizontal)");
+            Assert.That(teleportedEvents, Is.EqualTo(1), "no second teleport event");
+            recovery.enabled = true;
+            yield return Frames60(1f);
+            Assert.That(finishedEvents, Is.Zero, "old routine does not resume on enable");
+            Assert.That(teleportedEvents, Is.EqualTo(1));
+            Assert.That(recovery.IsRecovering, Is.False);
+            recovery.RecoveryFinished -= CountFinished;
+            recovery.RecoveryTeleported -= CountTeleported;
+        }
+
+        [UnityTest]
+        public IEnumerator DisabledDuringRecovery_OtherOwnerBlockKept()
+        {
+            yield return StandAt(new Vector3(3f, 0f, 3f), 0f);
+            var transition = new HoldTransition();
+            recovery.SetTransition(transition);
+            gate.Block(cutscene);
+            Assert.That(recovery.RequestRecovery(), Is.True);
+            yield return Frames(2);
+            Assert.That(gate.OwnerCount, Is.EqualTo(2));
+            recovery.enabled = false;
+            Assert.That(gate.IsBlockedBy(recovery), Is.False, "only the recovery's block is released");
+            Assert.That(gate.IsBlockedBy(cutscene), Is.True, "another system's block is kept");
+            Assert.That(gate.IsBlocked, Is.True);
+            transition.ReleaseBefore = true;
+            yield return Frames(5);
+            Assert.That(gate.IsBlockedBy(cutscene), Is.True);
+            Assert.That(recovery.RecoveryCount, Is.Zero);
+            gate.Unblock(cutscene);
+            Assert.That(gate.IsBlocked, Is.False);
+        }
     }
 }
 #endif

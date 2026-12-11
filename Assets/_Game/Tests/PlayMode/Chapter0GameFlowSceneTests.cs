@@ -6,6 +6,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using AlicesLastHope.Dev;
 using AlicesLastHope.GameFlow;
+using AlicesLastHope.LockOn;
 using AlicesLastHope.Player;
 using AlicesLastHope.PlayerCamera;
 using NUnit.Framework;
@@ -111,6 +112,23 @@ namespace AlicesLastHope.Tests.PlayMode
             Assert.That(player.GetComponent<CharacterController>().height, Is.EqualTo(1.65f).Within(1e-3f), "165cm player rig unchanged (DD-028)");
         }
 
+        [UnityTest]
+        public IEnumerator Meadow_Unblocked_NoLockTarget_MiddleButtonFallsBackToRecenter()
+        {
+            yield return null;
+            var lockOn = player.GetComponent<PlayerLockOn>();
+            var cam = Object.FindFirstObjectByType<PlayerCameraController>();
+            Assert.That(gate.IsBlocked, Is.False, "meadow starts unblocked");
+            Assert.That(Object.FindObjectsByType<LockOnTarget>(FindObjectsSortMode.None), Is.Empty, "no lock-on targets in the meadow");
+            Assert.That(reader.ProcessLockOnInput(true, 0, true), Is.True, "middle button finds no target and passes to recenter");
+            Assert.That(lockOn.IsLocked, Is.False, "lock-on acquisition stays effectively off in the meadow");
+            Assert.That(reader.ProcessLockOnInput(false, 1, true), Is.False, "wheel without a lock does nothing");
+            Assert.That(lockOn.IsLocked, Is.False);
+            yield return null;
+            Assert.That(reader.GameplayBlocked, Is.False);
+            Assert.That(cam, Is.Not.Null);
+        }
+
         // ------------------------------------------------------------------ 재시작
 
         [UnityTest]
@@ -169,6 +187,77 @@ namespace AlicesLastHope.Tests.PlayMode
             Assert.That(director.IsRestarting, Is.False);
             Assert.That(gate.IsBlocked, Is.False, "failed restart never leaves a permanent block");
             Assert.That(director.LastRestartError, Is.Not.Null);
+        }
+
+        [UnityTest]
+        public IEnumerator Restart_DirectorDisabledBeforeLoad_CancelsAndReleasesInput()
+        {
+            int loads = 0;
+            void OnLoaded(Scene s, LoadSceneMode m) { if (s.path == ScenePath) loads++; }
+            SceneManager.sceneLoaded += OnLoaded;
+            try
+            {
+                var other = new object();
+                gate.Block(other);
+                Assert.That(director.RequestRestart(), Is.True);
+                Assert.That(director.IsLoadRequested, Is.False, "load is requested one frame later");
+                director.enabled = false; // 같은 프레임, 로드 요청 전
+                Assert.That(director.IsRestarting, Is.False, "pending restart cancelled");
+                Assert.That(gate.IsBlockedBy(director), Is.False, "the restart's own block is released");
+                Assert.That(gate.IsBlockedBy(other), Is.True, "another system's block is kept");
+                for (int i = 0; i < 30; i++) yield return null;
+                Assert.That(loads, Is.Zero, "no scene load after cancel");
+                Assert.That(director != null && director.IsLoadRequested, Is.False);
+
+                director.enabled = true;
+                for (int i = 0; i < 10; i++) yield return null;
+                Assert.That(loads, Is.Zero, "cancelled restart does not resume on enable");
+                gate.Unblock(other);
+                Assert.That(gate.IsBlocked, Is.False);
+
+                // 비활성 상태의 요청은 무시하고 제한을 남기지 않는다.
+                director.enabled = false;
+                LogAssert.Expect(LogType.Warning, new Regex("director is inactive"));
+                Assert.That(director.RequestRestart(), Is.False);
+                Assert.That(gate.IsBlocked, Is.False);
+                director.enabled = true;
+            }
+            finally { SceneManager.sceneLoaded -= OnLoaded; }
+        }
+
+        [UnityTest]
+        public IEnumerator Restart_AfterLoadRequested_NoDuplicateLoad_EvenIfToggled()
+        {
+            int loads = 0;
+            void OnLoaded(Scene s, LoadSceneMode m) { if (s.path == ScenePath) loads++; }
+            SceneManager.sceneLoaded += OnLoaded;
+            try
+            {
+                var oldDirector = director;
+                var oldGate = gate;
+                Assert.That(director.RequestRestart(), Is.True);
+                int guard = 0;
+                while (!oldDirector.IsLoadRequested && guard++ < 10) yield return null;
+                // 로드 요청 직후(아직 같은 씬 안): 이후 요청과 비활성화·재활성화가 두 번째 로드를 만들면 안 된다.
+                if (oldDirector != null && oldDirector.IsLoadRequested)
+                {
+                    Assert.That(oldDirector.RequestRestart(), Is.False, "restart ignored once a load is requested");
+                    oldDirector.enabled = false;
+                    Assert.That(oldDirector.IsRestarting, Is.True, "an in-flight load is not reported as cancelled");
+                    Assert.That(oldGate.IsBlockedBy(oldDirector), Is.True, "input stays blocked until the scene is replaced");
+                    oldDirector.enabled = true;
+                    Assert.That(oldDirector.RequestRestart(), Is.False, "re-enabled director does not request a second load");
+                }
+                else Assert.Inconclusive("scene finished loading within the request frame; toggle path not reachable");
+                float t = 0f;
+                while ((oldDirector != null || Object.FindFirstObjectByType<Chapter0Director>() == null) && t < 20f) { t += Time.unscaledDeltaTime; yield return null; }
+                for (int i = 0; i < 30; i++) yield return null;
+                Assert.That(loads, Is.EqualTo(1), "exactly one scene load");
+                Find();
+                Assert.That(director.IsRestarting, Is.False);
+                Assert.That(gate.IsBlocked, Is.False, "new scene starts unblocked");
+            }
+            finally { SceneManager.sceneLoaded -= OnLoaded; }
         }
 
         // ------------------------------------------------------------------ 실제 맵 낙하 복구

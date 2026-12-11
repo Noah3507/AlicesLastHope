@@ -26,31 +26,75 @@ namespace AlicesLastHope.Tests.PlayMode
         int jumps;
         readonly object cutscene = new object(), dialogue = new object();
 
+        // SetUp 단계 추적. NUnit은 SetUp이 예외로 끝나면 TearDown을 부르지 않으므로 SetUp 실패 경로에서 직접 정리한다(교차 검토 1-2).
+        bool fixtureActive, worldCreated;
+
         [UnitySetUp]
         public IEnumerator SetUp()
         {
-            InputFixtureActions.Remember();
-            input.Setup();
-            // 배치 모드 Editor는 포커스가 없다. 실제 게임처럼 모든 장치 입력을 플레이어(Game View) 갱신으로 보내고 포커스와 무관하게 받는다.
-            // 입력 갱신은 기본(매 프레임 시작, Dynamic Update)을 그대로 쓴다: 코루틴에서 넣은 이벤트는 다음 프레임 시작에 처리되고
-            // 그 프레임의 Update들이 "이번 프레임" 입력으로 본다. 설정은 InputTestFixture.TearDown이 되돌린다.
-            InputSystem.settings.editorInputBehaviorInPlayMode = InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
-            InputSystem.settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
-            keyboard = InputSystem.AddDevice<Keyboard>();
-            mouse = InputSystem.AddDevice<Mouse>();
-            InputFixtureActions.Ensure();
-            yield return SetUpWorld();
-            gate = player.AddComponent<GameplayInputGate>();
-            reader.Gate = gate;
-            reader.InputAllowedOverride = true;
-            reader.enabled = true;
-            pc.ManualSimulation = false;
-            jumps = 0;
-            held.Clear();
-            pc.Jumped += OnJumped;
-            Time.captureDeltaTime = 1f / 60f;
+            InputFixtureActions.Remember(); // 전역 actions와 InputSystem.settings 값(Fixture 이전 상태)
+            try
+            {
+                input.Setup();
+                fixtureActive = true;
+                // 배치 모드 Editor는 포커스가 없다. 실제 게임처럼 모든 장치 입력을 플레이어(Game View) 갱신으로 보내고 포커스와 무관하게 받는다.
+                // 입력 갱신은 기본(매 프레임 시작, Dynamic Update)을 그대로 쓴다: 코루틴에서 넣은 이벤트는 다음 프레임 시작에 처리되고
+                // 그 프레임의 Update들이 "이번 프레임" 입력으로 본다. 설정은 TearDown에서 Fixture 이전 값으로 되돌린다.
+                InputSystem.settings.editorInputBehaviorInPlayMode = InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
+                InputSystem.settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
+                keyboard = InputSystem.AddDevice<Keyboard>();
+                mouse = InputSystem.AddDevice<Mouse>();
+                InputFixtureActions.Ensure();
+            }
+            catch
+            {
+                CleanUp();
+                throw;
+            }
+            worldCreated = true;
+            yield return GuardSetUp(SetUpWorld());
+            try
+            {
+                gate = player.AddComponent<GameplayInputGate>();
+                reader.Gate = gate;
+                reader.InputAllowedOverride = true;
+                reader.enabled = true;
+                pc.ManualSimulation = false;
+                jumps = 0;
+                held.Clear();
+                pc.Jumped += OnJumped;
+                Time.captureDeltaTime = 1f / 60f;
+            }
+            catch
+            {
+                CleanUp();
+                throw;
+            }
             yield return Step();
             yield return Step();
+        }
+
+        /// <summary>중첩 코루틴까지 직접 진행하며 예외가 나면 정리한 뒤 다시 던진다(SetUp 중간 실패 대비).</summary>
+        IEnumerator GuardSetUp(IEnumerator routine)
+        {
+            var stack = new System.Collections.Generic.Stack<IEnumerator>();
+            stack.Push(routine);
+            while (stack.Count > 0)
+            {
+                object current;
+                try
+                {
+                    if (!stack.Peek().MoveNext()) { stack.Pop(); continue; }
+                    current = stack.Peek().Current;
+                }
+                catch
+                {
+                    CleanUp();
+                    throw;
+                }
+                if (current is IEnumerator nested) { stack.Push(nested); continue; }
+                yield return current;
+            }
         }
 
         void OnJumped() => jumps++;
@@ -58,13 +102,50 @@ namespace AlicesLastHope.Tests.PlayMode
         [UnityTearDown]
         public IEnumerator TearDown()
         {
+            try
+            {
+                CleanUpWorld();
+                yield return null; // Destroy가 끝난 뒤 Input System을 되돌린다(기존 순서 유지)
+            }
+            finally
+            {
+                CleanUpInput();
+            }
+            Assert.That(InputFixtureActions.IsRestored(out string problem), Is.True, "Input System global state restored after the test: " + problem);
+        }
+
+        /// <summary>SetUp 실패 경로: 월드와 Input System을 즉시 되돌린다. 여러 번 불러도 안전하다.</summary>
+        void CleanUp()
+        {
+            try { CleanUpWorld(); }
+            finally { CleanUpInput(); }
+        }
+
+        void CleanUpWorld()
+        {
             Time.captureDeltaTime = 0f;
+            if (!worldCreated) return;
+            worldCreated = false;
             if (pc != null) pc.Jumped -= OnJumped;
             if (reader != null) { reader.enabled = false; reader.InputAllowedOverride = null; }
             TearDownWorld();
-            yield return null;
-            input.TearDown();
-            InputFixtureActions.Restore();
+        }
+
+        /// <summary>input.TearDown()이 예외를 던져도 전역 actions·설정 복원은 실행한다. 여러 번 불러도 안전하다.</summary>
+        void CleanUpInput()
+        {
+            try
+            {
+                if (fixtureActive)
+                {
+                    fixtureActive = false;
+                    input.TearDown();
+                }
+            }
+            finally
+            {
+                InputFixtureActions.Restore();
+            }
         }
 
         /// <summary>한 프레임 진행한다. 그 사이에 넣은 입력 이벤트는 다음 프레임 시작의 입력 갱신에서 처리된다.</summary>
@@ -282,6 +363,93 @@ namespace AlicesLastHope.Tests.PlayMode
             yield return Step(60);
         }
 
+        // ------------------------------------------------------------------ 같은 프레임의 늦은 제한(교차 검토 1-4)
+        // 실행 순서: 게이트 -200 → 락온 -110 → 입력 판독 -100 → 이동 -50 → 카메라 -40. 제한 시점이
+        // A(-300, 판독 전) · B(-75, 판독 뒤·이동 전) · C(-45, 이동 뒤·카메라 전) · D(100, 모두 소비 뒤).
+        // 아직 소비되지 않은 입력은 버리고, 이미 실행된 이동·점프·카메라 회전·락온 처리는 되돌리지 않는다.
+
+        [UnityTest]
+        public IEnumerator LateBlockSameFrame_UnconsumedMoveJumpLook_AreDropped([Values(-300, -75, -45, 100)] int order)
+        {
+            yield return Idle();
+            float yaw = cam.Yaw;
+            var hook = FrameHook.Create(order, () => gate.Block(cutscene));
+            Press(Key.Space);
+            InputSystem.QueueStateEvent(mouse, new MouseState { delta = new Vector2(300f, 0f) });
+            yield return Step();
+            UnityEngine.Object.Destroy(hook.gameObject);
+            InputSystem.QueueStateEvent(mouse, new MouseState());
+            Assert.That(gate.IsBlocked, Is.True);
+            bool moveConsumedBeforeBlock = order > -50;
+            bool lookConsumedBeforeBlock = order > -40;
+            int jumpsInFrame = jumps;
+            float yawChange = Mathf.Abs(Mathf.DeltaAngle(cam.Yaw, yaw));
+            Measure($"late block at {order}: jumps {jumpsInFrame}, camera yaw change {yawChange:F2} deg, LookDelta after frame {reader.LookDelta}");
+            Assert.That(jumpsInFrame, Is.EqualTo(moveConsumedBeforeBlock ? 1 : 0),
+                moveConsumedBeforeBlock ? "jump already simulated before the block is not undone" : "pending jump is dropped when the block starts before Simulate");
+            if (lookConsumedBeforeBlock) Assert.That(yawChange, Is.GreaterThan(1f), "camera already consumed the look input before the block");
+            else Assert.That(yawChange, Is.LessThan(0.01f), "look input read before the block is not applied to the camera");
+            yield return Step(20);
+            Assert.That(Mathf.Abs(Mathf.DeltaAngle(cam.Yaw, yaw)), Is.EqualTo(yawChange).Within(0.01f), "no further look while blocked");
+            Assert.That(jumps, Is.EqualTo(jumpsInFrame), "no further jump while blocked");
+            yield return Step(60); // 착지
+            gate.Unblock(cutscene);
+            yield return Step(10);
+            Assert.That(jumps, Is.EqualTo(jumpsInFrame), "Space held through the release does not jump");
+            Release(Key.Space);
+            yield return Step(2);
+            Press(Key.Space);
+            yield return Step(2);
+            Assert.That(jumps, Is.EqualTo(jumpsInFrame + 1), "a fresh press jumps after release");
+            Release(Key.Space);
+            yield return Step(60);
+        }
+
+        [UnityTest]
+        public IEnumerator LateBlockSameFrame_RecenterAndWheel_NotAppliedAfterBlock_LockKept([Values(-300, -75, -45, 100)] int order)
+        {
+            yield return Idle();
+            // 시점 정리: 대상이 없으면 가운데 버튼은 시점 정리로 넘어간다(제한하지 않은 상태의 기존 규칙).
+            var hook = FrameHook.Create(order, () => gate.Block(cutscene));
+            InputSystem.QueueStateEvent(mouse, new MouseState().WithButton(MouseButton.Middle, true));
+            yield return Step();
+            UnityEngine.Object.Destroy(hook.gameObject);
+            InputSystem.QueueStateEvent(mouse, new MouseState());
+            bool recenterConsumedBeforeBlock = order > -40;
+            Measure($"late block at {order}: recentering {cam.IsRecentering}, RecenterPressed after frame {reader.RecenterPressed}");
+            Assert.That(cam.IsRecentering, Is.EqualTo(recenterConsumedBeforeBlock),
+                recenterConsumedBeforeBlock ? "recenter already started before the block" : "recenter read before the block is not applied");
+            Assert.That(reader.RecenterPressed, Is.False, "recenter value cleared once blocked");
+            gate.Unblock(cutscene);
+            yield return Step(30);
+
+            // 기존 락온 + 휠: 제한이 기존 락온을 풀지 않는다. 판독(-100) 뒤 제한이면 그 프레임 전환은 이미 처리된 것이다.
+            var a = MakeTarget("A", new Vector3(0f, 0f, 6f));
+            MakeTarget("B", new Vector3(2.5f, 0f, 6f));
+            yield return Step(3);
+            Assert.That(lockOn.TryAcquire(), Is.True);
+            Assert.That(lockOn.CurrentTarget, Is.SameAs(a));
+            yield return Step(5);
+            hook = FrameHook.Create(order, () => gate.Block(cutscene));
+            InputSystem.QueueStateEvent(mouse, new MouseState { scroll = new Vector2(0f, 120f) });
+            yield return Step();
+            UnityEngine.Object.Destroy(hook.gameObject);
+            InputSystem.QueueStateEvent(mouse, new MouseState());
+            var afterFrame = lockOn.CurrentTarget;
+            Assert.That(reader.SwitchDirection, Is.Zero, "switch value cleared once blocked");
+            if (order < -100) Assert.That(afterFrame, Is.SameAs(a), "blocked before reading: wheel not processed");
+            yield return Step(10);
+            Assert.That(lockOn.IsLocked, Is.True, "a general block never releases the existing lock (DD-022)");
+            Assert.That(lockOn.CurrentTarget, Is.SameAs(afterFrame), "no further lock-on input while blocked");
+            InputSystem.QueueStateEvent(mouse, new MouseState { scroll = new Vector2(0f, -120f) });
+            yield return Step();
+            InputSystem.QueueStateEvent(mouse, new MouseState());
+            yield return Step(3);
+            Assert.That(lockOn.CurrentTarget, Is.SameAs(afterFrame), "wheel ignored while blocked");
+            gate.Unblock(cutscene);
+            yield return Step(3);
+        }
+
         [UnityTest]
         public IEnumerator SpaceHeldAcrossRelease_NoJumpUntilReleasedAndPressedAgain()
         {
@@ -420,9 +588,23 @@ namespace AlicesLastHope.Tests.PlayMode
     public static class InputFixtureActions
     {
         static InputActionAsset original;
+        static InputSettings originalSettings;
+        static InputSettings.EditorInputBehaviorInPlayMode originalEditorBehavior;
+        static InputSettings.BackgroundBehavior originalBackground;
+        static bool remembered;
 
-        /// <summary>InputTestFixture.Setup 전에 부른다.</summary>
-        public static void Remember() => original = InputSystem.actions;
+        /// <summary>InputTestFixture.Setup 전에 부른다. 전역 actions와 테스트가 바꾸는 InputSystem.settings 값을 기억한다.</summary>
+        public static void Remember()
+        {
+            original = InputSystem.actions;
+            originalSettings = InputSystem.settings;
+            if (originalSettings != null)
+            {
+                originalEditorBehavior = originalSettings.editorInputBehaviorInPlayMode;
+                originalBackground = originalSettings.backgroundBehavior;
+            }
+            remembered = true;
+        }
 
         /// <summary>InputTestFixture.Setup과 가상 장치 추가 뒤에 부른다. 새 가상 장치에 바인딩을 다시 연결한다.</summary>
         public static void Ensure()
@@ -433,11 +615,31 @@ namespace AlicesLastHope.Tests.PlayMode
             InputSystem.actions.Enable();
         }
 
-        /// <summary>InputTestFixture.TearDown 뒤에 부른다.</summary>
+        /// <summary>
+        /// InputTestFixture.TearDown 뒤에 부른다(실패 경로 포함). 여러 번 불러도 안전하다.
+        /// Fixture 이전 settings 객체가 되돌아왔으면 테스트가 바꾼 값도 원래대로 둔다(Fixture가 이미 되돌렸다면 같은 값이 들어간다).
+        /// </summary>
         public static void Restore()
         {
+            if (!remembered) return;
             if (original != null && !ReferenceEquals(InputSystem.actions, original)) SetManagerActions(original);
             if (InputSystem.actions != null) { InputSystem.actions.Disable(); InputSystem.actions.Enable(); }
+            var current = InputSystem.settings;
+            if (current != null && ReferenceEquals(current, originalSettings))
+            {
+                if (current.editorInputBehaviorInPlayMode != originalEditorBehavior) current.editorInputBehaviorInPlayMode = originalEditorBehavior;
+                if (current.backgroundBehavior != originalBackground) current.backgroundBehavior = originalBackground;
+            }
+        }
+
+        /// <summary>진단용: 전역 상태가 Fixture 이전과 같은지.</summary>
+        public static bool IsRestored(out string problem)
+        {
+            problem = null;
+            if (!ReferenceEquals(InputSystem.actions, original)) problem = "InputSystem.actions differs";
+            else if (!ReferenceEquals(InputSystem.settings, originalSettings)) problem = "InputSystem.settings object differs";
+            else if (originalSettings != null && (originalSettings.editorInputBehaviorInPlayMode != originalEditorBehavior || originalSettings.backgroundBehavior != originalBackground)) problem = "InputSystem.settings values differ";
+            return problem == null;
         }
 
         static void SetManagerActions(InputActionAsset asset)
