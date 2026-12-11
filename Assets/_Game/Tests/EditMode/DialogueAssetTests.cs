@@ -113,14 +113,12 @@ namespace AlicesLastHope.Tests.EditMode
             Assert.That(rows.Count(r => r.original.Contains("(자동)")), Is.EqualTo(9));
         }
 
-        [TestCase(DialogueUiBuilder.RegularFontPath)]
-        [TestCase(DialogueUiBuilder.BoldFontPath)]
-        public void NotoSansKr_HasEveryGlyph_InSpecLinesAndUiStrings(string fontPath)
+        static SortedSet<int> Codepoints(IEnumerable<string> texts)
         {
-            Assert.That(File.Exists(fontPath), Is.True, fontPath);
-            var texts = ExtractSpecLines().Select(r => r.original).Concat(UiStrings).ToList();
             var codepoints = new SortedSet<int>();
             foreach (var text in texts)
+            {
+                if (string.IsNullOrEmpty(text)) continue;
                 for (int i = 0; i < text.Length; i++)
                 {
                     int cp = char.ConvertToUtf32(text, i);
@@ -128,14 +126,46 @@ namespace AlicesLastHope.Tests.EditMode
                     if (cp < 0x20 || (cp <= 0xFFFF && char.IsWhiteSpace((char)cp))) continue;
                     codepoints.Add(cp);
                 }
+            }
+            return codepoints;
+        }
+
+        static List<string> MissingGlyphs(string fontPath, IEnumerable<int> codepoints)
+        {
+            Assert.That(File.Exists(fontPath), Is.True, fontPath);
+            FontEngine.InitializeFontEngine();
+            Assert.That(FontEngine.LoadFontFace(Path.GetFullPath(fontPath)), Is.EqualTo(FontEngineError.Success));
+            return codepoints.Where(cp => !FontEngine.TryGetGlyphIndex((uint)cp, out uint glyph) || glyph == 0)
+                .Select(cp => $"U+{cp:X4} '{char.ConvertFromUtf32(cp)}'").ToList();
+        }
+
+        [TestCase(DialogueUiBuilder.RegularFontPath)]
+        [TestCase(DialogueUiBuilder.BoldFontPath)]
+        public void NotoSansKr_HasEveryGlyph_InSpecLinesAndUiStrings(string fontPath)
+        {
+            var codepoints = Codepoints(ExtractSpecLines().Select(r => r.original).Concat(UiStrings));
             Assert.That(codepoints.Count, Is.GreaterThan(150), "extraction sanity check");
             foreach (int special in new[] { 0x2026, 0x201C, 0x201D, 0x7E, 0x314F, 0xAEA0 }) // … “ ” ~ ㅏ 꺠
                 Assert.That(codepoints, Does.Contain(special), $"U+{special:X4} expected in the source text");
+            var missing = MissingGlyphs(fontPath, codepoints);
+            Assert.That(missing, Is.Empty, "missing glyphs: " + string.Join(", ", missing));
+        }
 
-            FontEngine.InitializeFontEngine();
-            Assert.That(FontEngine.LoadFontFace(Path.GetFullPath(fontPath)), Is.EqualTo(FontEngineError.Success));
-            var missing = codepoints.Where(cp => !FontEngine.TryGetGlyphIndex((uint)cp, out uint glyph) || glyph == 0)
-                .Select(cp => $"U+{cp:X4} '{char.ConvertFromUtf32(cp)}'").ToList();
+        /// <summary>실제로 화면에 나가는 문자열(모든 DialogueSequence 에셋의 표시 문장과 화자, 실제 오프닝 포함)을 두 폰트로 확인한다.</summary>
+        [TestCase(DialogueUiBuilder.RegularFontPath)]
+        [TestCase(DialogueUiBuilder.BoldFontPath)]
+        public void NotoSansKr_HasEveryGlyph_InAllSequenceDisplayTextAndSpeakers(string fontPath)
+        {
+            var sequences = AssetDatabase.FindAssets("t:DialogueSequence", new[] { "Assets/_Game" })
+                .Select(g => AssetDatabase.LoadAssetAtPath<DialogueSequence>(AssetDatabase.GUIDToAssetPath(g)))
+                .Where(s => s != null).ToList();
+            Assert.That(sequences.Select(s => s.sequenceId), Does.Contain("C0-OPENING"), "the real opening asset is included");
+            Assert.That(sequences.Count, Is.GreaterThanOrEqualTo(3), "opening and both dev samples");
+            var texts = sequences.SelectMany(s => s.lines).SelectMany(l => new[] { l.displayText, l.speakerDisplayName }).ToList();
+            var codepoints = Codepoints(texts);
+            foreach (int special in new[] { 0x2026, 0x201C, 0x201D, 0x3134, 0x315C, 0xAE68 }) // … “ ” ㄴ ㅜ 깨
+                Assert.That(codepoints, Does.Contain(special), $"U+{special:X4} expected in the display text");
+            var missing = MissingGlyphs(fontPath, codepoints);
             Assert.That(missing, Is.Empty, "missing glyphs: " + string.Join(", ", missing));
         }
 
