@@ -1,0 +1,26 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d2195e44fd3c26f43b9a431cb974bbfd, type: 3}
+  m_Name: DevDialogue_GameplaySample
+  m_EditorClassIdentifier: AlicesLastHope.Runtime::AlicesLastHope.Dialogue.DialogueSequence
+  sequenceId: DEV-C0-FR-SAMPLE
+  defaultMode: 1
+  developmentOnly: 1
+  lines:
+  - id: C0-FR-01
+    speakerDisplayName: "\uC568\uB9AC\uC2A4"
+    originalText: "\uC568\uB9AC\uC2A4: \uC5B4\uB514\uB85C \uB3C4\uB9DD\uAC04\uAC70\uC57C\u2026(\uC790\uB3D9)"
+    displayText: "\uC5B4\uB514\uB85C \uB3C4\uB9DD\uAC04\uAC70\uC57C\u2026"
+    mode: 1
+    voiceClip: {fileID: 0}
+    showAdvanceHint: 0
+    directionNote: 

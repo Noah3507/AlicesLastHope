@@ -1,7 +1,7 @@
 # 게임 진행 기반 시스템 (챕터 0 1단계)
 
 챕터 0 초원 콘텐츠의 공통 기반이다. 게임 진행 상태, 게임플레이 입력 제한, 비정상 낙하 복구, 스테이지 재시작을 다룬다.
-[챕터 0 초원 콘텐츠 개발 계획](../Plans/Chapter0_Meadow_Content_Plan.md)의 1단계에 해당한다. 대사, 폰트, UI는 2단계 범위이며 이 문서에서 다루지 않는다.
+[챕터 0 초원 콘텐츠 개발 계획](../Plans/Chapter0_Meadow_Content_Plan.md)의 1단계에 해당한다. 대사, 폰트, UI와 낙하 복구 페이드는 2단계 [공통 대사 시스템과 대화 UI](Dialogue.md)에 있다.
 
 코드 위치는 `Assets/_Game/Scripts/Runtime/GameFlow/`(네임스페이스 `AlicesLastHope.GameFlow`)이고, 개발 도구는 `Assets/_Game/Scripts/Runtime/Dev/DevChapter0Tools.cs`에 있다.
 
@@ -138,10 +138,10 @@
 5. 복구 위치를 고른다: 안전 위치 → 스폰 순서. 막혔거나 같은 지점으로 반복 복구 중이면 다음 후보로 넘어간다. 반복 기준은 5초 안에 0.5m 이내 지점으로 2회다(임시).
 6. `PlayerController.Teleport`를 호출한다. 속도, 대기 명령, 접지 상태가 초기화되고, `Teleported` 이벤트로 `GroundStepSmoother`의 남은 높이 보정도 지운다.
 7. 카메라를 복구 방향 뒤로 맞춘다(`SnapBehind`, Q-059). `RecoveryTeleported` 이벤트를 보낸다.
-8. `AfterTeleport` 연결 지점을 실행하고 `postRecoveryInputHold`(0.2초, 임시 Q-058)를 기다린다.
+8. `AfterTeleport` 연결 지점을 실행하고 `postRecoveryInputHold`(0.2초, 임시 Q-058)를 기다린다. 초원 씬에서는 2단계 `FallRecoveryFade`가 4·8에서 암전·복원(각 0.25초)을 하므로 0.2초는 복원이 끝난 뒤부터 센다([대사 시스템](Dialogue.md#낙하-복구-페이드-fallrecoveryfade)).
 9. 복구 제한을 풀고 `RecoveryFinished` 이벤트를 보낸다.
 
-**비활성화 중 취소**: `enabled = false`만으로는 코루틴이 멈추지 않으므로 `OnDisable`이 진행 중인 복구 루틴을 멈추고 세대 번호를 바꾼다. 이후 순간 이동, `RecoveryFinished`, `RecoveryCount` 증가는 일어나지 않는다. 이 복구가 건 제한만 풀고 다른 시스템의 제한은 그대로 둔다. 이미 끝난 순간 이동은 되돌리지 않는다. 다시 켜도 이전 루틴은 재개되지 않는다. GameObject가 비활성이면 복구를 시작하지 않는다. 컴포넌트만 끈 상태에서 `Tick`이나 `RequestRecovery`를 직접 부르는 것은 테스트 경로로 그대로 동작한다.
+**비활성화 중 취소**: `enabled = false`만으로는 코루틴이 멈추지 않으므로 `OnDisable`이 진행 중인 복구 루틴을 멈추고 세대 번호를 바꾼다. 이후 순간 이동, `RecoveryFinished`, `RecoveryCount` 증가는 일어나지 않는다. 이 복구가 건 제한만 풀고 다른 시스템의 제한은 그대로 둔다. 이미 끝난 순간 이동은 되돌리지 않는다. 다시 켜도 이전 루틴은 재개되지 않는다. 진행 중인 복구를 이렇게 취소하면 `RecoveryCancelled` 이벤트를 보낸다(2단계 추가, 페이드 어댑터가 화면을 되돌리는 데 쓴다). GameObject가 비활성이면 복구를 시작하지 않는다. 컴포넌트만 끈 상태에서 `Tick`이나 `RequestRecovery`를 직접 부르는 것은 테스트 경로로 그대로 동작한다.
 
 안전 위치와 스폰을 모두 쓸 수 없으면 `HasFailed` 상태가 된다. 오류를 한 번 남기고 `RecoveryFailed` 이벤트를 보내며, 자동 복구를 멈춘다. 이때 입력 제한은 풀고, 반복 시도나 자동 재로드는 하지 않는다. 새 안전 위치가 기록되거나 스테이지를 재시작하면 풀린다.
 

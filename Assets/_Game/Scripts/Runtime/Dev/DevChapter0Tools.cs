@@ -1,3 +1,4 @@
+using AlicesLastHope.Dialogue;
 using AlicesLastHope.GameFlow;
 using AlicesLastHope.Player;
 using UnityEngine;
@@ -11,12 +12,22 @@ namespace AlicesLastHope.Dev
     /// 기존 개발 키(F1~F9, [ ], Home, K, L, Delete, R, M, B)와 겹치지 않게 왼쪽·오른쪽 Ctrl + 기능 키를 쓴다.
     /// Ctrl+F1 진단 표시 · Ctrl+F2/F3 입력 제한 A/B · Ctrl+F5 재시작 · Ctrl+F6 맵 밖 낙하 · Ctrl+F7 높은 곳 맵 밖 낙하(자유 낙하 4초)
     /// · Ctrl+F8 자동 복구 중단 · Ctrl+F9 진행 상태 개발용 설정. (Ctrl+F4는 창 닫기와 겹칠 수 있어 쓰지 않는다.)
+    /// 2단계 대사 검수: Ctrl+F10 컷신 샘플 · Ctrl+F11 게임플레이 샘플 · Ctrl+F12 지연 시작(3초) 켜기/끄기.
+    /// 지연 시작은 달리는 중 대사 시작을 검수하려고 둔 개발 도구 전용 기능이다(Shift+W와 Ctrl 키 동시 입력이 어려운 키보드 대비). 실제 대사에는 지연이 없다.
+    /// 샘플은 개발 검수 전용이며 실제 오프닝·숲·토끼굴 트리거와 진행 상태(OpeningSeen 포함)에 연결하지 않는다.
     /// </summary>
     public sealed class DevChapter0Tools : MonoBehaviour
     {
         [SerializeField] Chapter0Director director;
         [SerializeField] FallRecovery recovery;
         [SerializeField] PlayerInputReader reader;
+        [SerializeField] DialogueRunner dialogueRunner;
+        [Tooltip("개발 검수용 컷신 샘플(C0-OP-01~04).")]
+        [SerializeField] DialogueSequence cutsceneSample;
+        [Tooltip("개발 검수용 게임플레이 샘플(C0-FR-01).")]
+        [SerializeField] DialogueSequence gameplaySample;
+        [Tooltip("지연 시작 모드의 지연 시간 s(개발 도구 전용).")]
+        [SerializeField] float delayedStartSeconds = 3f;
         [Tooltip("시작할 때 진단 표시를 켤지.")]
         [SerializeField] bool showOverlay = true;
 
@@ -25,6 +36,9 @@ namespace AlicesLastHope.Dev
         readonly object suspendToken = new DevToken("Dev recovery suspend");
         GUIStyle style;
         string lastAction = "-";
+        bool delayedStart;
+        DialogueSequence pendingSample;
+        float pendingTime;
 
         sealed class DevToken
         {
@@ -50,12 +64,19 @@ namespace AlicesLastHope.Dev
 
         void OnDisable()
         {
+            pendingSample = null;
             if (Gate != null) { Gate.Unblock(blockA); Gate.Unblock(blockB); }
             if (recovery != null) recovery.Resume(suspendToken);
         }
 
         void Update()
         {
+            if (pendingSample != null && Time.unscaledTime >= pendingTime)
+            {
+                var sample = pendingSample;
+                pendingSample = null;
+                PlaySample(sample);
+            }
             var k = Keyboard.current;
             if (k == null) return;
             if (!(k.leftCtrlKey.isPressed || k.rightCtrlKey.isPressed)) return;
@@ -67,6 +88,29 @@ namespace AlicesLastHope.Dev
             if (k.f7Key.wasPressedThisFrame) DropOffMap(200f);
             if (k.f8Key.wasPressedThisFrame) ToggleSuspend();
             if (k.f9Key.wasPressedThisFrame) MarkProgress();
+            if (k.f10Key.wasPressedThisFrame) RequestSample(cutsceneSample);
+            if (k.f11Key.wasPressedThisFrame) RequestSample(gameplaySample);
+            if (k.f12Key.wasPressedThisFrame)
+            {
+                delayedStart = !delayedStart;
+                lastAction = $"dialogue delayed start ({delayedStartSeconds:F0}s) -> {(delayedStart ? "ON" : "OFF")}";
+            }
+        }
+
+        void RequestSample(DialogueSequence sample)
+        {
+            if (sample == null || dialogueRunner == null) { lastAction = "dialogue sample not configured"; return; }
+            if (!delayedStart) { PlaySample(sample); return; }
+            pendingSample = sample;
+            pendingTime = Time.unscaledTime + Mathf.Max(0f, delayedStartSeconds);
+            lastAction = $"{sample.sequenceId} starts in {delayedStartSeconds:F0}s";
+        }
+
+        void PlaySample(DialogueSequence sample)
+        {
+            if (dialogueRunner == null || sample == null) return;
+            bool ok = dialogueRunner.Play(sample, sample.defaultMode, reason => lastAction = $"{sample.sequenceId} ended: {reason}");
+            lastAction = ok ? $"{sample.sequenceId} playing ({sample.defaultMode})" : $"{sample.sequenceId} rejected: {dialogueRunner.LastError}";
         }
 
         public void ToggleBlock(object token)
@@ -146,11 +190,19 @@ namespace AlicesLastHope.Dev
                     $"{(recovery.LastFallbackReason != null ? " (" + recovery.LastFallbackReason + ")" : "")}\n" +
                     (recovery.HasFailed ? $"<color=#ff8080>FAILED: {recovery.LastFailure}</color>\n" : "");
             }
+            if (dialogueRunner != null)
+            {
+                var line = dialogueRunner.CurrentLine;
+                text += $"Dialogue: {dialogueRunner.State}{(dialogueRunner.IsPlaying ? $" {dialogueRunner.CurrentMode} line {dialogueRunner.LineIndex} ({line?.id}) chars {dialogueRunner.VisibleCharacters}" : "")}" +
+                        $"   advance suppressed: {(dialogueRunner.AdvanceSuppressed ? "YES" : "no")}   delayed start: {(delayedStart ? "ON" : "off")}{(pendingSample != null ? $" ({pendingTime - Time.unscaledTime:F1}s)" : "")}\n";
+            }
             text +=
                 $"Last dev action: {lastAction}\n" +
-                "Ctrl+F2/F3 block A/B · F5 restart · F6 fall off map · F7 high fall · F8 suspend recovery · F9 set progress";
+                "Ctrl+F2/F3 block A/B · F5 restart · F6 fall off map · F7 high fall · F8 suspend recovery · F9 set progress\n" +
+                "Ctrl+F10 cutscene sample · F11 gameplay sample · F12 delayed start";
             var size = style.CalcSize(new GUIContent(text));
-            GUI.Box(new Rect(10f, Screen.height - size.y - 10f, size.x + 8f, size.y), text, style);
+            // 대사창(화면 아래 가운데)을 가리지 않도록 왼쪽 위에 그린다.
+            GUI.Box(new Rect(10f, 10f, size.x + 8f, size.y), text, style);
         }
     }
 }

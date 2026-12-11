@@ -109,6 +109,12 @@
 - **직접 플레이**: 테스트용 개발 씬 또는 초원에서 샘플 시퀀스 재생, 타자 속도·자동 시간 체감(Q-040).
 - **기획 확인**: Q-039, Q-040, Q-049.
 - **PR**: `feat: add dialogue runner with typewriter and temporary dialogue ui`.
+- **진행 상태 (2026-12-12)**: **구현·검수 완료.** PR #13에서 사용자 직접 플레이 검수 17/17(락온 회귀 1항목은 Unity Editor `LockOnTest`에서 5가지 조작 확인, 18개 구역 전체 아님), 독립 교차 검토(ChatGPT·Claude, 병합 전 필수 수정 없음), EditMode 132/132, PlayMode 318/319(기존 락온 간헐 실패 1건, 전체 통과 아님)를 거쳐 사용자 승인으로 병합. 검수 커밋 `b7fc79b`, 빌드 `_Verification/Chapter0Step2/WindowsDevBuild_b7fc79b`(저장소 밖). 검수 결과와 남은 기술 부채는 [대사 시스템 검증 결과](../Systems/Dialogue.md#검증-결과-pr-13-2026-12-12)에 있다. 구조, 키, 테스트, 한계는 [공통 대사 시스템과 대화 UI](../Systems/Dialogue.md)에 있다. PR 제목은 요청대로 `feat: add reusable dialogue system and dialogue UI`.
+  - TD-02 분할(DD-043, C-1 A안): 이번 단계는 `Dialogue/Advance`(Space, 게임패드 남쪽 버튼)만 추가했다. `Player/Objective`(T)와 Interact F 변경은 각 단계에서 한다.
+  - 폰트(DD-044, B안): 계획의 "원본 TTF" 대신 Noto CJK 공식 저장소 `Sans2.004`의 SubsetOTF/KR Regular·Bold(정적 OTF)와 태그의 LICENSE를 썼다. TMP Essential Resources를 함께 가져왔다(Examples & Extras 제외).
+  - 계획과 달라진 점: 화면 페이드 시간은 대사 수치와 분리해 `FadeTuning`에 두었다(Q-066). 낙하 복구 페이드를 이번 단계에서 연결했고 `FallRecovery`에 취소 알림(`RecoveryCancelled`)을 추가했다. SPACE 안내 구간(T-02)은 줄 데이터 `showAdvanceHint`로 표현하고 실제 오프닝 구간 적용은 3단계에서 한다. 표시 문장 분리(Q-063), 음성 교체(Q-064), 게임플레이 수동 줄 거부(Q-065)를 새 질문으로 기록했다.
+  - 실제 오프닝 시퀀스·자동 시작·OpeningSeen 연결은 하지 않았다(3단계).
+  - 교차 검토 반영(2026-12-12): 대사 외부 이벤트·onEnded 구독자 예외 격리와 입력 제한 토큰 보호(게이트 `Released`·`BlockStarted` 재진입 포함), 비활성 `ScreenFader`의 암전 요청 거부. 3·7단계에 페이더·낙하 복구 연결 규칙을 추가했다(Q-067).
 
 ### 3단계 — 오프닝 대화와 임시 화면 전환
 
@@ -123,6 +129,8 @@
 - **직접 플레이**: 처음부터 실행해 오프닝 전체 진행, 마지막 대사 뒤 바로 점프 키 연타.
 - **기획 확인**: Q-041(연출 범위).
 - **PR**: `feat: add chapter 0 opening dialogue with temporary blackout transition`.
+- **2단계에서 넘어온 기술 부채(3단계 처리)**: (A) `DialogueRunner` 내부 예외(UI·음성) 시 상태 기계가 `Typing`으로 남을 수 있는 경로 검토·최소 수정·회귀 테스트, 새 재생을 손상시키지 않는지 확인. (B) 기존 락온 간헐 테스트 원인 조사는 **3단계 착수 전**. (C) 비활성 페이더 + 낙하 복구 통합 회귀 테스트(페이더 연결 작업 때). 상세는 [대사 시스템 기술 부채](../Systems/Dialogue.md#기술-부채-2단계-최종-검수).
+- **페이더·낙하 복구 연결 규칙(필수, 2단계 교차 검토)**: 화면을 제어하는 동안 연출 소유자로 `FallRecovery.Suspend(owner)`를 암전 시작 **전에** 얻고, 종료·중단·실패·씬 생명주기 정리에서 자기 소유권만 `Resume`한다. `Suspend`가 진행 중인 복구를 취소한다고 가정하지 않으며, 진행 중인 복구와의 충돌 정책을 이 단계에서 정하고 자동 테스트로 검증한다(Q-067, [대사 시스템](../Systems/Dialogue.md#페이더-공유와-낙하-복구-37단계-필수-연결-규칙)). 대사 종료 처리는 `Play`의 false 반환이 아니라 onEnded·`SequenceEnded`에서만 한다.
 
 ### 4단계 — 목표 UI와 이동 튜토리얼
 
@@ -176,6 +184,8 @@
 - **직접 플레이**: 숲 들어가며 대사 시점, 빠르게 달려 숲 대사 중 F 누르기.
 - **기획 확인**: Q-045, Q-048.
 - **PR**: `feat: add forest entry line and rabbit hole entry sequence`.
+- **2단계에서 넘어온 기술 부채**: 3단계에서 처리하지 않았다면 비활성 페이더 + 낙하 복구 통합 회귀 테스트(C)를 토끼굴 페이더 연결 때 추가한다.
+- **페이더·낙하 복구 연결 규칙(필수, 2단계 교차 검토)**: 화면을 제어하는 동안 연출 소유자로 `FallRecovery.Suspend(owner)`를 암전 시작 **전에** 얻고, 종료·중단·실패·씬 생명주기 정리에서 자기 소유권만 `Resume`한다. `Suspend`가 진행 중인 복구를 취소한다고 가정하지 않으며, 진행 중인 복구와의 충돌 정책을 이 단계에서 정하고 자동 테스트로 검증한다(Q-067, [대사 시스템](../Systems/Dialogue.md#페이더-공유와-낙하-복구-37단계-필수-연결-규칙)). 대사 종료 처리는 `Play`의 false 반환이 아니라 onEnded·`SequenceEnded`에서만 한다.
 
 ### 8단계 — 거인의 방 통합과 스테이지 전환
 
@@ -239,5 +249,7 @@
 
 - 최종 앨리스 모델은 165cm 기준(DD-028), 카메라 회전 중심 1.2m 개발 기준 유지(DD-029).
 - Q-035, Q-037, Q-038은 최종 모델 적용 시 재검증.
-- 실제 입력 락온 테스트(`RealInputActions_MiddleButtonAndWheel_DriveLockOn`) 간헐 실패는 미해결 상태로 추적.
+- 실제 입력 락온 테스트(`RealInputActions_MiddleButtonAndWheel_DriveLockOn`) 간헐 실패는 미해결 상태로 추적. 2단계(PR #13)에서 전체 실행 2회 모두 실패해 빈도가 높아졌으므로 3단계 착수 전에 원인을 조사한다([락온 시스템 추적 사항](../Systems/LockOnSystem.md)).
+- 2단계 기술 부채 A(`DialogueRunner` 내부 예외 경로, 3단계), C(비활성 페이더 + 낙하 복구 통합 테스트, 3·7단계), 환경 미해결(Licensing Client 서명 검증 메시지, 원인 미확인): [대사 시스템 기술 부채](../Systems/Dialogue.md#기술-부채-2단계-최종-검수).
+- Q-060(실제 컷신 연결 전 락온 차단 소유권), Q-061(개발 도구·샘플 출시 전 정리), Q-063(오프닝 대사 데이터 작성 전 원문 분리 규칙), Q-064~Q-066(임시 정책·수치), Q-067(진행 중 복구와 연출 충돌 정책)은 미결 유지.
 - PR #10 이후 Windows 빌드는 아직 실행하지 않았다.
