@@ -89,10 +89,16 @@ namespace AlicesLastHope.GameFlow
 
         void Awake()
         {
-            if (!GameSessionState.OpeningSeen && opening != null && opening.Prepare())
+            if (!GameSessionState.OpeningSeen && opening != null)
             {
-                StartMode = Chapter0StartMode.Opening;
-                return;
+                // 이 Prepare 도중 처리기가 오프닝을 끈 경우(Idle → Aborted)도 오프닝 경로로 둔다: Start에서 Begin이 실패하고
+                // Aborted 계약대로 게임플레이를 시작하지 않는다. 그 밖의 거부(비활성 등)는 기존처럼 Direct.
+                bool wasIdle = opening.State == Chapter0OpeningState.Idle;
+                if (opening.Prepare() || (wasIdle && opening.State == Chapter0OpeningState.Aborted))
+                {
+                    StartMode = Chapter0StartMode.Opening;
+                    return;
+                }
             }
             if (!GameSessionState.OpeningSeen)
                 Debug.LogWarning("[Chapter0Director] Opening not seen but no usable Chapter0Opening; starting directly.", this);

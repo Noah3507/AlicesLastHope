@@ -43,7 +43,7 @@ namespace AlicesLastHope.GameFlow
     }
 
     /// <summary>
-    /// 챕터 0 임시 오프닝(3단계, DD-043~): 검은 화면 → 오프닝 대사 19줄(기존 대사 UI) → 페이드 인 → 게임플레이.
+    /// 챕터 0 임시 오프닝(3단계, DD-048·DD-051): 검은 화면 → 오프닝 대사 19줄(기존 대사 UI) → 페이드 인 → 게임플레이.
     /// 오프닝 자체의 수명 주기·연출·소유권만 맡는다. 세션 시청 기록·시작 경로 선택·재시작·GameplayStarted는 <see cref="Chapter0Director"/>가 맡는다.
     /// 정식 컷신(Timeline)으로 바꿀 때 이 컴포넌트만 교체하면 되도록 디렉터와의 계약은 Prepare·Begin·종료 콜백뿐이다.
     ///
@@ -128,6 +128,8 @@ namespace AlicesLastHope.GameFlow
         /// <summary>
         /// 오프닝을 준비한다(디렉터의 Awake에서, 첫 렌더링 전에): 자동 복구 중지 → 입력 제한 → 기존 락온 해제 → 복구 중이 아니면 즉시 암전.
         /// 복구가 진행 중이면 그 복구의 페이드를 덮어쓰지 않고 암전은 복구가 끝난 뒤(Begin 이후) 건다. Idle일 때만 받아들인다(한 번만).
+        /// 입력 제한(게이트 BlockStarted)·락온 해제(LockReleased)는 처리기를 동기 호출한다. 처리기가 이 오프닝을 끄면(Aborted) 준비를 멈추고 false:
+        /// 암전·대사·소유권 획득 없이, Abort가 이미 이 오프닝의 소유권만 정리했다. 디렉터는 상태 Aborted를 보고 게임플레이를 시작하지 않는다.
         /// </summary>
         public bool Prepare()
         {
@@ -138,14 +140,34 @@ namespace AlicesLastHope.GameFlow
                 Debug.LogWarning("[Chapter0Opening] " + LastIssue, this);
                 return false;
             }
-            generation++;
+            int gen = ++generation;
             State = Chapter0OpeningState.Prepared;
             Result = Chapter0OpeningResult.None;
             LastIssue = null;
             if (recovery != null) holdsSuspend = recovery.Suspend(this) || recovery.IsSuspendedBy(this);
-            if (inputGate != null) { inputGate.Block(this); holdsGate = inputGate.IsBlockedBy(this); }
-            if (lockOn != null && lockOn.IsLocked) lockOn.ReleaseLock(LockOnReleaseReason.Blocked);
+            if (inputGate != null)
+            {
+                // Block은 소유자를 등록한 뒤 BlockStarted를 동기 호출한다. 그 처리기가 이 오프닝을 끄면 Abort가 이 제한을 풀 수 있도록
+                // 호출 전에 소유 표시를 켜고, 호출 뒤 실제 상태와 맞춘다.
+                holdsGate = true;
+                inputGate.Block(this);
+                if (AbortedDuringPrepare(gen)) return false;
+                holdsGate = inputGate.IsBlockedBy(this);
+            }
+            if (lockOn != null && lockOn.IsLocked)
+            {
+                lockOn.ReleaseLock(LockOnReleaseReason.Blocked); // LockReleased 처리기를 동기 호출한다
+                if (AbortedDuringPrepare(gen)) return false;
+            }
             if (!RecoveryInProgress) TryBlackout();
+            return true;
+        }
+
+        /// <summary>Prepare 도중 동기 처리기가 이 준비를 끝냈는지. 꺼졌는데 아직 중단되지 않았으면 여기서 중단해 소유권을 정리한다.</summary>
+        bool AbortedDuringPrepare(int gen)
+        {
+            if (gen == generation && State == Chapter0OpeningState.Prepared && isActiveAndEnabled) return false;
+            if (gen == generation) Abort("opening became inactive during prepare");
             return true;
         }
 
