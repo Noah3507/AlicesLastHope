@@ -140,6 +140,27 @@ namespace AlicesLastHope.Editor
             if (hole == null) log.AppendLine("Missing " + RabbitHoleSpotName + ": fall recovery has no hazard zone");
             log.AppendLine("GameFlow: Chapter0Director, FallRecovery, GameplayInputGate on Player");
 
+            // 5-2. 공통 대사·HUD(2단계): GameHud 프리팹 인스턴스, 대사 실행기와 음성 AudioSource, 낙하 복구 페이드 어댑터.
+            //      HUD 에셋은 DialogueUiBuilder가 만든다(없으면 여기서 만든다).
+            if (AssetDatabase.LoadAssetAtPath<GameObject>(DialogueUiBuilder.HudPrefabPath) == null) DialogueUiBuilder.BuildAll();
+            var hudGo = (GameObject)PrefabUtility.InstantiatePrefab(AssetDatabase.LoadAssetAtPath<GameObject>(DialogueUiBuilder.HudPrefabPath), scene);
+            var hud = hudGo.GetComponent<AlicesLastHope.UI.GameHud>();
+            var dialogueGo = new GameObject("Dialogue");
+            var voice = dialogueGo.AddComponent<AudioSource>();
+            voice.playOnAwake = false;
+            voice.loop = false;
+            voice.spatialBlend = 0f; // 대사 음성은 2D
+            var runner = dialogueGo.AddComponent<AlicesLastHope.Dialogue.DialogueRunner>();
+            PlayerPrototypeBuilder.SetRef(runner, "tuning", AssetDatabase.LoadAssetAtPath<AlicesLastHope.Dialogue.DialogueTuning>(DialogueUiBuilder.DialogueTuningPath));
+            PlayerPrototypeBuilder.SetRef(runner, "view", hud.DialogueView);
+            PlayerPrototypeBuilder.SetRef(runner, "voiceSource", voice);
+            PlayerPrototypeBuilder.SetRef(runner, "inputGate", gate);
+            var recoveryFade = flow.AddComponent<FallRecoveryFade>();
+            PlayerPrototypeBuilder.SetRef(recoveryFade, "recovery", recovery);
+            PlayerPrototypeBuilder.SetRef(recoveryFade, "fader", hud.ScreenFader);
+            PlayerPrototypeBuilder.SetRef(recoveryFade, "tuning", AssetDatabase.LoadAssetAtPath<AlicesLastHope.UI.FadeTuning>(DialogueUiBuilder.FadeTuningPath));
+            log.AppendLine("HUD: GameHud (DialogueView, ScreenFader), Dialogue (DialogueRunner, AudioSource), FallRecoveryFade on GameFlow");
+
             // 6. 개발용 도구(커서 잠금, 챕터 0 검수 키·진단 표시). 진단 도구는 Editor·Development Build에서만 동작한다.
             var dev = new GameObject("DevTools");
             dev.AddComponent<DevCursorLock>();
@@ -147,6 +168,9 @@ namespace AlicesLastHope.Editor
             PlayerPrototypeBuilder.SetRef(devFlow, "director", director);
             PlayerPrototypeBuilder.SetRef(devFlow, "recovery", recovery);
             PlayerPrototypeBuilder.SetRef(devFlow, "reader", reader);
+            PlayerPrototypeBuilder.SetRef(devFlow, "dialogueRunner", runner);
+            PlayerPrototypeBuilder.SetRef(devFlow, "cutsceneSample", AssetDatabase.LoadAssetAtPath<AlicesLastHope.Dialogue.DialogueSequence>(DialogueUiBuilder.CutsceneSamplePath));
+            PlayerPrototypeBuilder.SetRef(devFlow, "gameplaySample", AssetDatabase.LoadAssetAtPath<AlicesLastHope.Dialogue.DialogueSequence>(DialogueUiBuilder.GameplaySamplePath));
 
             // 7. 성능 측정 지점(실행 인자 -alh-perfbench일 때만 동작). 시작 지점, 흙길 중간, 숲, 토끼굴 앞.
             var bench = dev.AddComponent<DevPerfBenchmark>();
