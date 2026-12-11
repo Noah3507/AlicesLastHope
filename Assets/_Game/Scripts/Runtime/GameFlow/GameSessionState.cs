@@ -25,6 +25,9 @@ namespace AlicesLastHope.GameFlow
             SessionSerial++;
         }
 
+        /// <summary>테스트 전용: 실행 직후 상태로 되돌린다(정적 상태가 테스트 순서에 영향을 주지 않게 TearDown에서 쓴다).</summary>
+        internal static void ResetForTests() => ResetOnLaunch();
+
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ResetOnLaunch()
         {
