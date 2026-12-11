@@ -65,6 +65,8 @@ namespace AlicesLastHope.Player
         public event Action Jumped;
         /// <summary>공중에서 착지한 순간 발생한다.</summary>
         public event Action Landed;
+        /// <summary><see cref="Teleport"/>가 끝난 직후 발생한다. 시각 보정(GroundStepSmoother) 등이 순간 이동 전 상태를 버리는 데 쓴다.</summary>
+        public event Action Teleported;
 
         public PlayerMovementTuning Tuning => tuning;
         public bool IsGrounded => grounded;
@@ -88,6 +90,8 @@ namespace AlicesLastHope.Player
         const float RestingFallSpeed = 0.5f;
         const float RestingDropTolerance = 0.02f;
         public float VerticalVelocity => verticalVelocity;
+        /// <summary>마지막으로 어떤 면(바닥·벽·가파른 면)에도 닿지 않은 채 지난 시간 s. 지상이면 0. 낙하 복구의 자유 낙하 판정에 쓴다.</summary>
+        public float TimeWithoutContact => grounded ? 0f : noContactTime;
         public float FacingYaw => facingYaw;
         public float AirSpeedCap => airSpeedCap;
         /// <summary>마지막으로 시작한 점프의 발 높이(월드 y).</summary>
@@ -126,6 +130,19 @@ namespace AlicesLastHope.Player
 
         const float SlopeLimitInclusiveMargin = 1f;
 
+        /// <summary>
+        /// 아직 Simulate하지 않은 명령의 이동·달리기·점프 입력을 비운다(게임플레이 입력 제한 시작·해제 때). 락온 대상 기준점은 유지한다.
+        /// 속도·공중·접지 상태는 바꾸지 않으므로 달리던 중이면 기존 감속 규칙으로 멈추고, 공중이면 기존 중력으로 착지한다.
+        /// 즉시 정지·속도 초기화가 필요하면 <see cref="Teleport"/>를 쓴다.
+        /// </summary>
+        public void ClearPendingCommand()
+        {
+            command.move = Vector3.zero;
+            command.sprint = false;
+            command.jumpPressed = false;
+            command.lockInput = Vector2.zero;
+        }
+
         /// <summary>다음 Simulate에 쓸 명령. 점프 입력은 다음 Simulate 한 번에서만 처리되고 저장되지 않는다.</summary>
         public void SetCommand(PlayerCommand newCommand)
         {
@@ -153,7 +170,12 @@ namespace AlicesLastHope.Player
         /// </summary>
         public void Simulate(float dt)
         {
-            if (tuning == null || dt <= 0f || !controller.enabled) return;
+            if (tuning == null || dt <= 0f || !controller.enabled)
+            {
+                // 이동을 처리하지 못한 프레임의 점프 입력은 버린다. 남기면 다음에 처리되는 프레임에서 점프 버퍼처럼 동작한다(DD-008).
+                command.jumpPressed = false;
+                return;
+            }
 
             bool jumpPressed = command.jumpPressed;
             command.jumpPressed = false;
@@ -509,6 +531,7 @@ namespace AlicesLastHope.Player
             lastMoveDirection = Quaternion.Euler(0f, yaw, 0f) * Vector3.forward;
             lockForward = lastMoveDirection;
             hasLockMoveLocal = false;
+            Teleported?.Invoke();
         }
     }
 }
