@@ -85,6 +85,11 @@ namespace AlicesLastHope.Dialogue
         /// 예외 격리 대상이 아니다. 실제 게임 코드는 쓰지 않는다.
         /// </summary>
         internal Action<DialogueLine> LineStartFaultForTests;
+        /// <summary>
+        /// 테스트 전용 예외 주입 지점: 정리 경로(Shutdown·EndCurrent·AbandonFailedStart·완료 종료)의 음성 정리("voice")와
+        /// UI 정리("view") 직전에 호출한다. 실제 게임 코드는 쓰지 않는다.
+        /// </summary>
+        internal Action<string> CleanupFaultForTests;
 
         sealed class DialogueGateToken
         {
@@ -117,8 +122,8 @@ namespace AlicesLastHope.Dialogue
         {
             requestCounter++;
             playback.Cancel();
-            StopVoice();
-            if (view != null) view.Hide();
+            StopVoiceForCleanup();
+            HideViewForCleanup();
             ReleaseGate(ref gateToken);
             ReleaseGate(ref pendingEndToken);
             onEnded = null;
@@ -229,8 +234,8 @@ namespace AlicesLastHope.Dialogue
         {
             requestCounter++;
             playback.Cancel();
-            StopVoice();
-            if (view != null) view.Hide();
+            StopVoiceForCleanup();
+            HideViewForCleanup();
             sequence = null;
             onEnded = null;
             var token = gateToken;
@@ -272,8 +277,8 @@ namespace AlicesLastHope.Dialogue
             gateToken = null;
             onEnded = null;
             sequence = null;
-            StopVoice();
-            if (view != null) view.Hide();
+            StopVoiceForCleanup();
+            HideViewForCleanup();
             pendingEnd = (endedSequence, callback);
             playback.Interrupt(); // → OnPlaybackSequenceEnded가 제한을 풀고 외부 이벤트를 보낸다
             ReleaseGate(ref pendingEndToken); // 상태 기계가 이벤트를 보내지 않은 예외적 경우에도 제한이 남지 않게 한다
@@ -352,6 +357,28 @@ namespace AlicesLastHope.Dialogue
             voiceSource.clip = null;
         }
 
+        // 정리 경로의 음성·UI 정리: 각각 따로 예외를 격리한다. 하나가 실패해도 다른 정리와 이후의 참조·토큰·상태 기계 정리,
+        // 종료 이벤트 순서는 그대로 진행한다(예외는 기록만 한다). 정리 경로가 예외로 끊기면 입력 제한 토큰이 남을 수 있다.
+        void StopVoiceForCleanup()
+        {
+            try
+            {
+                CleanupFaultForTests?.Invoke("voice");
+                StopVoice();
+            }
+            catch (Exception e) { Debug.LogException(e, this); }
+        }
+
+        void HideViewForCleanup()
+        {
+            try
+            {
+                CleanupFaultForTests?.Invoke("view");
+                if (view != null) view.Hide();
+            }
+            catch (Exception e) { Debug.LogException(e, this); }
+        }
+
         void PlayVoice(DialogueLine line)
         {
             StopVoice();
@@ -408,8 +435,8 @@ namespace AlicesLastHope.Dialogue
                 callback = onEnded;
                 onEnded = null;
                 sequence = null;
-                StopVoice();
-                if (view != null) view.Hide();
+                StopVoiceForCleanup();
+                HideViewForCleanup();
                 ReleaseGate(ref gateToken);
             }
             else
