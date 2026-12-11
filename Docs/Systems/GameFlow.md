@@ -186,6 +186,18 @@ Editor와 Development Build에서만 동작한다(`Debug.isDebugBuild`가 false�
 | `Tests/PlayMode/Chapter0GameFlowSceneTests.cs` | 실제 초원 씬: 빌더 배치, 재시작, 로드 실패, 로드 요청 전 비활성화 취소, 로드 요청 뒤 중복 로드 없음, 맵 밖 복구, 락온 대상 없는 가운데 버튼 시점 정리, 지면 높이 측정, Q-030 시작 위치 측정 |
 | `Tests/PlayMode/FrameHook*.cs` | 지정 실행 순서로 한 번 동작하는 테스트 도우미 |
 
+### 테스트 대기 시간 원칙
+
+PlayMode 테스트의 `Time.captureDeltaTime`은 `Time.deltaTime`(논리 시간)만 고정한다. `Time.unscaledDeltaTime`, `ScreenFader`(unscaled), `AudioSource` 재생은 실제 시간으로 진행한다. 그래서 실제 프레임 속도가 바뀌면 고정 프레임 수만큼 지난 시점의 실제 경과 시간이 달라진다(2026-12-12, 약 250 fps 환경에서 테스트 4개 실패).
+
+- 실시간 요소(페이드, 음성, 실시간 코루틴)가 끝나야 하는 대기는 고정 프레임 수 대신 **완료 상태**(`IsRecovering == false`, `HasFailed`, `IsPlaying == false` 등)를 기다린다.
+- 대기 상한은 프레임 수나 논리 시간이 아니라 **실제 시간**(`Time.realtimeSinceStartup`)으로 둔다. 상한에 도달하면 복구·게이트 소유자·페이드·음성 상태를 메시지에 넣어 `Assert.Fail`한다.
+- 논리 시간에 대한 단언(예: 음성 자동 줄이 논리 3초 이상)은 그대로 둔다. 실제 시간 하한 단언은 추가하지 않는다.
+- 회전·이동량처럼 프레임 시간에 비례하는 입력을 검증할 때는 `captureDeltaTime`으로 프레임 시간을 고정하고, 이전 값을 `finally`에서 복원한다.
+- 실제 프레임 속도 제한(`Application.targetFrameRate`)은 검증 조건을 바꾸는 진단 용도로만 쓰고, 테스트 통과를 위한 우회로 쓰지 않는다.
+- 적용: `Chapter0GameFlowSceneTests.RealMap_FallOffMap_RecoversToSafeGround`(실제 시간 상한 6초·3초), `ScreenFadeTests.RecoveryFailure_ClearsScreen`(4초), `DialogueRunnerTests.VoicedAutoLine_EndsOneSecondAfterVoice`(8초), `PlayerCameraTests.Collision_PullInDampingComparison_NeverShowsBehindWall`(프레임 시간 1/60 고정).
+- 남은 위험(수정하지 않음): `ScreenFadeTests`의 `IsRecovering` 대기 3곳은 논리 3초 상한이지만, 그 시점에 남은 실시간 페이드가 없어 위험이 낮다. `Chapter0DialogueSceneTests` 오프닝 샘플은 논리 30초 상한이며 실제 음성이 연결되면 같은 문제가 생길 수 있다. 음성 자동 줄 테스트는 실제 프레임이 약 22 fps보다 느리면 논리 3초(180프레임)를 채우기 전에 실제 시간 상한 8초에 도달한다.
+
 ## 테스트 실행
 
 ### 일괄 실행(batch mode)의 한계
