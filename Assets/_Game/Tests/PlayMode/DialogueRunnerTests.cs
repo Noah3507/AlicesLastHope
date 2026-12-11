@@ -723,6 +723,175 @@ namespace AlicesLastHope.Tests.PlayMode
             yield return Step();
         }
 
+        // ------------------------------------------------------------------ 시작 내부 예외(기술 부채 A)
+        // playback.Start 안(상태 Typing 이후)의 UI·음성 처리 예외를 테스트 전용 internal 주입 지점으로 재현한다.
+
+        void FaultOnce(string tag, System.Action beforeThrow = null)
+        {
+            bool fired = false;
+            runner.LineStartFaultForTests = line =>
+            {
+                if (fired) return;
+                fired = true;
+                beforeThrow?.Invoke();
+                throw new System.InvalidOperationException(tag);
+            };
+        }
+
+        void AssertFailedStartCleaned(string tag, List<DialogueEndReason> ended)
+        {
+            Assert.That(runner.IsPlaying, Is.False, "the failed request leaves no playback");
+            Assert.That(runner.State, Is.EqualTo(DialoguePlaybackState.Idle), "the state machine returns to Idle (not stuck in Typing)");
+            Assert.That(runner.CurrentSequence, Is.Null);
+            Assert.That(runner.LastError, Does.Contain(tag), "LastError explains the failure");
+            Assert.That(view.IsShown, Is.False, "UI hidden");
+            Assert.That(voice.isPlaying, Is.False, "voice stopped");
+            Assert.That(voice.clip, Is.Null);
+            Assert.That(ended, Is.Empty, "no callback for a request whose start failed");
+        }
+
+        [UnityTest]
+        public IEnumerator StartFault_Cutscene_ReturnsFalse_CleansUp_ReleasesOnlyOwnBlock_ThenPlaysAgain()
+        {
+            var other = new object();
+            gate.Block(other);
+            var ended = new List<DialogueEndReason>();
+            var line = M("a", "가나다라마바사");
+            line.voiceClip = Clip(3f);
+            FaultOnce("boom-start-cutscene");
+            events.Clear();
+            LogAssert.Expect(LogType.Exception, Boom("boom-start-cutscene"));
+            Assert.That(runner.Play(Seq(line), DialoguePlayMode.Cutscene, ended.Add), Is.False);
+            AssertFailedStartCleaned("boom-start-cutscene", ended);
+            Assert.That(runner.GateToken, Is.Null);
+            Assert.That(gate.OwnerCount, Is.EqualTo(1), "the failed request's block is released");
+            Assert.That(gate.IsBlockedBy(other), Is.True, "other owners are kept");
+            yield return Step(10);
+            Assert.That(runner.IsPlaying, Is.False, "Update does not tick a half-started playback");
+            Assert.That(ended, Is.Empty);
+            CollectionAssert.DoesNotContain(events, "seq-Completed");
+            CollectionAssert.DoesNotContain(events, "seq-Interrupted");
+
+            runner.LineStartFaultForTests = null;
+            var again = new List<DialogueEndReason>();
+            Assert.That(runner.Play(Seq(M("b", "나")), DialoguePlayMode.Cutscene, again.Add), Is.True, "plays normally after the failure");
+            Assert.That(runner.LastError, Is.Null);
+            yield return Step(10);
+            yield return Tap();
+            CollectionAssert.AreEqual(new[] { DialogueEndReason.Completed }, again);
+            Assert.That(gate.OwnerCount, Is.EqualTo(1));
+            gate.Unblock(other);
+        }
+
+        [UnityTest]
+        public IEnumerator StartFault_Gameplay_ReturnsFalse_CleansUp_ThenPlaysAgain()
+        {
+            var ended = new List<DialogueEndReason>();
+            var line = A("a", "가나다");
+            line.voiceClip = Clip(3f);
+            FaultOnce("boom-start-gameplay");
+            LogAssert.Expect(LogType.Exception, Boom("boom-start-gameplay"));
+            Assert.That(runner.Play(Seq(line), DialoguePlayMode.Gameplay, ended.Add), Is.False);
+            AssertFailedStartCleaned("boom-start-gameplay", ended);
+            Assert.That(gate.IsBlocked, Is.False);
+            yield return Step(10);
+            Assert.That(runner.IsPlaying, Is.False);
+
+            runner.LineStartFaultForTests = null;
+            var again = new List<DialogueEndReason>();
+            Assert.That(runner.Play(Seq(A("b", "나")), DialoguePlayMode.Gameplay, again.Add), Is.True);
+            float limit = Time.realtimeSinceStartup + 10f;
+            while (runner.IsPlaying && Time.realtimeSinceStartup < limit) yield return null;
+            if (runner.IsPlaying) Assert.Fail($"auto line did not end within the real-time cap (state {runner.State})");
+            CollectionAssert.AreEqual(new[] { DialogueEndReason.Completed }, again);
+        }
+
+        [UnityTest]
+        public IEnumerator StartFault_AfterNestedGameplayPlay_NullTokens_NestedPlaybackSurvives()
+        {
+            // 바깥·중첩 요청 모두 Gameplay라 토큰이 둘 다 null이다. 바깥 요청의 정리가 토큰 비교만으로 중첩 재생의 sequence·onEnded를 지우면 안 된다.
+            var outerEnded = new List<DialogueEndReason>();
+            var nestedEnded = new List<DialogueEndReason>();
+            var nested = Seq(A("n", "중첩"));
+            bool nestedAccepted = false;
+            FaultOnce("boom-after-nested", () => nestedAccepted = runner.Play(nested, DialoguePlayMode.Gameplay, nestedEnded.Add));
+            LogAssert.Expect(LogType.Exception, Boom("boom-after-nested"));
+            Assert.That(runner.Play(Seq(A("o", "바깥")), DialoguePlayMode.Gameplay, outerEnded.Add), Is.False, "the outer request failed");
+            Assert.That(nestedAccepted, Is.True);
+            Assert.That(runner.IsPlaying, Is.True, "the nested playback is not cancelled by the outer cleanup");
+            Assert.That(runner.CurrentSequence, Is.SameAs(nested));
+            Assert.That(runner.LineIndex, Is.Zero);
+            Assert.That(view.IsShown, Is.True, "the nested playback's UI is not hidden");
+            Assert.That(view.BodyText.text, Is.EqualTo("중첩"));
+            CollectionAssert.AreEqual(new[] { DialogueEndReason.Interrupted }, outerEnded, "the outer playback was replaced by the nested one (documented contract), never completed");
+            float limit = Time.realtimeSinceStartup + 10f;
+            while (runner.IsPlaying && Time.realtimeSinceStartup < limit) yield return null;
+            if (runner.IsPlaying) Assert.Fail($"nested auto line did not end within the real-time cap (state {runner.State})");
+            CollectionAssert.AreEqual(new[] { DialogueEndReason.Completed }, nestedEnded, "the nested playback's onEnded survived");
+            CollectionAssert.AreEqual(new[] { DialogueEndReason.Interrupted }, outerEnded);
+        }
+
+        [UnityTest]
+        public IEnumerator StartFault_AfterNestedCutscenePlay_NestedKeepsItsBlock()
+        {
+            var other = new object();
+            gate.Block(other);
+            var nestedEnded = new List<DialogueEndReason>();
+            var nested = Seq(M("n", "중첩"));
+            FaultOnce("boom-after-nested-cutscene", () => runner.Play(nested, DialoguePlayMode.Cutscene, nestedEnded.Add));
+            LogAssert.Expect(LogType.Exception, Boom("boom-after-nested-cutscene"));
+            Assert.That(runner.Play(Seq(M("o", "바깥")), DialoguePlayMode.Cutscene), Is.False);
+            Assert.That(runner.CurrentSequence, Is.SameAs(nested));
+            Assert.That(gate.OwnerCount, Is.EqualTo(2), "only the nested playback's block and the other owner remain");
+            Assert.That(gate.IsBlockedBy(runner.GateToken), Is.True);
+            Assert.That(gate.IsBlockedBy(other), Is.True);
+            Assert.That(runner.LastError, Is.Null, "the outer failure does not overwrite the winning nested request's diagnostic state");
+            yield return Step(10);
+            yield return Tap();
+            CollectionAssert.AreEqual(new[] { DialogueEndReason.Completed }, nestedEnded);
+            Assert.That(gate.OwnerCount, Is.EqualTo(1));
+            gate.Unblock(other);
+        }
+
+        [UnityTest]
+        public IEnumerator StartFault_ReleasedHandlerStartsNewPlay_DuringFailedCleanup_NewPlaybackSurvives()
+        {
+            var second = Seq(M("b", "둘째"));
+            var secondEnded = new List<DialogueEndReason>();
+            var failedEnded = new List<DialogueEndReason>();
+            bool fired = false;
+            bool secondAccepted = false;
+            void OnReleased()
+            {
+                if (fired) return;
+                fired = true;
+                secondAccepted = runner.Play(second, DialoguePlayMode.Cutscene, secondEnded.Add);
+            }
+            FaultOnce("boom-released");
+            gate.Released += OnReleased;
+            try
+            {
+                LogAssert.Expect(LogType.Exception, Boom("boom-released"));
+                Assert.That(runner.Play(Seq(M("a", "첫째")), DialoguePlayMode.Cutscene, failedEnded.Add), Is.False);
+                Assert.That(fired, Is.True, "releasing the failed request's block raised Released");
+                Assert.That(secondAccepted, Is.True);
+                Assert.That(runner.IsPlaying, Is.True, "the playback started from Released survives the outer cleanup");
+                Assert.That(runner.CurrentSequence, Is.SameAs(second));
+                Assert.That(gate.OwnerCount, Is.EqualTo(1));
+                Assert.That(gate.IsBlockedBy(runner.GateToken), Is.True);
+                Assert.That(view.IsShown, Is.True);
+                Assert.That(view.BodyText.text, Is.EqualTo("둘째"));
+                Assert.That(failedEnded, Is.Empty);
+                yield return Step(10);
+                Assert.That(runner.IsPlaying, Is.True);
+                yield return Tap();
+                CollectionAssert.AreEqual(new[] { DialogueEndReason.Completed }, secondEnded);
+                Assert.That(gate.IsBlocked, Is.False);
+                Assert.That(failedEnded, Is.Empty);
+            }
+            finally { gate.Released -= OnReleased; }
+        }
+
         // ------------------------------------------------------------------ 음성·시간
 
         AudioClip Clip(float seconds)
