@@ -1,0 +1,236 @@
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Text.RegularExpressions;
+using AlicesLastHope.Dialogue;
+using AlicesLastHope.Editor;
+using AlicesLastHope.UI;
+using NUnit.Framework;
+using TMPro;
+using UnityEditor;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.TextCore.LowLevel;
+using UnityEngine.UI;
+
+namespace AlicesLastHope.Tests.EditMode
+{
+    /// <summary>2단계 대사 에셋 검증: 입력 액션 범위(C-1 A안), 폰트·글리프(DD-039), HUD 프리팹 구조, 개발 샘플 원문 보존.</summary>
+    public sealed class DialogueAssetTests
+    {
+        const string ActionsPath = "Assets/InputSystem_Actions.inputactions";
+        const string SpecPath = "Docs/Story/Chapter0_Spec.md";
+
+        static InputActionAsset LoadActions() => AssetDatabase.LoadAssetAtPath<InputActionAsset>(ActionsPath);
+
+        [Test]
+        public void DialogueAdvance_IsAButton_BoundToSpaceAndGamepadSouth()
+        {
+            var asset = LoadActions();
+            var map = asset.FindActionMap("Dialogue", true);
+            Assert.That(map.actions.Count, Is.EqualTo(1), "only Dialogue/Advance is added in step 2 (C-1 A)");
+            var advance = map.FindAction("Advance", true);
+            Assert.That(advance.type, Is.EqualTo(InputActionType.Button));
+            Assert.That(advance.interactions, Is.Empty);
+            Assert.That(advance.processors, Is.Empty);
+            var paths = advance.bindings.Select(b => b.path).ToArray();
+            CollectionAssert.AreEquivalent(new[] { "<Keyboard>/space", "<Gamepad>/buttonSouth" }, paths);
+            Assert.That(advance.bindings.First(b => b.path == "<Keyboard>/space").groups, Is.EqualTo("Keyboard&Mouse"));
+            Assert.That(advance.bindings.First(b => b.path == "<Gamepad>/buttonSouth").groups, Is.EqualTo("Gamepad"));
+        }
+
+        [Test]
+        public void ExistingPlayerAndUiMaps_AreUnchanged()
+        {
+            var asset = LoadActions();
+            CollectionAssert.AreEqual(new[] { "Player", "UI", "Dialogue" }, asset.actionMaps.Select(m => m.name).ToArray());
+            var player = asset.FindActionMap("Player", true);
+            Assert.That(player.id.ToString(), Is.EqualTo("df70fa95-8a34-4494-b137-73ab6b9c7d37"));
+            Assert.That(asset.FindActionMap("UI", true).id.ToString(), Is.EqualTo("272f6d14-89ba-496f-b7ff-215263d3219f"));
+            CollectionAssert.AreEqual(
+                new[] { "Move", "Look", "Attack", "Interact", "Crouch", "Jump", "Previous", "Next", "Sprint", "RecenterCamera", "SwitchTarget" },
+                player.actions.Select(a => a.name).ToArray(), "no Objective / T or F interaction yet (later steps)");
+            var jump = player.FindAction("Jump", true);
+            Assert.That(jump.id.ToString(), Is.EqualTo("f1ba0d36-48eb-4cd5-b651-1c94a6531f70"));
+            Assert.That(jump.bindings.Select(b => b.path), Does.Contain("<Keyboard>/space"));
+            var interact = player.FindAction("Interact", true);
+            Assert.That(interact.interactions, Does.Contain("Hold"));
+            Assert.That(interact.bindings.Select(b => b.path), Does.Contain("<Keyboard>/e"));
+            Assert.That(interact.bindings.Select(b => b.path), Has.None.EqualTo("<Keyboard>/f"));
+            CollectionAssert.AreEqual(new[] { "Keyboard&Mouse", "Gamepad", "Touch", "Joystick", "XR" }, asset.controlSchemes.Select(s => s.name).ToArray());
+        }
+
+        [Test]
+        public void InputActionsFile_AppendsDialogueMapAfterUi()
+        {
+            // 새 맵은 UI 맵 뒤에만 추가한다(기존 맵의 ID·바인딩 보존은 위 테스트와 PR의 JSON 비교로 확인).
+            string text = File.ReadAllText(ActionsPath).Replace("\r\n", "\n");
+            int dialogue = text.IndexOf("\"name\": \"Dialogue\"");
+            int ui = text.IndexOf("\"name\": \"UI\"");
+            Assert.That(dialogue, Is.GreaterThan(ui), "Dialogue map is appended after UI");
+            Assert.That(Regex.Matches(text, "\"name\": \"Advance\"").Count, Is.EqualTo(1));
+        }
+
+        // ---- 원문 추출과 글리프 ----
+
+        /// <summary>기획 원문 표(3.1)의 대사 원문 칸. ID 순서대로.</summary>
+        static List<(string id, string original)> ExtractSpecLines()
+        {
+            Assert.That(File.Exists(SpecPath), Is.True, SpecPath);
+            var rows = new List<(string, string)>();
+            foreach (var line in File.ReadAllLines(SpecPath, Encoding.UTF8))
+            {
+                var m = Regex.Match(line, @"^\| (C0-[A-Z]{2}-\d{2}) \| [^|]+ \| (.+) \| [^|]+ \|$");
+                if (m.Success) rows.Add((m.Groups[1].Value, m.Groups[2].Value));
+            }
+            return rows;
+        }
+
+        static readonly string[] UiStrings =
+        {
+            // 기획 원문 UI 문구(3.3, Q-049 원문 그대로) — 이후 단계에서 쓰지만 폰트 범위는 지금 확인한다.
+            "목표: 토끼를 쫒아가자",
+            "F키 상호작용하기",
+            "F키를 눌러 물체와 상호작용할 수 있습니다.",
+            // 이번 단계 임시 UI 문구
+            DialogueUiBuilder.AdvanceHintText,
+            DialogueUiBuilder.AdvanceMarkerText,
+            "앨리스", "흰 토끼", "???",
+        };
+
+        [Test]
+        public void SpecExtraction_Finds25LinesWithExpectedIds()
+        {
+            var rows = ExtractSpecLines();
+            Assert.That(rows.Count, Is.EqualTo(25), "spec says 25 lines (16 manual, 9 auto)");
+            var ids = rows.Select(r => r.id).ToList();
+            Assert.That(ids.Distinct().Count(), Is.EqualTo(25));
+            for (int i = 1; i <= 19; i++) Assert.That(ids, Does.Contain($"C0-OP-{i:00}"));
+            CollectionAssert.IsSubsetOf(new[] { "C0-FR-01", "C0-RH-01", "C0-RH-02", "C0-GR-01", "C0-GR-02", "C0-GR-03" }, ids);
+            Assert.That(rows.All(r => r.original.Trim().Length > 0), Is.True, "no empty extraction");
+            Assert.That(rows.Count(r => r.original.Contains("(SPACE)")), Is.EqualTo(16));
+            Assert.That(rows.Count(r => r.original.Contains("(자동)")), Is.EqualTo(9));
+        }
+
+        [TestCase(DialogueUiBuilder.RegularFontPath)]
+        [TestCase(DialogueUiBuilder.BoldFontPath)]
+        public void NotoSansKr_HasEveryGlyph_InSpecLinesAndUiStrings(string fontPath)
+        {
+            Assert.That(File.Exists(fontPath), Is.True, fontPath);
+            var texts = ExtractSpecLines().Select(r => r.original).Concat(UiStrings).ToList();
+            var codepoints = new SortedSet<int>();
+            foreach (var text in texts)
+                for (int i = 0; i < text.Length; i++)
+                {
+                    int cp = char.ConvertToUtf32(text, i);
+                    if (char.IsSurrogatePair(text, i)) i++;
+                    if (cp < 0x20 || (cp <= 0xFFFF && char.IsWhiteSpace((char)cp))) continue;
+                    codepoints.Add(cp);
+                }
+            Assert.That(codepoints.Count, Is.GreaterThan(150), "extraction sanity check");
+            foreach (int special in new[] { 0x2026, 0x201C, 0x201D, 0x7E, 0x314F, 0xAEA0 }) // … “ ” ~ ㅏ 꺠
+                Assert.That(codepoints, Does.Contain(special), $"U+{special:X4} expected in the source text");
+
+            FontEngine.InitializeFontEngine();
+            Assert.That(FontEngine.LoadFontFace(Path.GetFullPath(fontPath)), Is.EqualTo(FontEngineError.Success));
+            var missing = codepoints.Where(cp => !FontEngine.TryGetGlyphIndex((uint)cp, out uint glyph) || glyph == 0)
+                .Select(cp => $"U+{cp:X4} '{char.ConvertFromUtf32(cp)}'").ToList();
+            Assert.That(missing, Is.Empty, "missing glyphs: " + string.Join(", ", missing));
+        }
+
+        // ---- 폰트 에셋·HUD·샘플 ----
+
+        [TestCase(DialogueUiBuilder.BodyFontAssetPath)]
+        [TestCase(DialogueUiBuilder.TitleFontAssetPath)]
+        public void FontAssets_AreDynamicMultiAtlas_ClearedOnBuild(string path)
+        {
+            var font = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(path);
+            Assert.That(font, Is.Not.Null, path);
+            Assert.That(font.atlasPopulationMode, Is.EqualTo(AtlasPopulationMode.Dynamic));
+            Assert.That(font.isMultiAtlasTexturesEnabled, Is.True);
+            Assert.That(font.atlasWidth, Is.EqualTo(2048));
+            Assert.That(font.atlasHeight, Is.EqualTo(2048));
+            Assert.That(new SerializedObject(font).FindProperty("m_ClearDynamicDataOnBuild").boolValue, Is.True);
+            Assert.That(font.sourceFontFile, Is.Not.Null, "dynamic font keeps its source font for runtime glyphs");
+            Assert.That(font.atlasTextures[0].width, Is.LessThanOrEqualTo(1), "committed asset holds no generated glyph atlas (dynamic data cleared)");
+            Assert.That(font.characterTable.Count, Is.Zero, "committed asset holds no generated characters");
+        }
+
+        [Test]
+        public void UiFontSet_UsesNotoForBodyAndTitle()
+        {
+            var set = AssetDatabase.LoadAssetAtPath<UiFontSet>(DialogueUiBuilder.FontSetPath);
+            Assert.That(set, Is.Not.Null);
+            Assert.That(AssetDatabase.GetAssetPath(set.bodyFont), Is.EqualTo(DialogueUiBuilder.BodyFontAssetPath));
+            Assert.That(AssetDatabase.GetAssetPath(set.titleFont), Is.EqualTo(DialogueUiBuilder.TitleFontAssetPath));
+            Assert.That(TMP_Settings.defaultFontAsset == set.bodyFont || TMP_Settings.defaultFontAsset == set.titleFont, Is.False,
+                "TMP Settings global default font stays as imported (fonts come from UiFontSet)");
+        }
+
+        [Test]
+        public void GameHudPrefab_HasOrderedLayers_AndNoInputReceivers()
+        {
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(DialogueUiBuilder.HudPrefabPath);
+            Assert.That(prefab, Is.Not.Null);
+            var canvas = prefab.GetComponent<Canvas>();
+            Assert.That(canvas.renderMode, Is.EqualTo(RenderMode.ScreenSpaceOverlay));
+            Assert.That(canvas.sortingOrder, Is.GreaterThan(10), "above the lock-on marker canvas (10)");
+            var scaler = prefab.GetComponent<CanvasScaler>();
+            Assert.That(scaler.uiScaleMode, Is.EqualTo(CanvasScaler.ScaleMode.ScaleWithScreenSize));
+            Assert.That(scaler.referenceResolution, Is.EqualTo(new Vector2(1920f, 1080f)));
+            Assert.That(prefab.GetComponentsInChildren<GraphicRaycaster>(true), Is.Empty);
+            Assert.That(prefab.GetComponentsInChildren<Selectable>(true), Is.Empty);
+            Assert.That(prefab.GetComponentsInChildren<UnityEngine.EventSystems.EventSystem>(true), Is.Empty);
+            Assert.That(prefab.GetComponentsInChildren<Graphic>(true).All(g => !g.raycastTarget), Is.True);
+            var hud = prefab.GetComponent<GameHud>();
+            Assert.That(hud.DialogueView, Is.Not.Null);
+            Assert.That(hud.ScreenFader, Is.Not.Null);
+            Assert.That(hud.FontSet, Is.Not.Null);
+            Assert.That(hud.ScreenFader.transform.GetSiblingIndex(), Is.LessThan(hud.DialogueView.transform.GetSiblingIndex()),
+                "dialogue draws above the fader (visible over black)");
+            foreach (var text in prefab.GetComponentsInChildren<TMP_Text>(true))
+            {
+                Assert.That(text.richText, Is.False, text.name + " does not parse original text as rich text");
+                Assert.That(text.font, Is.EqualTo(hud.FontSet.Get(text.GetComponent<UiTextRole>()?.role ?? UiTextRole.Role.Body)), text.name);
+            }
+        }
+
+        [Test]
+        public void DevSamples_KeepSpecTextVerbatim_AndUseExpectedModes()
+        {
+            var spec = ExtractSpecLines().ToDictionary(r => r.id, r => r.original);
+            var cutscene = AssetDatabase.LoadAssetAtPath<DialogueSequence>(DialogueUiBuilder.CutsceneSamplePath);
+            var gameplay = AssetDatabase.LoadAssetAtPath<DialogueSequence>(DialogueUiBuilder.GameplaySamplePath);
+            Assert.That(cutscene.developmentOnly && gameplay.developmentOnly, Is.True);
+            CollectionAssert.AreEqual(new[] { "C0-OP-01", "C0-OP-02", "C0-OP-03", "C0-OP-04" }, cutscene.lines.Select(l => l.id).ToArray());
+            CollectionAssert.AreEqual(new[] { DialogueAdvanceMode.Manual, DialogueAdvanceMode.Manual, DialogueAdvanceMode.Auto, DialogueAdvanceMode.Manual },
+                cutscene.lines.Select(l => l.mode).ToArray());
+            Assert.That(cutscene.defaultMode, Is.EqualTo(DialoguePlayMode.Cutscene));
+            Assert.That(gameplay.lines.Single().id, Is.EqualTo("C0-FR-01"));
+            Assert.That(gameplay.lines.Single().mode, Is.EqualTo(DialogueAdvanceMode.Auto));
+            Assert.That(gameplay.defaultMode, Is.EqualTo(DialoguePlayMode.Gameplay));
+            foreach (var line in cutscene.lines.Concat(gameplay.lines))
+            {
+                Assert.That(line.originalText, Is.EqualTo(spec[line.id]), line.id + " original text is the spec text verbatim");
+                Assert.That(line.originalText, Does.Contain(line.displayText), line.id + " display text is cut from the original (no rewording)");
+                Assert.That(line.displayText, Does.Not.Contain("(SPACE)").And.Not.Contain("(자동)"), line.id);
+            }
+            Assert.That(cutscene.lines[0].speakerDisplayName, Is.EqualTo("???"), "??? is shown as written (Q-049)");
+            Assert.That(cutscene.Validate(DialoguePlayMode.Cutscene, out string e), Is.True, e);
+            Assert.That(gameplay.Validate(DialoguePlayMode.Gameplay, out e), Is.True, e);
+        }
+
+        [Test]
+        public void TuningAssets_HoldTemporaryDefaults()
+        {
+            var dialogue = AssetDatabase.LoadAssetAtPath<DialogueTuning>(DialogueUiBuilder.DialogueTuningPath);
+            Assert.That(dialogue.Validate(out string e), Is.True, e);
+            Assert.That(dialogue.charactersPerSecond, Is.EqualTo(30f));
+            Assert.That(dialogue.voiceTailSeconds, Is.EqualTo(1f));
+            var fade = AssetDatabase.LoadAssetAtPath<FadeTuning>(DialogueUiBuilder.FadeTuningPath);
+            Assert.That(fade.fadeOutSeconds, Is.EqualTo(0.25f));
+            Assert.That(fade.fadeInSeconds, Is.EqualTo(0.25f));
+        }
+    }
+}
