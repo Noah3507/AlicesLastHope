@@ -48,6 +48,8 @@ namespace AlicesLastHope.GameFlow
         FallRecoverySettings runtimeSettings;
         IFallRecoveryTransition transition;
         float sampleTimer;
+        Coroutine recoveryRoutine;
+        int recoveryGeneration; // 비활성화로 취소된 복구 루틴이 이후 단계를 실행하지 않게 하는 세대 번호
 
         public FallRecoverySettings Settings => settings != null ? settings : runtimeSettings != null ? runtimeSettings : (runtimeSettings = FallRecoverySettings.CreateDefault());
         public FallRecoveryMonitor Monitor => monitor;
@@ -174,24 +176,35 @@ namespace AlicesLastHope.GameFlow
         /// <summary>개발 도구·외부 요청으로 즉시 복구한다. 이미 복구 중이면 false.</summary>
         public bool RequestRecovery(FallRecoveryReason reason = FallRecoveryReason.Manual)
         {
-            if (player == null || IsRecovering) return false;
+            if (player == null || IsRecovering || !gameObject.activeInHierarchy) return false;
             BeginRecovery(reason);
-            return true;
+            return IsRecovering;
         }
 
         void BeginRecovery(FallRecoveryReason reason)
         {
+            // GameObject가 비활성이면 코루틴을 시작할 수 없다. 제한만 남지 않게 아무것도 하지 않는다.
+            // (컴포넌트만 꺼진 상태에서 Tick·RequestRecovery로 직접 부르는 경우는 테스트용 경로로 그대로 동작한다.
+            //  OnDisable은 "끄는 순간 진행 중인" 복구를 취소한다.)
+            if (!gameObject.activeInHierarchy)
+            {
+                Debug.LogWarning("[FallRecovery] Recovery ignored: GameObject is inactive.", this);
+                return;
+            }
             IsRecovering = true;
             LastReason = reason;
+            int generation = ++recoveryGeneration;
             if (inputGate != null) inputGate.Block(this);
             if (lockOn != null && lockOn.IsLocked) lockOn.ReleaseLock(LockOnReleaseReason.Blocked);
             RecoveryStarted?.Invoke(reason);
-            StartCoroutine(RecoveryRoutine(reason));
+            // RecoveryStarted 구독자가 이 컴포넌트를 껐다면 OnDisable이 이미 정리했다.
+            if (generation == recoveryGeneration && IsRecovering) recoveryRoutine = StartCoroutine(RecoveryRoutine(reason, generation));
         }
 
-        IEnumerator RecoveryRoutine(FallRecoveryReason reason)
+        IEnumerator RecoveryRoutine(FallRecoveryReason reason, int generation)
         {
             if (transition != null) yield return transition.BeforeTeleport(reason);
+            if (generation != recoveryGeneration) yield break; // 연출 대기 중 취소됨
 
             if (!ChooseTarget(out Vector3 target, out float yaw))
             {
@@ -211,8 +224,10 @@ namespace AlicesLastHope.GameFlow
             RecoveryTeleported?.Invoke(target);
 
             if (transition != null) yield return transition.AfterTeleport();
+            if (generation != recoveryGeneration) yield break;
             float hold = Settings.postRecoveryInputHold;
             if (hold > 0f) yield return new WaitForSeconds(hold);
+            if (generation != recoveryGeneration) yield break;
             EndRecovery();
             RecoveryFinished?.Invoke();
         }
@@ -220,13 +235,19 @@ namespace AlicesLastHope.GameFlow
         void EndRecovery()
         {
             IsRecovering = false;
+            recoveryRoutine = null;
             if (inputGate != null) inputGate.Unblock(this);
         }
 
         void OnDisable()
         {
-            // 복구 대기 중 비활성화·파괴돼도 입력 제한을 남기지 않는다. 다른 시스템의 제한은 그대로 둔다.
-            if (IsRecovering) EndRecovery();
+            // enabled = false만으로는 코루틴이 멈추지 않는다. 진행 중인 복구를 취소하고(이후 순간 이동·RecoveryFinished·RecoveryCount 증가 없음)
+            // 이 복구가 건 입력 제한만 푼다. 다른 시스템의 제한은 그대로 둔다. 이미 끝난 순간 이동은 되돌리지 않는다.
+            // 다시 켜도 이전 루틴은 재개되지 않는다(세대 번호가 바뀌었고 루틴은 멈췄다).
+            if (!IsRecovering) return;
+            recoveryGeneration++;
+            if (recoveryRoutine != null) StopCoroutine(recoveryRoutine);
+            EndRecovery();
         }
 
         /// <summary>안전 위치 → 스폰 순서로 쓸 수 있는 복구 위치를 고른다. 둘 다 안 되면 false와 LastFailure.</summary>
@@ -309,22 +330,37 @@ namespace AlicesLastHope.GameFlow
             const float skin = 0.03f; // 바닥·벽에 닿기만 한 것은 겹침으로 보지 않는다.
             Vector3 bottom = center + Vector3.down * (half - skin);
             Vector3 top = center + Vector3.up * half;
-            int n = Physics.OverlapCapsuleNonAlloc(bottom, top, Mathf.Max(0.01f, radius - skin), OverlapHits, Physics.AllLayers, QueryTriggerInteraction.Ignore);
+            float capsuleRadius = Mathf.Max(0.01f, radius - skin);
+            Collider[] overlaps = OverlapHits;
+            int n = Physics.OverlapCapsuleNonAlloc(bottom, top, capsuleRadius, overlaps, Physics.AllLayers, QueryTriggerInteraction.Ignore);
+            if (n == overlaps.Length)
+            {
+                // 버퍼가 가득 차면 일부 겹침이 빠졌을 수 있다. 드문 경우라 할당하는 전체 조회로 다시 확인한다(잘못된 "비어 있음" 판정 방지).
+                overlaps = Physics.OverlapCapsule(bottom, top, capsuleRadius, Physics.AllLayers, QueryTriggerInteraction.Ignore);
+                n = overlaps.Length;
+            }
             for (int i = 0; i < n; i++)
             {
-                var c = OverlapHits[i];
+                var c = overlaps[i];
                 if (c == null || c == body || c.transform.IsChildOf(player.transform)) continue;
                 problem = "is blocked by " + c.name;
                 return false;
             }
 
             float up = 0.5f;
-            int hits = Physics.RaycastNonAlloc(feet + Vector3.up * up, Vector3.down, ProbeHits, up + Settings.groundProbeDistance, Physics.AllLayers, QueryTriggerInteraction.Ignore);
+            RaycastHit[] probes = ProbeHits;
+            int hits = Physics.RaycastNonAlloc(feet + Vector3.up * up, Vector3.down, probes, up + Settings.groundProbeDistance, Physics.AllLayers, QueryTriggerInteraction.Ignore);
+            if (hits == probes.Length)
+            {
+                // 결과는 거리순이 아니고 가득 차면 가장 가까운 면이 빠졌을 수 있다. 전체 조회로 다시 확인한다.
+                probes = Physics.RaycastAll(feet + Vector3.up * up, Vector3.down, up + Settings.groundProbeDistance, Physics.AllLayers, QueryTriggerInteraction.Ignore);
+                hits = probes.Length;
+            }
             float best = float.MaxValue;
             Vector3 normal = Vector3.zero;
             for (int i = 0; i < hits; i++)
             {
-                var h = ProbeHits[i];
+                var h = probes[i];
                 if (h.collider == body || h.collider.transform.IsChildOf(player.transform)) continue;
                 if (h.distance < best) { best = h.distance; normal = h.normal; }
             }
