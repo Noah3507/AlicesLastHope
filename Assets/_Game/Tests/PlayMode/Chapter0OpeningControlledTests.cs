@@ -91,6 +91,7 @@ namespace AlicesLastHope.Tests.PlayMode
             Time.captureDeltaTime = 0f;
             Time.timeScale = 1f;
             TearDownWorld();
+            GameSessionState.ResetForTests();
             yield return null;
         }
 
@@ -262,6 +263,119 @@ namespace AlicesLastHope.Tests.PlayMode
             Assert.That(lockOn.IsLocked, Is.False, "Prepare releases the existing lock (Blocked)");
             opening.enabled = false;
             Assert.That(target != null, Is.True);
+        }
+
+        // ------------------------------------------------------------------ Prepare 재진입(교차 검수 R-1)
+        // Prepare 안의 동기 이벤트(게이트 BlockStarted, 락온 LockReleased) 처리기가 오프닝을 꺼도 자기 소유권이 남지 않고,
+        // 중단된 오프닝이 암전·대사·게임플레이 시작을 진행하지 않아야 한다.
+
+        int gameplayStarts;
+
+        /// <summary>실제 디렉터(Awake에서 Prepare, Start에서 Begin)를 붙인다. 활성화 순간 Awake가 동기로 실행된다.</summary>
+        Chapter0Director MakeDirector()
+        {
+            var go = new GameObject("GameFlow");
+            go.SetActive(false);
+            var director = go.AddComponent<Chapter0Director>();
+            director.SetInputGate(gate);
+            typeof(Chapter0Director).GetField("opening", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).SetValue(director, opening);
+            director.GameplayStarted += () => gameplayStarts++;
+            extras.Add(go);
+            go.SetActive(true);
+            return director;
+        }
+
+        void AssertAbortedDuringPrepare(string why)
+        {
+            Assert.That(opening.State, Is.EqualTo(Chapter0OpeningState.Aborted), why + ": " + Diag());
+            Assert.That(opening.Result, Is.EqualTo(Chapter0OpeningResult.Aborted));
+            Assert.That(gate.IsBlockedBy(opening), Is.False, why + ": the opening's input block is not left behind: " + Diag());
+            Assert.That(recovery.IsSuspendedBy(opening), Is.False, why + ": the opening's suspend is not left behind: " + Diag());
+            Assert.That(opening.HoldsInputBlock || opening.HoldsRecoverySuspend, Is.False, "ownership flags match the real state");
+            Assert.That(fader.Alpha, Is.Zero, why + ": the aborted opening leaves no black screen: " + Diag());
+            Assert.That(opening.Blackout == null || fader.Current != opening.Blackout, Is.True, "no blackout owned by the aborted opening");
+            Assert.That(runner.IsPlaying, Is.False, "no dialogue");
+        }
+
+        IEnumerator AssertNoGameplayStart(Chapter0Director director)
+        {
+            for (int i = 0; i < 10; i++) yield return null;
+            Assert.That(gameplayStarts, Is.Zero, "no GameplayStarted after an aborted opening");
+            Assert.That(director.HasGameplayStarted, Is.False);
+            Assert.That(director.IsGameplayStartPending, Is.False);
+            Assert.That(GameSessionState.OpeningSeen, Is.False, "no opening-seen record");
+            Assert.That(results, Is.Empty);
+            Assert.That(opening.State, Is.EqualTo(Chapter0OpeningState.Aborted), "still aborted (not resumed)");
+            Assert.That(fader.Alpha, Is.Zero);
+            Assert.That(runner.IsPlaying, Is.False);
+        }
+
+        [UnityTest]
+        public IEnumerator R1_BlockStartedHandlerDisablesOpening_DuringPrepare_NoLeak_NoBlackout_NoGameplayStart()
+        {
+            GameSessionState.StartNewGame();
+            gameplayStarts = 0;
+            void OnBlockStarted() => opening.enabled = false;
+            gate.BlockStarted += OnBlockStarted;
+            Chapter0Director director;
+            try { director = MakeDirector(); }
+            finally { gate.BlockStarted -= OnBlockStarted; }
+            AssertAbortedDuringPrepare("BlockStarted re-entry");
+            Assert.That(gate.IsBlocked, Is.False, "nothing else blocks input: " + gate.DescribeOwners());
+            Assert.That(recovery.IsSuspended, Is.False);
+            yield return AssertNoGameplayStart(director);
+        }
+
+        [UnityTest]
+        public IEnumerator R1_LockReleasedHandlerDisablesOpening_DuringPrepare_NoBlackoutRequested()
+        {
+            MakeTarget("Target", new Vector3(0f, 0f, 6f));
+            yield return null;
+            Assert.That(lockOn.TryAcquire(), Is.True, "precondition: a real lock exists");
+            int released = 0;
+            void OnLockReleased(AlicesLastHope.LockOn.LockOnTarget t, AlicesLastHope.LockOn.LockOnReleaseReason r) { released++; opening.enabled = false; }
+            lockOn.LockReleased += OnLockReleased;
+            bool prepared;
+            try { prepared = opening.Prepare(); }
+            finally { lockOn.LockReleased -= OnLockReleased; }
+            Assert.That(released, Is.EqualTo(1), "the lock was released inside Prepare");
+            Assert.That(prepared, Is.False, "an opening aborted inside Prepare is not reported as prepared");
+            AssertAbortedDuringPrepare("LockReleased re-entry");
+            Assert.That(fader.Current, Is.Null, "the aborted opening never requested a blackout");
+            Assert.That(gate.IsBlocked, Is.False);
+            Assert.That(opening.Begin(results.Add), Is.False, "an aborted opening cannot begin");
+            for (int i = 0; i < 5; i++) yield return null;
+            Assert.That(fader.Alpha, Is.Zero);
+            Assert.That(results, Is.Empty);
+        }
+
+        [UnityTest]
+        public IEnumerator R1_AbortDuringPrepare_KeepsOtherOwnersBlockAndSuspend()
+        {
+            GameSessionState.StartNewGame();
+            gameplayStarts = 0;
+            var otherBlock = new object();
+            var otherSuspend = new object();
+            gate.Block(otherBlock);       // 이미 막혀 있어 오프닝의 Block은 BlockStarted를 보내지 않는다
+            recovery.Suspend(otherSuspend);
+            MakeTarget("Target", new Vector3(0f, 0f, 6f));
+            yield return null;
+            Assert.That(lockOn.TryAcquire(), Is.True, "precondition: a real lock exists");
+            void OnLockReleased(AlicesLastHope.LockOn.LockOnTarget t, AlicesLastHope.LockOn.LockOnReleaseReason r) => opening.enabled = false;
+            lockOn.LockReleased += OnLockReleased;
+            Chapter0Director director;
+            try { director = MakeDirector(); }
+            finally { lockOn.LockReleased -= OnLockReleased; }
+            AssertAbortedDuringPrepare("abort with other owners");
+            Assert.That(gate.IsBlockedBy(otherBlock), Is.True, "another owner's block is kept");
+            Assert.That(gate.OwnerCount, Is.EqualTo(1), gate.DescribeOwners());
+            Assert.That(recovery.IsSuspendedBy(otherSuspend), Is.True, "another owner's suspend is kept");
+            Assert.That(recovery.SuspensionCount, Is.EqualTo(1));
+            yield return AssertNoGameplayStart(director);
+            Assert.That(gate.IsBlockedBy(otherBlock), Is.True);
+            Assert.That(recovery.IsSuspendedBy(otherSuspend), Is.True);
+            gate.Unblock(otherBlock);
+            recovery.Resume(otherSuspend);
         }
     }
 }

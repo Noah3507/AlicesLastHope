@@ -690,6 +690,76 @@ namespace AlicesLastHope.Tests.PlayMode
             Assert.That(probe.received, Is.EqualTo(1));
         }
 
+        /// <summary>디렉터(실행 순서 100)의 Start 바로 뒤 같은 프레임에 디렉터를 끈다(필요하면 바로 다시 켠다).</summary>
+        [DefaultExecutionOrder(200)]
+        sealed class DirectorToggleProbe : MonoBehaviour
+        {
+            public Chapter0Director target;
+            public bool reenableSameFrame;
+            public bool toggled;
+            public bool routineAfterToggle; // 끄고(다시 켠) 직후 디렉터에 Direct 대기 코루틴이 있었는지
+            void Start()
+            {
+                if (target == null) return;
+                target.enabled = false;
+                if (reenableSameFrame) target.enabled = true;
+                routineAfterToggle = DirectRoutine(target) != null;
+                toggled = true;
+            }
+        }
+
+        DirectorToggleProbe AddToggleProbe(Chapter0Director d, bool reenableSameFrame)
+        {
+            var go = new GameObject("DirectorToggleProbe");
+            SceneManager.MoveGameObjectToScene(go, d.gameObject.scene);
+            var probe = go.AddComponent<DirectorToggleProbe>();
+            probe.target = d;
+            probe.reenableSameFrame = reenableSameFrame;
+            return probe;
+        }
+
+        static Coroutine DirectRoutine(Chapter0Director d) =>
+            (Coroutine)typeof(Chapter0Director).GetField("directRoutine", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(d);
+
+        [UnityTest]
+        public IEnumerator D_R2_DirectStart_DisabledInStartFrame_OldRoutineStopped_StartsOnceAfterReenable()
+        {
+            DirectorToggleProbe probe = null;
+            onLoadedExtra = d => probe = AddToggleProbe(d, reenableSameFrame: false);
+            yield return Load(openingSeen: true);
+            Assert.That(director.StartMode, Is.EqualTo(Chapter0StartMode.Direct));
+            yield return WaitUntil(() => probe != null && probe.toggled, 5f, "probe toggled the director in its Start frame");
+            Assert.That(director.enabled, Is.False);
+            Assert.That(probe.routineAfterToggle, Is.False, "disabling clears the direct-start routine reference");
+            for (int i = 0; i < 10; i++) yield return null;
+            // enabled = false는 코루틴을 멈추지 않는다. 남은 DirectStart가 비활성 중에 시작 조건을 켜면 안 된다(명시적으로 멈춰야 함).
+            Assert.That(director.IsGameplayStartPending, Is.False, "the stopped DirectStart routine did not keep running while disabled: " + Diag());
+            Assert.That(director.HasGameplayStarted, Is.False);
+            Assert.That(Starts(director), Is.Zero);
+            director.enabled = true;
+            Assert.That(DirectRoutine(director), Is.Not.Null, "re-enabling starts a fresh direct-start wait");
+            Assert.That(director.HasGameplayStarted, Is.False, "Direct still waits one frame after re-enabling");
+            yield return WaitUntil(() => director.HasGameplayStarted, 5f, "direct gameplay start after re-enable");
+            for (int i = 0; i < 10; i++) yield return null;
+            Assert.That(Starts(director), Is.EqualTo(1), "GameplayStarted exactly once");
+            Assert.That(DirectRoutine(director), Is.Null);
+        }
+
+        [UnityTest]
+        public IEnumerator D_R2_DirectStart_DisableAndReenableInSameFrame_StartsExactlyOnce()
+        {
+            DirectorToggleProbe probe = null;
+            onLoadedExtra = d => probe = AddToggleProbe(d, reenableSameFrame: true);
+            yield return Load(openingSeen: true);
+            yield return WaitUntil(() => probe != null && probe.toggled, 5f, "probe toggled the director in its Start frame");
+            Assert.That(director.enabled, Is.True);
+            Assert.That(probe.routineAfterToggle, Is.True, "re-enabling in the same frame starts a fresh direct-start wait");
+            yield return WaitUntil(() => director.HasGameplayStarted, 5f, "direct gameplay start");
+            for (int i = 0; i < 10; i++) yield return null;
+            Assert.That(Starts(director), Is.EqualTo(1), "neither missed nor duplicated");
+            Assert.That(DirectRoutine(director), Is.Null);
+        }
+
         // ================================================================== E. 소유권 및 낙하 복구
 
         [UnityTest]

@@ -892,6 +892,152 @@ namespace AlicesLastHope.Tests.PlayMode
             finally { gate.Released -= OnReleased; }
         }
 
+        // ------------------------------------------------------------------ 정리 중 UI·음성 예외(교차 검수 R-3)
+        // 정리 경로의 음성 정리("voice")·UI 정리("view")에서 예외가 나도 토큰·참조·상태 기계 정리가 끝나야 한다(테스트 전용 internal 주입 지점).
+
+        void CleanupFault(string stage, string tag, int times = 1)
+        {
+            int left = times;
+            runner.CleanupFaultForTests = s =>
+            {
+                if (s != stage || left <= 0) return;
+                left--;
+                throw new System.InvalidOperationException(tag);
+            };
+        }
+
+        [UnityTest]
+        public IEnumerator CleanupFault_StartFaultThenViewHideThrows_PlayReturnsFalse_Idle_NoToken_ThenPlays()
+        {
+            var other = new object();
+            gate.Block(other);
+            var ended = new List<DialogueEndReason>();
+            var line = M("a", "가나다라마바사");
+            line.voiceClip = Clip(3f);
+            FaultOnce("boom-start-r3a");
+            CleanupFault("view", "boom-cleanup-view-r3a");
+            LogAssert.Expect(LogType.Exception, Boom("boom-start-r3a"));
+            LogAssert.Expect(LogType.Exception, Boom("boom-cleanup-view-r3a"));
+            bool played = true;
+            Assert.DoesNotThrow(() => played = runner.Play(Seq(line), DialoguePlayMode.Cutscene, ended.Add), "cleanup exceptions do not escape Play");
+            Assert.That(played, Is.False);
+            Assert.That(runner.State, Is.EqualTo(DialoguePlaybackState.Idle));
+            Assert.That(runner.IsPlaying, Is.False);
+            Assert.That(runner.CurrentSequence, Is.Null);
+            Assert.That(runner.GateToken, Is.Null);
+            Assert.That(gate.OwnerCount, Is.EqualTo(1), "the failed request's block is released even though UI cleanup threw: " + gate.DescribeOwners());
+            Assert.That(gate.IsBlockedBy(other), Is.True, "other owners are kept");
+            Assert.That(voice.clip, Is.Null, "voice cleanup still ran (independent of the UI failure)");
+            Assert.That(ended, Is.Empty);
+            yield return Step(5);
+            Assert.That(runner.IsPlaying, Is.False);
+
+            runner.LineStartFaultForTests = null;
+            runner.CleanupFaultForTests = null;
+            var again = new List<DialogueEndReason>();
+            Assert.That(runner.Play(Seq(M("b", "나")), DialoguePlayMode.Cutscene, again.Add), Is.True, "plays normally afterwards");
+            yield return Step(10);
+            yield return Tap();
+            CollectionAssert.AreEqual(new[] { DialogueEndReason.Completed }, again);
+            Assert.That(gate.OwnerCount, Is.EqualTo(1));
+            gate.Unblock(other);
+        }
+
+        [UnityTest]
+        public IEnumerator CleanupFault_VoiceStopThrowsOnInterrupt_UiRefsAndTokenStillCleaned()
+        {
+            var ended = new List<DialogueEndReason>();
+            var line = M("a", "가나다라마바사아자차카타파하");
+            line.voiceClip = Clip(3f);
+            Assert.That(runner.Play(Seq(line, M("b", "둘째")), DialoguePlayMode.Cutscene, ended.Add), Is.True);
+            var token = runner.GateToken;
+            yield return Step(2);
+            Assert.That(view.IsShown, Is.True);
+            CleanupFault("voice", "boom-cleanup-voice-r3b");
+            LogAssert.Expect(LogType.Exception, Boom("boom-cleanup-voice-r3b"));
+            bool interrupted = false;
+            Assert.DoesNotThrow(() => interrupted = runner.Interrupt(), "a voice cleanup exception does not escape Interrupt");
+            Assert.That(interrupted, Is.True);
+            Assert.That(view.IsShown, Is.False, "UI cleanup still ran");
+            Assert.That(runner.IsPlaying, Is.False);
+            Assert.That(runner.State, Is.EqualTo(DialoguePlaybackState.Ended), "interrupted playback ends the state machine (existing Interrupt contract)");
+            Assert.That(runner.CurrentSequence, Is.Null);
+            Assert.That(runner.GateToken, Is.Null);
+            Assert.That(gate.IsBlockedBy(token), Is.False, "the playback's block is released");
+            Assert.That(gate.IsBlocked, Is.False);
+            CollectionAssert.AreEqual(new[] { DialogueEndReason.Interrupted }, ended, "end event and callback still delivered once");
+            runner.CleanupFaultForTests = null;
+            yield return Step(3);
+            CollectionAssert.AreEqual(new[] { DialogueEndReason.Interrupted }, ended);
+        }
+
+        [UnityTest]
+        public IEnumerator CleanupFault_ShutdownVoiceAndViewThrow_ReleasesOwnBlockOnly()
+        {
+            var other = new object();
+            gate.Block(other);
+            var ended = new List<DialogueEndReason>();
+            var line = M("a", "가나다라마바사");
+            line.voiceClip = Clip(3f);
+            Assert.That(runner.Play(Seq(line), DialoguePlayMode.Cutscene, ended.Add), Is.True);
+            var token = runner.GateToken;
+            yield return Step(2);
+            // 음성·UI 정리가 모두 실패해도 서로의 정리를 막지 않고 토큰은 풀린다.
+            runner.CleanupFaultForTests = s => throw new System.InvalidOperationException("boom-cleanup-" + s + "-r3c");
+            LogAssert.Expect(LogType.Exception, Boom("boom-cleanup-voice-r3c"));
+            LogAssert.Expect(LogType.Exception, Boom("boom-cleanup-view-r3c"));
+            runner.enabled = false;
+            Assert.That(gate.IsBlockedBy(token), Is.False, "the runner's block is released despite both cleanup exceptions: " + gate.DescribeOwners());
+            Assert.That(gate.IsBlockedBy(other), Is.True, "other owners are kept");
+            Assert.That(gate.OwnerCount, Is.EqualTo(1));
+            Assert.That(runner.IsPlaying, Is.False);
+            Assert.That(runner.CurrentSequence, Is.Null);
+            Assert.That(runner.GateToken, Is.Null);
+            Assert.That(ended, Is.Empty, "Shutdown sends no end event (existing contract)");
+            runner.CleanupFaultForTests = null;
+            runner.enabled = true;
+            yield return Step();
+            var again = new List<DialogueEndReason>();
+            Assert.That(runner.Play(Seq(M("b", "나")), DialoguePlayMode.Cutscene, again.Add), Is.True);
+            yield return Step(10);
+            yield return Tap();
+            CollectionAssert.AreEqual(new[] { DialogueEndReason.Completed }, again);
+            Assert.That(gate.OwnerCount, Is.EqualTo(1));
+            gate.Unblock(other);
+        }
+
+        [UnityTest]
+        public IEnumerator CleanupFault_ReplaceWhileViewHideThrows_OldTokenReleased_NewPlaybackStarts()
+        {
+            var firstEnded = new List<DialogueEndReason>();
+            var secondEnded = new List<DialogueEndReason>();
+            Assert.That(runner.Play(Seq(M("a", "가나다라마바사아자차카타파하")), DialoguePlayMode.Cutscene, firstEnded.Add), Is.True);
+            var oldToken = runner.GateToken;
+            yield return Step(2);
+            events.Clear();
+            CleanupFault("view", "boom-cleanup-view-r3d");
+            LogAssert.Expect(LogType.Exception, Boom("boom-cleanup-view-r3d"));
+            var second = Seq(M("b", "둘째"));
+            bool played = false;
+            Assert.DoesNotThrow(() => played = runner.Play(second, DialoguePlayMode.Cutscene, secondEnded.Add));
+            Assert.That(played, Is.True, "the replacement starts: " + runner.LastError);
+            CollectionAssert.AreEqual(new[] { DialogueEndReason.Interrupted }, firstEnded, "the replaced playback ends once with Interrupted");
+            Assert.That(gate.IsBlockedBy(oldToken), Is.False, "the old token is not leaked: " + gate.DescribeOwners());
+            Assert.That(gate.OwnerCount, Is.EqualTo(1));
+            Assert.That(gate.IsBlockedBy(runner.GateToken), Is.True, "the new playback holds its own block");
+            Assert.That(runner.CurrentSequence, Is.SameAs(second));
+            Assert.That(view.IsShown, Is.True);
+            Assert.That(view.BodyText.text, Is.EqualTo("둘째"));
+            int endIndex = events.IndexOf("seq-Interrupted"), startIndex = events.IndexOf("seq+");
+            Assert.That(endIndex, Is.GreaterThanOrEqualTo(0));
+            Assert.That(startIndex, Is.GreaterThan(endIndex), "existing order: old end event before the new start event: " + string.Join(",", events));
+            runner.CleanupFaultForTests = null;
+            yield return Step(10);
+            yield return Tap();
+            CollectionAssert.AreEqual(new[] { DialogueEndReason.Completed }, secondEnded);
+            Assert.That(gate.IsBlocked, Is.False);
+        }
+
         // ------------------------------------------------------------------ 음성·시간
 
         AudioClip Clip(float seconds)
