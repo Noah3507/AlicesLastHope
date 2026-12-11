@@ -22,7 +22,8 @@ namespace AlicesLastHope.Tests.PlayMode
     public sealed class Chapter0GameFlowSceneTests
     {
         const string ScenePath = "Assets/_Game/Scenes/Levels/Chapter0-1_Meadow.unity";
-        const string OutputFolder = "C:/UnityProjects/_Verification/Chapter0Step1/measure";
+        // 프로젝트 폴더의 상위 폴더 아래(저장소 밖). 예: <프로젝트 상위>/_Verification/Chapter0Step1/measure
+        static string OutputFolder => Path.GetFullPath(Path.Combine(Application.dataPath, "..", "..", "_Verification", "Chapter0Step1", "measure"));
         static readonly Vector3 RabbitHoleCenter = new(-33.88f, 0f, -7.44f);
 
         Chapter0Director director;
