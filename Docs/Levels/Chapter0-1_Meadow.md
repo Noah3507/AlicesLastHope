@@ -22,7 +22,7 @@
 - 빌더가 하는 일
   - 삭제: `TEMP_ThirdPersonPlayer`(Starter 플레이어, `PlayerFollowCamera`, `UI_EventSystem`), 루트 `Main Camera`(Brain, AudioListener)
   - 레이어: 투명벽 182개(`Road_InvisibleWalls` 150, `RabbitHole_Wall` 32)만 Ignore Raycast(DD-027)
-  - 추가: `Player.prefab`, `PlayerCameraRig.prefab`(target 연결), `PlayerSpawn_Temp`, `DevTools`(`DevCursorLock`, `DevFallRespawn`, `DevPerfBenchmark`)
+  - 추가: `Player.prefab`, `PlayerCameraRig.prefab`(target 연결), `PlayerSpawn_Temp`, `DevTools`(`DevCursorLock`, `DevChapter0Tools`, `DevPerfBenchmark`). 1단계(2026-12-11)부터 플레이어 인스턴스에 `GameplayInputGate`, `GameFlow` 오브젝트에 `Chapter0Director`와 `FallRecovery`(설정 `Assets/_Game/Data/GameFlow/FallRecoverySettings_Meadow.asset`, 위험 영역 `RabbitHole_Spot`)를 둔다. 이전의 `DevFallRespawn`은 이 씬에서 빠졌다. 이 씬은 Build Settings index 0에 등록된다(DD-042). 자세한 내용은 [게임 진행 기반 시스템](../Systems/GameFlow.md)
   - 맵 모델·재질·나무·지형·잔디·조명·Volume과 경계 배치는 그대로
 - 결과: 활성 카메라 1(MainCamera), CinemachineBrain 1, AudioListener 1, EventSystem 0, PlayerInput 0, 락온 대상 0(테스트 적 없음), 누락 스크립트·프리팹 0, Starter Assets 의존 0.
 - 시작 위치 [임시, Q-030 검토 중 — 조건은 DD-032로 확정: 마을에서 가장 가까운 나무 바로 옆 그늘, 토끼굴 방향, 카메라 등 뒤에서 시작 후 자유. 아래 좌표가 조건에 맞는지는 측정 전]: 아트 마커 `trig_spawn_alice_wake`(38.58, 2.40, −0.99)를 지면으로 내린 (38.58, 2.05, −0.99), 방향은 토끼굴 쪽(yaw −95.1°). 마을 쪽 막힘(x=57)에서 약 18m, Spon tree(36.99, 4.93) 옆이다.

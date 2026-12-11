@@ -44,6 +44,8 @@
 | DD-038 | 챕터 0 진행 상태·복구·UI | [기획 담당자 추가 답변 2026-12-11, 사용자 전달] 스테이지 재시작 시 오프닝을 제외한 진행 상태를 초기화한다. 게임을 완전히 종료한 뒤 새 게임을 시작하면 오프닝을 다시 재생한다. 비정상적인 낙하가 발생하면 안전하게 복구할 수 있어야 한다(복구 방식은 Q-012). UI 디자인은 교체 가능한 임시 디자인으로 구현한다. 필요한 스폰·이벤트·상호작용 위치 마커는 맵 담당자에게 요청할 수 있다. | A-21, A-22, A-25~A-27, Q-012, Q-047 |
 | DD-039 | 임시 UI 한국어 폰트 | [사용자 결정 2026-12-11] 임시 UI의 한국어 폰트로 Noto Sans KR(SIL Open Font License 1.1)을 사용한다. 폰트 원본 파일은 수정·이름 변경 없이 보존하고 라이선스 고지(OFL 전문, 출처, 버전, 해시)를 함께 둔다(`Assets/ThirdParty/Fonts/NotoSansKR/`, 기존 Quaternius 폴더와 같은 방식). UI는 폰트 하나를 직접 참조하지 않고 폰트 설정 데이터 한 곳을 거쳐 최종 UI 폰트로 쉽게 교체할 수 있게 한다. 임포트는 대사 UI 구현 단계(계획 2단계)에서 한다. 빌드 배포 시 OFL 고지를 제3자 고지에 포함한다. | 사용자 승인(PR #11 검토), Q-051 |
 | DD-040 | 저장소 공개 유지와 포함 금지 대상 | [사용자 결정 2026-12-11] AI를 활용한 개발과 독립적인 코드 검수의 편의를 위해 AlicesLastHope 저장소를 Public으로 유지한다. 이미 올라간 기획서(v0.1, 대사 수정본 1210)와 Git 히스토리는 보존하고 강제 push·히스토리 재작성은 하지 않는다. 앞으로 개인정보, 인증 정보(비밀번호·토큰·API 키·라이선스 키 등), 공개 권한이 없는 외부 에셋은 저장소에 포함하지 않는다. 외부 에셋은 공개 재배포가 허용된 라이선스(예: CC0, OFL)만 넣고 라이선스 고지를 함께 둔다. | 사용자 결정, Q-052 |
+| DD-041 | 가상 입력 테스트 환경 | [사용자 승인 2026-12-11, 1단계 D-1 A안] Input System의 InputTestFixture로 가상 키보드·마우스를 만들어 PlayMode 테스트에서 실제 Input Actions 경로를 검증한다. `Packages/manifest.json`에 `"testables": ["com.unity.inputsystem"]`을, PlayMode 테스트 asmdef에 `Unity.InputSystem.TestFramework` 참조를 추가한다. 기존 패키지 버전 변경과 새 런타임 패키지 설치는 포함하지 않는다. 테스트는 프로젝트 전역 Input Actions를 그대로 쓰고, 배치 모드(포커스 없음)에서도 실제 게임과 같은 갱신 경로를 타도록 테스트 동안만 장치 입력을 Game View로 보내고 포커스를 무시한다(InputTestFixture가 종료 시 설정을 되돌린다). testables 때문에 Input System 패키지 자체 테스트도 Test Runner에 보이므로 명령줄 실행은 `--filter "^AlicesLastHope\."`로 프로젝트 테스트만 돌린다. | 사용자 승인(D-1) |
+| DD-042 | 게임 씬 Build Settings 등록과 경로 로드 | [사용자 승인 2026-12-11, 1단계 D-2 A안] 실제 게임 씬 `Assets/_Game/Scenes/Levels/Chapter0-1_Meadow.unity`를 `ProjectSettings/EditorBuildSettings.asset`에 등록한다. 기존 항목(`Assets/Scenes/SampleScene.unity`, Input Actions 설정 객체)은 유지하고 초원 씬을 맨 앞(index 0, 빌드 시작 씬)에 넣는다. Editor, PlayMode 테스트, Windows 빌드는 모두 `StageSceneLoader`로 같은 경로 기반 런타임 로드(`SceneManager.LoadSceneAsync(path)`)를 쓴다. 등록은 `Chapter01SceneBuilder`가 하며, 이미 있으면 그대로 두고 기존 항목을 지우지 않는다. | 사용자 승인(D-2) |
 
 ## 기획 초안
 
@@ -93,3 +95,5 @@
 | DD-038 | Q-012, Q-047 | 진행 상태·복구·UI | 재시작은 오프닝 제외 초기화, 새 게임은 오프닝 재생, 낙하 안전 복구, 임시 UI | 기획 담당자 답변 | 기획 담당자(사용자 전달) | 2026-12-11 | 결정됨(복구 방식·재시작 진입점은 질문) |
 | DD-039 | Q-051 | 임시 UI 한국어 폰트 | Noto Sans KR(OFL 1.1), 원본·라이선스 보존, 폰트 설정 데이터로 교체 가능, 2단계에서 임포트 | 프로젝트에 한글 폰트 없음 | 사용자 | 2026-12-11 | 결정됨 |
 | DD-040 | Q-052 | 저장소 공개 유지 | Public 유지, 기획서·히스토리 보존, 개인정보·인증 정보·공개 권한 없는 외부 에셋 포함 금지 | AI 활용 개발·독립 코드 검수 편의 | 사용자 | 2026-12-11 | 결정됨 |
+| DD-041 | — | 가상 입력 테스트 | InputTestFixture, manifest testables(inputsystem), PlayMode asmdef 참조, 패키지 버전 변경 없음 | 점프 누수·입력 제한을 실제 입력 경로로 검증 | 사용자 | 2026-12-11 | 결정됨 |
+| DD-042 | — | 게임 씬 빌드 등록 | 초원 게임 씬 Build Settings index 0, 기존 항목 유지, 경로 기반 로드 통일 | 재시작과 빌드가 같은 경로를 쓰도록 | 사용자 | 2026-12-11 | 결정됨 |
