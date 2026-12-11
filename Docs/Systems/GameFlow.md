@@ -287,6 +287,16 @@ unity build . --target StandaloneWindows64 --execute-method AlicesLastHope.Edito
 
 ## 검증 결과
 
+### 챕터 0 3단계 자동 검증 (2026-12-12, 사용자 직접 플레이 전)
+
+- 브랜치 `feature/chapter0-step3-opening`, 런타임 최종 커밋 `da68369`(이후 테스트·문서만). 기준 main `105ac13`(EditMode 132, PlayMode 319).
+- 전체 EditMode 144/144. 전체 PlayMode(non-batch Editor) 연속 2회 362/362, 362/362. 신규 PlayMode 43개(오프닝 씬 30, 통제된 구성 6, 대사 실행기 시작 예외 5, 비활성 페이더 복구 2), 신규 EditMode 12개.
+- 기술 부채 A 회귀 테스트는 수정 전 0/5 실패, 수정 후 통과를 확인했다.
+- 씬 빌더·오프닝 데이터 빌더 재실행: 컴파일 오류·경고 0, 데이터 변경 없음, 씬은 fileID 외 동일.
+- Windows Development Build(`01ff420`): 성공, 276MB, 출력 `_Verification/Chapter0Step3/WindowsDevBuild_01ff420`(저장소 밖). 약 35초 실행 후 정상 종료, `Player.log` 오류·예외 0건. 화면과 키 입력은 사용자 직접 플레이로 확인한다.
+- 테스트 실행 중 TMP가 Regular 폰트 에셋에 글꼴 기능 레코드(합자·자간)를 추가해 저장하는 부작용이 있다(글리프·아틀라스는 그대로). 실행 산출물이라 커밋하지 않고 되돌린다.
+
+
 ### 사용자 직접 플레이 검수 (2026-12-11, PR #12 최종 승인)
 
 빌드 `4f5c157`, PR head `8df2aaa`(이후 문서만 변경). 1단계는 구현·검수 완료로 기록한다.
