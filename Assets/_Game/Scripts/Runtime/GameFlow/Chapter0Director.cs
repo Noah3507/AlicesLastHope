@@ -86,7 +86,6 @@ namespace AlicesLastHope.GameFlow
         bool markSeenOnStart;  // 시작 처리 때 시청 기록을 남길지(오프닝 정상 완료)
 
         public void SetInputGate(GameplayInputGate gate) => inputGate = gate;
-        public void SetOpening(Chapter0Opening value) => opening = value;
 
         void Awake()
         {

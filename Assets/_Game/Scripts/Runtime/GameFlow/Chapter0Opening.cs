@@ -111,7 +111,7 @@ namespace AlicesLastHope.GameFlow
         bool RunnerAlive => dialogueRunner != null;
         bool RecoveryInProgress => recovery != null && recovery.IsRecovering;
 
-        public void Configure(DialogueRunner runner, DialogueSequence opening, ScreenFader screenFader, FadeTuning tuning, GameplayInputGate gate,
+        internal void Configure(DialogueRunner runner, DialogueSequence opening, ScreenFader screenFader, FadeTuning tuning, GameplayInputGate gate,
             FallRecovery fallRecovery, PlayerCameraController cameraController, PlayerController playerController, PlayerLockOn playerLockOn)
         {
             dialogueRunner = runner;
