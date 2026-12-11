@@ -455,22 +455,32 @@ namespace AlicesLastHope.Tests.PlayMode
         [UnityTest]
         public IEnumerator Collision_PullInDampingComparison_NeverShowsBehindWall([Values(0f, 0.05f)] float pullIn)
         {
-            cam.SetCollisionPullInTime(pullIn);
-            Wall("SideWall", new Vector3(-2f, 1.5f, 0f), new Vector3(0.4f, 4f, 12f)); // 면 x = -1.8
-            yield return WaitSeconds(0.2f);
-            float minGap = float.MaxValue, maxPull = 0f, prev = CameraDistance;
-            for (int i = 0; i < 90; i++)
+            // 실제 프레임 속도와 무관하게 같은 조건(초당 300도, 프레임 1/60 s, 90프레임 = 450도)을 검증하도록 프레임 시간을 고정한다.
+            float previousCapture = Time.captureDeltaTime;
+            Time.captureDeltaTime = 1f / 60f;
+            try
             {
-                // 빠르게(초당 약 300도) 카메라를 벽 쪽으로 돌린다.
-                cam.AddLookInput(new Vector2(300f * Mathf.Max(Time.deltaTime, 1f / 120f) / cam.EffectiveSensitivity, 0f));
-                yield return null;
-                minGap = Mathf.Min(minGap, unityCamera.transform.position.x - (-1.8f));
-                maxPull = Mathf.Max(maxPull, prev - CameraDistance);
-                prev = CameraDistance;
+                cam.SetCollisionPullInTime(pullIn);
+                Wall("SideWall", new Vector3(-2f, 1.5f, 0f), new Vector3(0.4f, 4f, 12f)); // 면 x = -1.8
+                yield return WaitSeconds(0.2f);
+                float minGap = float.MaxValue, maxPull = 0f, prev = CameraDistance;
+                for (int i = 0; i < 90; i++)
+                {
+                    // 빠르게(초당 300도) 카메라를 벽 쪽으로 돌린다.
+                    cam.AddLookInput(new Vector2(300f * Time.deltaTime / cam.EffectiveSensitivity, 0f));
+                    yield return null;
+                    minGap = Mathf.Min(minGap, unityCamera.transform.position.x - (-1.8f));
+                    maxPull = Mathf.Max(maxPull, prev - CameraDistance);
+                    prev = CameraDistance;
+                }
+                Measure($"pull-in damping {pullIn}s: min camera gap to wall face {minGap:F3}m, max pull-in per frame {maxPull:F3}m");
+                Assert.That(minGap, Is.GreaterThan(0f), "Camera must stay in front of the wall face");
             }
-            Measure($"pull-in damping {pullIn}s: min camera gap to wall face {minGap:F3}m, max pull-in per frame {maxPull:F3}m");
-            Assert.That(minGap, Is.GreaterThan(0f), "Camera must stay in front of the wall face");
-            cam.SetCollisionPullInTime(-1f);
+            finally
+            {
+                if (cam != null) cam.SetCollisionPullInTime(-1f);
+                Time.captureDeltaTime = previousCapture;
+            }
         }
     }
 }
