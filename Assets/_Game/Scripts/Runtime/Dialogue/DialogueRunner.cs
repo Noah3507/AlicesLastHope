@@ -19,6 +19,12 @@ namespace AlicesLastHope.Dialogue
     ///
     /// 이벤트 계약: 정상 완료와 명시적 Interrupt는 SequenceEnded와 Play의 onEnded를 정확히 한 번 보낸다.
     /// OnDisable·OnDestroy(씬 언로드·재시작 포함)의 생명주기 정리와 거부된 Play는 외부 종료 이벤트를 보내지 않는다.
+    ///
+    /// 예외 격리: 외부 이벤트 구독자와 onEnded는 구독자 하나씩 따로 호출하고, 던진 예외는 Debug.LogException으로 남긴 뒤 다음 구독자로 넘어간다.
+    /// 입력 제한·UI·음성·재생 상태 정리는 외부 호출보다 먼저 끝나므로 외부 예외가 정리를 막지 않는다.
+    /// 전달 정책: 시작·줄 이벤트(SequenceStarted·LineStarted·LineCompleted·LineEnded)는 처리기가 다른 재생을 시작하거나 현재 재생을 끝내면
+    /// 그 재생이 더 이상 현재가 아니므로 남은 구독자에게 보내지 않는다. 종료 이벤트(SequenceEnded)와 onEnded는 종료 정보를 지역 변수로 들고
+    /// 모든 구독자에게 끝까지 보낸다(앞 구독자가 새 재생을 시작했으면 뒤 구독자는 새 재생의 시작 이벤트 뒤에 이전 재생의 종료를 받는다).
     /// </summary>
     [DefaultExecutionOrder(0)]
     [DisallowMultipleComponent]
@@ -109,6 +115,7 @@ namespace AlicesLastHope.Dialogue
             StopVoice();
             if (view != null) view.Hide();
             ReleaseGate(ref gateToken);
+            ReleaseGate(ref pendingEndToken);
             onEnded = null;
             sequence = null;
             if (enabledAdvanceHere && advance != null) advance.Disable();
@@ -149,36 +156,54 @@ namespace AlicesLastHope.Dialogue
             int request = ++requestCounter;
             ResolveAdvanceAction();
             object newToken = null;
-            if (mode == DialoguePlayMode.Cutscene)
+            bool handedOver = false; // 새 토큰의 소유권이 이 재생(gateToken 필드)으로 넘어갔는지
+            bool started = false;
+            try
             {
-                newToken = new DialogueGateToken("Dialogue " + Describe(seq));
-                if (inputGate != null) inputGate.Block(newToken); // 이전 재생의 제한을 풀기 전에 건다(제한이 끊기는 프레임 없음)
-            }
+                if (mode == DialoguePlayMode.Cutscene)
+                {
+                    newToken = new DialogueGateToken("Dialogue " + Describe(seq));
+                    // 이전 재생의 제한을 풀기 전에 건다(제한이 끊기는 프레임 없음). 게이트의 BlockStarted 처리기가 다시 Play·Interrupt를 부를 수 있다.
+                    if (inputGate != null) inputGate.Block(newToken);
+                    if (request != requestCounter || !isActiveAndEnabled)
+                        return Reject("superseded by a request made while blocking input");
+                }
 
-            if (playback.IsPlaying) EndCurrent();
-            if (request != requestCounter || !isActiveAndEnabled)
-            {
-                // 이전 재생의 종료 처리기가 다른 요청을 했거나 이 컴포넌트를 껐다. 이 요청은 대체됐다.
-                ReleaseGate(ref newToken);
-                return Reject("superseded by a request made while ending the previous dialogue");
-            }
+                if (playback.IsPlaying) EndCurrent();
+                if (request != requestCounter || !isActiveAndEnabled)
+                {
+                    // 이전 재생의 종료 처리기(또는 게이트 Released 처리기)가 다른 요청을 했거나 이 컴포넌트를 껐다. 이 요청은 대체됐다.
+                    return Reject("superseded by a request made while ending the previous dialogue");
+                }
 
-            sequence = seq;
-            playMode = mode;
-            gateToken = newToken;
-            onEnded = onSequenceEnded;
-            LastError = null;
-            advanceGuard.Arm(); // 시작·교체 때 눌려 있던 진행 입력은 새 진행으로 보지 않는다
-            if (!playback.Start(seq.lines, mode, Tuning, VoiceLength, out error))
-            {
-                // 검사를 통과했으므로 오지 않는 경로. 제한이 남지 않게 정리한다.
-                ReleaseGate(ref gateToken);
-                sequence = null;
-                onEnded = null;
-                return Reject("start failed: " + error);
+                sequence = seq;
+                playMode = mode;
+                gateToken = newToken;
+                handedOver = true;
+                onEnded = onSequenceEnded;
+                LastError = null;
+                advanceGuard.Arm(); // 시작·교체 때 눌려 있던 진행 입력은 새 진행으로 보지 않는다
+                if (!playback.Start(seq.lines, mode, Tuning, VoiceLength, out error))
+                    return Reject("start failed: " + error); // 검사를 통과했으므로 오지 않는 경로. 정리는 finally
+                started = true;
+                // 시작 이벤트 처리기가 이 재생을 중단하거나 다른 재생으로 바꿨으면 false(요청은 받아들여졌지만 더 이상 현재 재생이 아니다).
+                // 이때 이 재생의 SequenceEnded·onEnded는 이미 호출됐을 수 있다(Dialogue.md "Play 반환값").
+                return request == requestCounter;
             }
-            // 시작 이벤트 처리기가 이 재생을 중단하거나 다른 재생으로 바꿨으면 false(요청은 받아들여졌지만 더 이상 현재 재생이 아니다).
-            return request == requestCounter;
+            finally
+            {
+                // 예외·대체·시작 실패로 새 토큰이 재생에 인계되지 못했으면 이 호출이 건 제한만 푼다(다른 재생·다른 소유자의 제한은 건드리지 않음).
+                if (!handedOver)
+                {
+                    ReleaseGate(ref newToken);
+                }
+                else if (!started && ReferenceEquals(gateToken, newToken))
+                {
+                    ReleaseGate(ref gateToken);
+                    sequence = null;
+                    onEnded = null;
+                }
+            }
         }
 
         public bool Play(DialogueSequence seq, Action<DialogueEndReason> onSequenceEnded = null) =>
@@ -202,21 +227,28 @@ namespace AlicesLastHope.Dialogue
 
         static string Describe(DialogueSequence seq) => seq == null ? "(null)" : string.IsNullOrEmpty(seq.sequenceId) ? seq.name : seq.sequenceId;
 
-        /// <summary>현재 재생을 Interrupted로 끝낸다. 음성·UI·제한을 먼저 정리한 뒤 외부 이벤트를 보낸다(교체 때는 새 제한이 이미 걸려 있다).</summary>
+        /// <summary>
+        /// 현재 재생을 Interrupted로 끝낸다. 음성·UI·제한을 먼저 정리한 뒤 외부 이벤트를 보낸다(교체 때는 새 제한이 이미 걸려 있다).
+        /// 제한은 상태 기계를 끝낸 뒤(OnPlaybackSequenceEnded 안에서) 푼다. 제한 해제가 게이트 Released 처리기를 동기 호출하고
+        /// 그 처리기가 새 Play를 부르면, 이미 끝난 재생이라 새 재생이 이 호출에 의해 다시 중단되지 않는다.
+        /// </summary>
         void EndCurrent()
         {
             var endedSequence = sequence;
             var callback = onEnded;
+            pendingEndToken = gateToken;
+            gateToken = null;
             onEnded = null;
             sequence = null;
             StopVoice();
             if (view != null) view.Hide();
-            ReleaseGate(ref gateToken);
             pendingEnd = (endedSequence, callback);
-            playback.Interrupt(); // → OnPlaybackSequenceEnded가 외부 이벤트를 보낸다
+            playback.Interrupt(); // → OnPlaybackSequenceEnded가 제한을 풀고 외부 이벤트를 보낸다
+            ReleaseGate(ref pendingEndToken); // 상태 기계가 이벤트를 보내지 않은 예외적 경우에도 제한이 남지 않게 한다
         }
 
         (DialogueSequence seq, Action<DialogueEndReason> callback) pendingEnd;
+        object pendingEndToken; // EndCurrent가 끝내는 재생의 입력 제한. 상태 기계가 끝난 뒤 푼다
 
         void ReleaseGate(ref object token)
         {
@@ -302,7 +334,7 @@ namespace AlicesLastHope.Dialogue
         void OnPlaybackSequenceStarted()
         {
             if (view != null) view.ShowPanel();
-            SequenceStarted?.Invoke(sequence);
+            RaiseWhileCurrent(SequenceStarted, sequence);
         }
 
         void OnPlaybackLineStarted(int index)
@@ -312,7 +344,7 @@ namespace AlicesLastHope.Dialogue
             if (line == null) return;
             PlayVoice(line);
             if (view != null) view.ShowLine(line.speakerDisplayName, line.displayText, line.mode == DialogueAdvanceMode.Manual, line.showAdvanceHint);
-            LineStarted?.Invoke(seq, index);
+            RaiseWhileCurrent(LineStarted, seq, index);
         }
 
         void OnPlaybackLineCompleted(int index)
@@ -322,7 +354,7 @@ namespace AlicesLastHope.Dialogue
                 view.SetVisibleCharacters(playback.VisibleCharacters);
                 view.SetLineComplete(true);
             }
-            LineCompleted?.Invoke(sequence, index);
+            RaiseWhileCurrent(LineCompleted, sequence, index);
         }
 
         void OnPlaybackLineEnded(int index)
@@ -330,7 +362,7 @@ namespace AlicesLastHope.Dialogue
             var line = sequence != null ? sequence.lines[index] : null;
             // 수동 줄을 넘기면 이전 음성을 멈춘다(임시 규칙, Q-064). 자동 줄은 음성이 끝난 뒤에야 끝난다.
             if (line != null && voiceSource != null && voiceSource.clip == line.voiceClip) StopVoice();
-            LineEnded?.Invoke(sequence, index);
+            RaiseWhileCurrent(LineEnded, sequence, index);
         }
 
         void OnPlaybackSequenceEnded(DialogueEndReason reason)
@@ -350,10 +382,59 @@ namespace AlicesLastHope.Dialogue
             else
             {
                 (endedSequence, callback) = pendingEnd;
+                ReleaseGate(ref pendingEndToken); // 상태 기계가 이미 끝났다(IsPlaying false). Released 처리기가 새 Play를 불러도 안전하다
             }
             pendingEnd = default;
-            SequenceEnded?.Invoke(endedSequence, reason);
-            callback?.Invoke(reason);
+            // 종료 정보는 지역 변수로 들고 모든 구독자와 onEnded에 끝까지 보낸다. 사이에 새 재생이 시작돼도 그 상태를 건드리지 않는다.
+            RaiseAll(SequenceEnded, endedSequence, reason);
+            Invoke(callback, reason);
+        }
+
+        // ---- 외부 호출 예외 격리 ----
+
+        // 시작·줄 이벤트: 구독자 하나씩 호출하고, 처리기가 이 재생을 끝내거나 바꾸면(requestCounter 변경) 남은 구독자에게 보내지 않는다.
+        void RaiseWhileCurrent(Action<DialogueSequence> handlers, DialogueSequence seq)
+        {
+            if (handlers == null) return;
+            int request = requestCounter;
+            foreach (var d in handlers.GetInvocationList())
+            {
+                if (request != requestCounter) return;
+                try { ((Action<DialogueSequence>)d)(seq); }
+                catch (Exception e) { Debug.LogException(e, this); }
+            }
+        }
+
+        void RaiseWhileCurrent(Action<DialogueSequence, int> handlers, DialogueSequence seq, int index)
+        {
+            if (handlers == null) return;
+            int request = requestCounter;
+            foreach (var d in handlers.GetInvocationList())
+            {
+                if (request != requestCounter) return;
+                try { ((Action<DialogueSequence, int>)d)(seq, index); }
+                catch (Exception e) { Debug.LogException(e, this); }
+            }
+        }
+
+        void RaiseAll(Action<DialogueSequence, DialogueEndReason> handlers, DialogueSequence seq, DialogueEndReason reason)
+        {
+            if (handlers == null) return;
+            foreach (var d in handlers.GetInvocationList())
+            {
+                try { ((Action<DialogueSequence, DialogueEndReason>)d)(seq, reason); }
+                catch (Exception e) { Debug.LogException(e, this); }
+            }
+        }
+
+        void Invoke(Action<DialogueEndReason> callback, DialogueEndReason reason)
+        {
+            if (callback == null) return;
+            foreach (var d in callback.GetInvocationList())
+            {
+                try { ((Action<DialogueEndReason>)d)(reason); }
+                catch (Exception e) { Debug.LogException(e, this); }
+            }
         }
     }
 }
