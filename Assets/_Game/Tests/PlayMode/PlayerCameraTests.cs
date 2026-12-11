@@ -58,6 +58,8 @@ namespace AlicesLastHope.Tests.PlayMode
         [TearDown]
         public void TearDown()
         {
+            // 안전망(N-2): 시간 고정 테스트가 자기 try/finally 밖에서 중단돼도 다음 테스트로 고정 프레임 시간이 새지 않게 한다.
+            Time.captureDeltaTime = 0f;
             foreach (var go in extras) if (go != null) Object.Destroy(go);
             extras.Clear();
             Object.Destroy(rig);

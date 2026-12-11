@@ -102,6 +102,55 @@
   - 로드를 요청한 뒤(`IsLoadRequested`)에는 `LoadSceneAsync`를 취소할 수 없다. 비활성화돼도 취소했다고 보고하지 않고, 재시작 상태와 제한을 그대로 둔다. 따라서 다시 켜거나 다시 요청해도 두 번째 로드는 요청되지 않는다. 씬이 바뀌면 디렉터와 게이트가 함께 사라진다.
 - 재시작과 낙하 복구가 겹치면 각자 자기 토큰으로 제한한다. 씬이 다시 로드되면서 복구 컴포넌트가 파괴되고, 진행 중이던 복구는 `OnDisable`에서 취소된다.
 
+## 오프닝과 게임플레이 시작 (챕터 0 3단계)
+
+중간발표용 임시 오프닝(DD-048)이다. 연출은 `Chapter0Opening`, 시작 모드·게임플레이 시작·시청 기록·재시작은 `Chapter0Director`가 맡는다(DD-051). 둘 다 초원 씬의 `GameFlow` 오브젝트에 있고 씬 빌더가 참조를 연결한다.
+
+### 시작 모드
+
+- 디렉터는 `[DefaultExecutionOrder(100)]`로 씬의 다른 컴포넌트(페이더 등)보다 늦게 `Awake`한다. `Awake`에서 `GameSessionState.OpeningSeen`이 false이고 `opening.Prepare()`가 성공하면 `Opening`, 아니면 `Direct`다(미시청인데 오프닝이 없거나 준비에 실패하면 경고).
+- `Prepare()` 재진입(PR #16 교차 검수 R-1): 입력 제한(게이트 `BlockStarted`)과 락온 해제(`LockReleased`)는 처리기를 동기 호출한다. 오프닝은 `Block` 전에 입력 제한 소유 표시를 켜고 호출 뒤 실제 상태와 맞춘다. `Block`·`ReleaseLock` 뒤마다 상태·세대·활성 여부를 확인해, 처리기가 오프닝을 껐으면(Aborted) 암전·대사·소유권 획득 없이 false를 돌려준다. `Abort`가 이미 자기 소유권만 정리했다. 디렉터는 자기 `Prepare` 도중 `Idle` → `Aborted`가 된 경우 오프닝 경로에 남아 `Start`의 `Begin`이 실패하고, Aborted 계약대로 게임플레이 시작·시청 기록이 없다. 그 밖의 `Prepare` 거부(비활성 등)는 기존처럼 Direct다.
+- `Opening`: `Prepare()`가 `Awake`에서 바로 입력 제한(오프닝 소유), `FallRecovery.Suspend`, 기존 락온 해제(`ReleaseLock(Blocked)`)를 얻고, 진행 중인 복구가 없으면 `ScreenFader.SetAlpha(1)`로 암전한다. 첫 렌더링 전에 화면이 검다(자동 테스트 A에서 URP `beginCameraRendering`으로 확인). 페이더가 아직 활성화되지 않아 암전이 거부되면 `Start`의 실행 루틴에서 한 번 더 시도한다(여전히 첫 렌더링 전).
+- `Direct`: `Start` 다음 프레임에 게임플레이를 시작한다(씬의 다른 `Start` 초기화가 끝난 뒤). `enabled = false`는 컴포넌트의 코루틴을 멈추지 않으므로 `OnDisable`이 Direct 대기 코루틴을 직접 멈추고, 다시 켜지면 `OnEnable`이 새 대기를 시작한다(PR #16 교차 검수 R-2). 같은 프레임에 끄고 켜도 대기는 하나이고 `GameplayStarted`는 한 번이다.
+
+### 오프닝 상태 전이 (`Chapter0OpeningState`)
+
+`Idle` → `Prepared`(`Prepare`) → [`WaitingInitialRecovery`: 이미 진행 중인 복구가 끝날 때까지] → `Dialogue`(암전 확인 후 `DialogueRunner.Play(Cutscene)`) → [`WaitingRecovery`: 대사 중 외부 복구가 끝날 때까지] → `FadingIn`(`SnapBehind(player.FacingYaw)` 후 `FadeIn`) → `Completed`(결과 Completed 또는 Abnormal). 비활성화·파괴는 어느 실행 상태에서든 `Aborted`.
+
+- 소유권: 입력 제한과 Suspend는 `Prepare`부터 `Completed`까지 오프닝이 가지며, 대사 실행기의 컷신 제한이 풀린 뒤에도 페이드 인이 끝날 때까지 유지한다. 해제는 `Resume` 다음 `Unblock` 순서이고 자기 소유권만 푼다. 마지막 Space를 누른 채면 기존 점프 누수 방지(게이트 `Released` → `JumpReleaseGuard`)로 점프하지 않는다.
+- 페이드 핸들: 오프닝은 자기 암전 핸들(`Blackout`)과 페이드 인 핸들(`FadeInHandle`)만 다룬다. 페이드 인은 암전이 아직 현재 요청일 때만 시작하고, 정리할 때는 `ReleaseIfCurrent`로 자기 요청일 때만 화면을 푼다. 다른 소유자(낙하 복구 등)의 요청은 덮어쓰지 않는다.
+- 대사 감시: 재생 시작 때 `GateToken`을 기록하고 매 프레임 실행기 파괴·비활성, 다른 재생으로 교체, 외부 복구 시작을 확인한다. 종료 이유가 Completed가 아니면 문제로 기록한다. 외부 복구가 시작되면 자기 대사만 `Interrupt`한다.
+
+### 진행 중인 복구와의 충돌 (Q-067 A안, DD-050)
+
+- 시작 때 복구가 진행 중이면(`FallRecovery.IsRecovering`, 컴포넌트가 꺼진 상태의 외부 요청 복구 포함) 입력 제한·Suspend만 얻고 대사와 암전을 미룬다. 복구가 끝나면 암전 후 정상 진행한다.
+- 대사·페이드 중 외부 `RequestRecovery`(Suspend를 무시함)가 오면 대사를 멈추거나 페이드 인이 교체되고, 복구가 끝난 뒤 Abnormal로 끝낸다. 복구가 끝나기 전에는 게임플레이를 시작하지 않는다.
+
+### 비정상 종료 (DD-054)
+
+- Abnormal: 재생 거부, 실행기 비활성·파괴·중단, 다른 재생으로 교체, 암전 실패(페이더 비활성 등, 대사 없이 바로 종료), 페이드 인 취소(자기 화면을 `ReleaseIfCurrent`), 페이드 인 교체(복구가 있으면 끝날 때까지 대기), 외부 복구. 경고 로그(`LastIssue`)를 남기고 자기 소유권만 정리한 뒤 게임플레이를 시작한다. 시청 기록은 남기지 않는다.
+- Aborted(`OnDisable`·`OnDestroy`): 실행 루틴을 멈추고, 자기 대사만 중단하고, 자기 핸들만 풀고, 소유권을 푼다. 콜백을 부르지 않으므로 게임플레이 시작·시청 기록이 없다. 다시 켜도 재개하지 않고 `Prepare`·`Begin`은 `Idle`·`Prepared`에서만 받는다.
+
+### GameplayStarted 계약 (DD-052)
+
+- `Chapter0Director.GameplayStarted`(`HasGameplayStarted`)는 디렉터마다 최대 한 번이다. 오프닝 결과가 Completed·Abnormal이거나 Direct 대기가 끝나 시작 조건이 갖춰지고, 디렉터가 활성이며, 재시작 중이 아니고, 로드 요청 전일 때만 발생한다. 조건이 안 맞으면 보류(`IsGameplayStartPending`)하고 재시작 실패·취소 뒤나 재활성화 때 처리한다.
+- 구독자마다 예외를 격리해 `Debug.LogException`으로 남긴다. 구독자 안에서 디렉터를 끄거나 재시작을 요청해도 나머지 구독자는 이번 이벤트를 받는다.
+- 4단계 목표 UI와 6단계 흰토끼가 이 이벤트를 시작 신호로 쓴다. `Start`에서 구독해도 놓치지 않는다.
+
+### 재시작과 시청 기록 (DD-053, DD-055)
+
+- `RequestRestart(Chapter0RestartSession)`: `Keep`(기존, Ctrl+F5), `NewGame`(Ctrl+Shift+F5), `MarkOpeningSeen`(Ctrl+Shift+F9). 세션 변경은 `LoadSingle`이 로드 요청을 실제로 접수한 직후에만 적용한다. 거부(중복·비활성)·실패·로드 전 취소는 세션을 바꾸지 않는다.
+- 시청 기록은 Completed로 끝난 오프닝의 디렉터가 실제로 게임플레이를 시작하는 순간에만 남긴다. 완료와 같은 프레임(예: 게이트 `Released` 처리기)에 재시작이 요청되면 기록과 시작을 보류하고, 재시작이 성공하면 새 씬에서 오프닝을 다시 재생한다. 실패하거나 로드 전에 취소되면 보류한 완료를 처리해 기록하고 시작한다.
+- 대사·페이드 인 중 재시작(Ctrl+F5)은 이전 씬의 오프닝이 Aborted로 정리되고 새 씬에서 처음부터 재생한다. 완료 후 재시작은 오프닝을 건너뛰고 진행 상태만 초기화한다.
+
+### 테스트
+
+- `Chapter0OpeningSceneTests`(PlayMode, 실제 초원 씬·실제 Input Actions·InputTestFixture): A 첫 렌더링 암전, B·C 19줄 실제 Space 진행·안내·자동 줄·페이드 중 입력 차단·마지막 Space 유지·점프·이동·시점, D 재시작·경쟁 조건·실패·취소·새 게임·Direct, E 다른 소유자·외부 복구, F 비정상 종료, G 생명주기·구독자, H 개발 키, I 씬 연결. 테스트마다 `StartNewGame`으로 시작하고 `GameSessionState.ResetForTests()`(internal)로 복원한다.
+- `Chapter0OpeningControlledTests`(PlayMode, 통제된 구성): 시작 때 이미 진행 중인 복구(꺼진 컴포넌트 포함), 복구 대기 중 비활성화, 재생 거부, 암전 실패, 기존 락온 해제, `Prepare` 재진입(R1: `BlockStarted`·`LockReleased` 처리기가 오프닝을 끔, 다른 소유자의 제한·Suspend 보존, 실제 디렉터로 GameplayStarted·시청 기록 없음 확인). 테스트 전용 `Chapter0Opening.Configure`는 internal이다.
+- `Chapter0OpeningSceneTests`의 `D_R2_*`: Direct 시작 프레임에 디렉터를 끔(다시 켬)·같은 프레임에 끄고 켬. 실행 순서 200의 테스트 도우미가 디렉터 `Start` 직후에 토글한다.
+- 기존 초원 씬 테스트(`Chapter01MeadowSceneTests`, `Chapter0GameFlowSceneTests`, `Chapter0DialogueSceneTests`, `PlayerScaleComparisonTests`)는 로드 전에 `StartNewGame(); MarkOpeningSeen();`으로 Direct 시작을 명시한다.
+- 씬 빌더 재실행 검증: 재생성한 씬과 커밋된 씬을 fileID를 뺀 객체 종류·이름·스크립트·값 단위로 비교해 같음을 확인했다(빌더는 실행마다 fileID를 새로 만들므로 줄 단위 diff는 생긴다). `Chapter0Opening`은 하나다.
+
 ## 비정상 낙하 복구 (`FallRecovery`)
 
 정상 점프, 경사, 뿌리 사이 통과는 건드리지 않는다. 맵 밖으로 떨어졌거나 아무것에도 닿지 않은 채 오래 떨어질 때만 되돌린다. 진행 상태와 `OpeningSeen`은 바꾸지 않는다.
@@ -166,6 +215,10 @@ Editor와 Development Build에서만 동작한다(`Debug.isDebugBuild`가 false�
 | Ctrl+F7 | 맵 밖 높은 곳으로 이동(+200m, 4초 자유 낙하 복구 재현) |
 | Ctrl+F8 | 자동 복구 중단 켜기/끄기 |
 | Ctrl+F9 | 진행 상태 예시 값 설정(재시작 초기화 확인용) |
+| Ctrl+Shift+F5 | 새 게임으로 재시작: 시청 기록을 지우고 오프닝을 다시 재생한다(3단계, DD-053) |
+| Ctrl+Shift+F9 | 오프닝 시청 처리 후 재시작: 오프닝을 건너뛴다(3단계, DD-053) |
+
+Shift가 눌려 있으면 Ctrl+F5·Ctrl+F9의 기존 동작은 실행하지 않는다. 기능 키가 모두 쓰이고 있어 같은 재시작 계열 F5와 세션·진행 상태 계열 F9에 Shift를 더했다(Alt는 OS·드라이버 단축키와 겹칠 수 있어 쓰지 않음). 오프닝 중에는 Ctrl+F6·F7(맵 밖 이동)과 Ctrl+F10·F11(샘플 대사, 오프닝 대사를 교체함)을 무시하고 진단 표시에 이유를 남기며, 이미 예약된 지연 샘플(Ctrl+F12)은 실행하지 않고 버린다. Ctrl+F5는 오프닝 중에도 동작한다. 진단 표시에 시작 모드, 오프닝 상태·결과·문제, GameplayStarted, 보류 여부가 추가됐다.
 
 진단 표시에는 제한 상태와 소유자, 점프 억제 여부, `OpeningSeen`, 재시작 중 여부, 진행 상태, 안전 위치, 지상·공중 타이머, 발 높이, 중단 소유자 수, 복구 횟수·이유·대체 이유, 실패 상태, 마지막 동작이 나온다.
 
@@ -196,6 +249,7 @@ PlayMode 테스트의 `Time.captureDeltaTime`은 `Time.deltaTime`(논리 시간)
 - 회전·이동량처럼 프레임 시간에 비례하는 입력을 검증할 때는 `captureDeltaTime`으로 프레임 시간을 고정하고, 이전 값을 `finally`에서 복원한다.
 - 실제 프레임 속도 제한(`Application.targetFrameRate`)은 검증 조건을 바꾸는 진단 용도로만 쓰고, 테스트 통과를 위한 우회로 쓰지 않는다.
 - 적용: `Chapter0GameFlowSceneTests.RealMap_FallOffMap_RecoversToSafeGround`(실제 시간 상한 6초·3초), `ScreenFadeTests.RecoveryFailure_ClearsScreen`(4초), `DialogueRunnerTests.VoicedAutoLine_EndsOneSecondAfterVoice`(8초), `PlayerCameraTests.Collision_PullInDampingComparison_NeverShowsBehindWall`(프레임 시간 1/60 고정).
+- N-a(PR #16 교차 검수, 수정하지 않음, PR #15 후속 N-1과 같은 범주): `Chapter0OpeningSceneTests.BC_FullOpening_*`의 페이드 인 중 입력 차단 확인은 6프레임 동안 `FadingIn`이 유지된다고 단언한다. 페이드 인은 실제 시간 0.25초(Q-066 임시값)이므로 실제 프레임이 약 24 fps보다 느리면 6프레임 전에 페이드가 끝나 실패할 수 있다(런타임 결함 아님). 프레임 수·허용 오차는 바꾸지 않았고 N-1(느린 기기의 실제 시간 상한)과 함께 처리한다.
 - 남은 위험(수정하지 않음): `ScreenFadeTests`의 `IsRecovering` 대기 3곳은 논리 3초 상한이지만, 그 시점에 남은 실시간 페이드가 없어 위험이 낮다. `Chapter0DialogueSceneTests` 오프닝 샘플은 논리 30초 상한이며 실제 음성이 연결되면 같은 문제가 생길 수 있다. 음성 자동 줄 테스트는 실제 프레임이 약 22 fps보다 느리면 논리 3초(180프레임)를 채우기 전에 실제 시간 상한 8초에 도달한다.
 
 ## 테스트 실행
@@ -235,6 +289,38 @@ unity build . --target StandaloneWindows64 --execute-method AlicesLastHope.Edito
 - 빌드와 커밋 대응: 폴더 이름에 커밋을 붙인다(예: `WindowsDevBuild_4f5c157`).
 
 ## 검증 결과
+
+### 챕터 0 3단계 자동 검증 (2026-12-12, 사용자 직접 플레이 전)
+
+- 브랜치 `feature/chapter0-step3-opening`, 런타임 최종 커밋 `da68369`(이후 테스트·문서만). 기준 main `105ac13`(EditMode 132, PlayMode 319).
+- 전체 EditMode 144/144. 전체 PlayMode(non-batch Editor) 연속 2회 362/362, 362/362. 신규 PlayMode 43개(오프닝 씬 30, 통제된 구성 6, 대사 실행기 시작 예외 5, 비활성 페이더 복구 2), 신규 EditMode 12개.
+- 기술 부채 A 회귀 테스트는 수정 전 0/5 실패, 수정 후 통과를 확인했다.
+- 씬 빌더·오프닝 데이터 빌더 재실행: 컴파일 오류·경고 0, 데이터 변경 없음, 씬은 fileID 외 동일.
+- Windows Development Build(`01ff420`): 성공, 276MB, 출력 `_Verification/Chapter0Step3/WindowsDevBuild_01ff420`(저장소 밖). 약 35초 실행 후 정상 종료, `Player.log` 오류·예외 0건. 화면과 키 입력은 사용자 직접 플레이로 확인한다.
+- 테스트 실행 중 TMP가 Regular 폰트 에셋에 글꼴 기능 레코드(합자·자간)를 추가해 저장하는 부작용이 있다(글리프·아틀라스는 그대로). 실행 산출물이라 커밋하지 않고 되돌린다.
+
+### 챕터 0 3단계 독립 교차 검수 반영 (2026-12-12, 사용자 직접 플레이 전)
+
+PR #16을 ChatGPT와 일반 Claude가 독립 교차 검수했고, 지적 3건을 고쳤다(기획 결정·오프닝 데이터·표시 문장 변경 없음).
+
+| ID | 원인 | 수정 | 수정 전 재현 |
+|---|---|---|---|
+| R-1 | `Prepare`가 `Block` 뒤에 `holdsGate`를 켜서, `BlockStarted` 처리기가 오프닝을 끄면 `Abort`가 제한을 풀지 못하고(누수) `Prepare`가 계속 진행해 중단된 오프닝을 암전했다. `LockReleased`도 같은 경로 | 호출 전 소유 표시 + 호출 뒤 상태 확인, 중단이면 false. 디렉터는 그 경우 Aborted 계약 유지 | 3/3 실패: 오프닝 제한 남음(`gate=[Chapter0Opening]`), 알파 1(암전 유지), 중단됐는데 `Prepare` true |
+| R-2 | `OnDisable`이 코루틴을 멈추지 않고 참조만 지워, 꺼진 동안 Direct 대기가 계속 돌아 시작 조건을 켰다(주석도 틀림) | `StopCoroutine` 후 null, 주석 수정 | 끈 채 유지 1/1 실패(꺼진 동안 `pending=True`). 같은 프레임 끄고 켜기는 기존 중복 방지(`MarkReady`) 때문에 수정 전에도 통과 |
+| R-3 | 정리 경로의 음성 정지·UI 숨김 예외가 이후 정리(토큰 해제 등)를 끊었다 | 각각 따로 격리·기록 | 4/4 실패: 예외가 기록 없이 밖으로 나감, 교체 때 새 `Play` false, `Shutdown`에서 UI 정리 미실행 |
+
+- 런타임 최종 커밋 `f86cdd9`. 신규 PlayMode 테스트 9개(R1 3, R2 2, R3 4). 수정 후 9/9 통과.
+- 관련 묶음(오프닝 씬·통제, 대사 실행기, 디렉터·게임 진행 씬, 대사 씬, 게이트, 락온 4종, 화면 페이드, 낙하 복구) 229/229.
+- 전체 EditMode 144/144. 전체 PlayMode(non-batch Editor) 연속 2회 371/371, 371/371(기존 362 + 신규 9). 컴파일 오류·경고 0. 입력 시스템 전역 상태 복원 단언(`InputFixtureActions.IsRestored`)이 모든 TearDown에서 통과했다.
+- Windows Development Build(`f86cdd9`): 성공, 274MB, 빌드 오류·경고 0(로그의 기존 Licensing 환경 메시지 1줄 제외). 출력 `_Verification/Chapter0Step3R/WindowsDevBuild_f86cdd9`(저장소 밖, 기존 `_01ff420`은 그대로 두고 쓰지 않는다). 약 40초 실행 후 직접 종료, `Player.log` 오류·예외·경고 0건. 빌드가 다시 쓴 설정 파일 5개는 빌드 전 백업으로 되돌렸다.
+- 테스트 실행 중 TMP 폰트 에셋 기능 레코드 저장은 이번에도 발생해 매번 되돌렸다.
+
+### 챕터 0 3단계 최종 검수와 병합 (2026-12-12)
+
+- ChatGPT와 일반 Claude 최종 독립 재검수: 둘 다 병합 가능. R-1·R-2·R-3 해결과 회귀 검증 확인, 병합 차단 결함 없음.
+- 사용자 직접 플레이(`WindowsDevBuild_f86cdd9`, 체크리스트 20항목): **20/20 통과**. 마지막 미확인 항목이던 오프닝 중 개발 키 보호도 정상.
+- 사용자 승인으로 PR #16 병합(승인 HEAD `b63e6f3`, 런타임 최종 `f86cdd9`). 3단계 구현·검수 완료, 4단계는 설계 검토·구현 요청서 승인 후 착수.
+- 유지하는 비차단 항목: N-1·N-a(저속 프레임 테스트 안정성), Q-068과 줄 진행 중 음성 처리 예외([대사 시스템 기술 부채 D](Dialogue.md#기술-부채-2단계-최종-검수)), 고주사율 카메라 감쇠 재검증(N-4), Licensing Client 환경 메시지, TMP 폰트 에셋 재저장, 임시 암전 오프닝의 정식 컷신 교체, 기존 미결 기획 질문.
 
 ### 사용자 직접 플레이 검수 (2026-12-11, PR #12 최종 승인)
 

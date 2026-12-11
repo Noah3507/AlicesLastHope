@@ -161,6 +161,22 @@ namespace AlicesLastHope.Editor
             PlayerPrototypeBuilder.SetRef(recoveryFade, "tuning", AssetDatabase.LoadAssetAtPath<AlicesLastHope.UI.FadeTuning>(DialogueUiBuilder.FadeTuningPath));
             log.AppendLine("HUD: GameHud (DialogueView, ScreenFader), Dialogue (DialogueRunner, AudioSource), FallRecoveryFade on GameFlow");
 
+            // 5-3. 오프닝(3단계): GameFlow에 Chapter0Opening을 두고 디렉터에 연결한다. 실제 오프닝 데이터가 없으면 데이터 빌더로 만든다.
+            var openingData = AssetDatabase.LoadAssetAtPath<AlicesLastHope.Dialogue.DialogueSequence>(Chapter0OpeningDataBuilder.OpeningPath);
+            if (openingData == null) { openingData = Chapter0OpeningDataBuilder.Build(); AssetDatabase.SaveAssets(); log.AppendLine("Created " + Chapter0OpeningDataBuilder.OpeningPath); }
+            var opening = flow.AddComponent<Chapter0Opening>();
+            PlayerPrototypeBuilder.SetRef(opening, "dialogueRunner", runner);
+            PlayerPrototypeBuilder.SetRef(opening, "sequence", openingData);
+            PlayerPrototypeBuilder.SetRef(opening, "fader", hud.ScreenFader);
+            PlayerPrototypeBuilder.SetRef(opening, "fadeTuning", AssetDatabase.LoadAssetAtPath<AlicesLastHope.UI.FadeTuning>(DialogueUiBuilder.FadeTuningPath));
+            PlayerPrototypeBuilder.SetRef(opening, "inputGate", gate);
+            PlayerPrototypeBuilder.SetRef(opening, "recovery", recovery);
+            PlayerPrototypeBuilder.SetRef(opening, "playerCamera", camController);
+            PlayerPrototypeBuilder.SetRef(opening, "player", player.GetComponent<PlayerController>());
+            PlayerPrototypeBuilder.SetRef(opening, "lockOn", player.GetComponent<AlicesLastHope.LockOn.PlayerLockOn>());
+            PlayerPrototypeBuilder.SetRef(director, "opening", opening);
+            log.AppendLine("Opening: Chapter0Opening on GameFlow (" + Chapter0OpeningDataBuilder.SequenceId + "), linked to Chapter0Director");
+
             // 6. 개발용 도구(커서 잠금, 챕터 0 검수 키·진단 표시). 진단 도구는 Editor·Development Build에서만 동작한다.
             var dev = new GameObject("DevTools");
             dev.AddComponent<DevCursorLock>();

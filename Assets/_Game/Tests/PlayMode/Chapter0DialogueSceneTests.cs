@@ -35,7 +35,9 @@ namespace AlicesLastHope.Tests.PlayMode
         [UnitySetUp]
         public IEnumerator SetUp()
         {
+            // 오프닝을 검증하지 않는 테스트: 오프닝을 이미 본 세션으로 시작한다(Direct 시작, 3단계).
             GameSessionState.StartNewGame();
+            GameSessionState.MarkOpeningSeen();
             InputFixtureActions.Remember();
             try
             {
@@ -73,6 +75,7 @@ namespace AlicesLastHope.Tests.PlayMode
         public IEnumerator TearDown()
         {
             Time.captureDeltaTime = 0f;
+            GameSessionState.ResetForTests();
             try
             {
                 if (player != null) player.Jumped -= OnJumped;

@@ -15,6 +15,13 @@ namespace AlicesLastHope.Dev
     /// 2단계 대사 검수: Ctrl+F10 컷신 샘플 · Ctrl+F11 게임플레이 샘플 · Ctrl+F12 지연 시작(3초) 켜기/끄기.
     /// 지연 시작은 달리는 중 대사 시작을 검수하려고 둔 개발 도구 전용 기능이다(Shift+W와 Ctrl 키 동시 입력이 어려운 키보드 대비). 실제 대사에는 지연이 없다.
     /// 샘플은 개발 검수 전용이며 실제 오프닝·숲·토끼굴 트리거와 진행 상태(OpeningSeen 포함)에 연결하지 않는다.
+    /// 3단계 오프닝 보호: 오프닝이 준비(Prepared)부터 종료 처리까지 진행 중이면 Ctrl+F6/F7(맵 밖 이동: 자동 복구가 멈춰 있어 허공에 남을 수 있음)과
+    /// Ctrl+F10/F11(샘플 대사: 오프닝 대사를 교체함)을 무시하고, 이미 예약된 지연 샘플은 실행하지 않고 버린다(오프닝 뒤에 갑자기 실행되지 않게).
+    /// Ctrl+F5 일반 재시작은 그대로 허용한다.
+    /// 3단계 개발용 재시작: Ctrl+Shift+F5 새 게임 재시작(오프닝 다시 재생) · Ctrl+Shift+F9 오프닝 시청 처리 후 재시작(오프닝 생략).
+    /// 키 선택 이유: 기능 키 F1~F12가 모두 쓰이고 있어(F4 제외) 같은 재시작 계열 F5와 세션·진행 상태 계열 F9에 Shift를 더했다.
+    /// Alt 조합은 OS·그래픽 드라이버 단축키와 겹칠 수 있어 쓰지 않는다. Shift가 눌려 있으면 Ctrl+F5·Ctrl+F9 기존 동작은 실행하지 않는다.
+    /// 세션 변경은 디렉터가 실제 씬 로드 요청이 시작될 때만 적용하므로 거부·중복·실패·취소에서는 세션이 바뀌지 않는다.
     /// </summary>
     public sealed class DevChapter0Tools : MonoBehaviour
     {
@@ -48,6 +55,8 @@ namespace AlicesLastHope.Dev
         }
 
         public bool ShowOverlay { get => showOverlay; set => showOverlay = value; }
+        /// <summary>마지막 개발 동작·거부 이유(진단 표시와 같은 문구).</summary>
+        public string LastAction => lastAction;
         GameplayInputGate Gate => director != null ? director.InputGate : null;
 
         public void Configure(Chapter0Director stageDirector, FallRecovery fallRecovery, PlayerInputReader inputReader)
@@ -69,8 +78,17 @@ namespace AlicesLastHope.Dev
             if (recovery != null) recovery.Resume(suspendToken);
         }
 
+        /// <summary>오프닝이 준비부터 종료 처리까지 진행 중인지(개발 기능 일부를 막는다).</summary>
+        public bool OpeningActive => director != null && director.Opening != null && director.Opening.IsRunning;
+
         void Update()
         {
+            if (pendingSample != null && OpeningActive)
+            {
+                // 예약된 지연 샘플은 오프닝 대사를 교체하지 않고, 오프닝이 끝난 뒤 갑자기 실행되지도 않도록 버린다.
+                lastAction = $"{pendingSample.sequenceId} delayed start dropped (opening running)";
+                pendingSample = null;
+            }
             if (pendingSample != null && Time.unscaledTime >= pendingTime)
             {
                 var sample = pendingSample;
@@ -80,14 +98,23 @@ namespace AlicesLastHope.Dev
             var k = Keyboard.current;
             if (k == null) return;
             if (!(k.leftCtrlKey.isPressed || k.rightCtrlKey.isPressed)) return;
+            bool shift = k.leftShiftKey.isPressed || k.rightShiftKey.isPressed;
             if (k.f1Key.wasPressedThisFrame) showOverlay = !showOverlay;
             if (k.f2Key.wasPressedThisFrame) ToggleBlock(blockA);
             if (k.f3Key.wasPressedThisFrame) ToggleBlock(blockB);
-            if (k.f5Key.wasPressedThisFrame) Restart();
+            if (k.f5Key.wasPressedThisFrame)
+            {
+                if (shift) Restart(Chapter0RestartSession.NewGame);
+                else Restart();
+            }
             if (k.f6Key.wasPressedThisFrame) DropOffMap(2f);
             if (k.f7Key.wasPressedThisFrame) DropOffMap(200f);
             if (k.f8Key.wasPressedThisFrame) ToggleSuspend();
-            if (k.f9Key.wasPressedThisFrame) MarkProgress();
+            if (k.f9Key.wasPressedThisFrame)
+            {
+                if (shift) Restart(Chapter0RestartSession.MarkOpeningSeen);
+                else MarkProgress();
+            }
             if (k.f10Key.wasPressedThisFrame) RequestSample(cutsceneSample);
             if (k.f11Key.wasPressedThisFrame) RequestSample(gameplaySample);
             if (k.f12Key.wasPressedThisFrame)
@@ -99,6 +126,7 @@ namespace AlicesLastHope.Dev
 
         void RequestSample(DialogueSequence sample)
         {
+            if (OpeningActive) { lastAction = "dialogue sample ignored (opening running)"; return; }
             if (sample == null || dialogueRunner == null) { lastAction = "dialogue sample not configured"; return; }
             if (!delayedStart) { PlaySample(sample); return; }
             pendingSample = sample;
@@ -109,6 +137,7 @@ namespace AlicesLastHope.Dev
         void PlaySample(DialogueSequence sample)
         {
             if (dialogueRunner == null || sample == null) return;
+            if (OpeningActive) { lastAction = $"{sample.sequenceId} ignored (opening running)"; return; }
             bool ok = dialogueRunner.Play(sample, sample.defaultMode, reason => lastAction = $"{sample.sequenceId} ended: {reason}");
             lastAction = ok ? $"{sample.sequenceId} playing ({sample.defaultMode})" : $"{sample.sequenceId} rejected: {dialogueRunner.LastError}";
         }
@@ -121,10 +150,18 @@ namespace AlicesLastHope.Dev
             lastAction = $"{token} -> {(gate.IsBlockedBy(token) ? "ON" : "OFF")}";
         }
 
-        void Restart()
+        void Restart(Chapter0RestartSession session = Chapter0RestartSession.Keep)
         {
             if (director == null) return;
-            lastAction = director.RequestRestart() ? "restart requested" : "restart ignored (already restarting)";
+            string what = session switch
+            {
+                Chapter0RestartSession.NewGame => "new game restart",
+                Chapter0RestartSession.MarkOpeningSeen => "opening-seen restart",
+                _ => "restart",
+            };
+            lastAction = director.RequestRestart(session)
+                ? what + " requested"
+                : $"{what} ignored ({(director.IsRestarting ? "already restarting" : director.LastRestartError ?? "rejected")})";
         }
 
         void ToggleSuspend()
@@ -148,6 +185,7 @@ namespace AlicesLastHope.Dev
         /// <summary>플레이어를 맵 밖 허공(아래에 아무 콜라이더도 없는 곳)으로 옮겨 떨어뜨린다. height = 현재 높이에서 더할 높이.</summary>
         void DropOffMap(float height)
         {
+            if (OpeningActive) { lastAction = "fall off map ignored (opening running: auto recovery is suspended)"; return; }
             if (recovery == null || recovery.Player == null) return;
             var player = recovery.Player;
             Vector3 origin = player.transform.position;
@@ -167,6 +205,14 @@ namespace AlicesLastHope.Dev
             lastAction = "no empty spot found off map";
         }
 
+        string OpeningLine()
+        {
+            if (director == null) return "";
+            var opening = director.Opening;
+            string state = opening != null ? $"{opening.State} result {opening.Result}{(opening.LastIssue != null ? " (" + opening.LastIssue + ")" : "")}" : "(none)";
+            return $"Start mode: {director.StartMode}   Opening: {state}   GameplayStarted: {director.HasGameplayStarted}{(director.IsGameplayStartPending ? " (pending)" : "")}\n";
+        }
+
         void OnGUI()
         {
             if (!showOverlay) return;
@@ -178,6 +224,7 @@ namespace AlicesLastHope.Dev
                 $"Input blocked: {(gate != null && gate.IsBlocked ? "<color=#ff8080>YES</color>" : "no")}  owners: {(gate != null ? gate.DescribeOwners() : "(no gate)")}\n" +
                 $"Jump suppressed until Space released: {(reader != null && reader.JumpSuppressed ? "YES" : "no")}\n" +
                 $"OpeningSeen (session): {GameSessionState.OpeningSeen}   Restarting: {(director != null && director.IsRestarting)}\n" +
+                OpeningLine() +
                 $"Progress: {(progress != null ? progress.ToString() : "-")}\n";
             if (recovery != null)
             {
@@ -199,7 +246,9 @@ namespace AlicesLastHope.Dev
             text +=
                 $"Last dev action: {lastAction}\n" +
                 "Ctrl+F2/F3 block A/B · F5 restart · F6 fall off map · F7 high fall · F8 suspend recovery · F9 set progress\n" +
-                "Ctrl+F10 cutscene sample · F11 gameplay sample · F12 delayed start";
+                "Ctrl+F10 cutscene sample · F11 gameplay sample · F12 delayed start\n" +
+                "Ctrl+Shift+F5 new game restart (replay opening) · Ctrl+Shift+F9 mark opening seen + restart (skip opening)\n" +
+                "During the opening: Ctrl+F6/F7/F10/F11 are ignored";
             var size = style.CalcSize(new GUIContent(text));
             // 대사창(화면 아래 가운데)을 가리지 않도록 왼쪽 위에 그린다.
             GUI.Box(new Rect(10f, 10f, size.x + 8f, size.y), text, style);

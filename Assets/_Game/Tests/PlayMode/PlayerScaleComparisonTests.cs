@@ -2,6 +2,7 @@
 using System.Collections;
 using System.IO;
 using System.Linq;
+using AlicesLastHope.GameFlow;
 using AlicesLastHope.LockOn;
 using AlicesLastHope.Player;
 using AlicesLastHope.PlayerCamera;
@@ -30,6 +31,7 @@ namespace AlicesLastHope.Tests.PlayMode
         [UnityTearDown]
         public IEnumerator TearDown()
         {
+            GameSessionState.ResetForTests();
             var empty = SceneManager.CreateScene("ScaleTestEmpty_" + Time.frameCount);
             SceneManager.SetActiveScene(empty);
             for (int i = SceneManager.sceneCount - 1; i >= 0; i--)
@@ -42,6 +44,9 @@ namespace AlicesLastHope.Tests.PlayMode
 
         static IEnumerator Load(string path)
         {
+            // 오프닝을 검증하지 않는 테스트: 오프닝을 이미 본 세션으로 시작한다(Direct 시작, 3단계).
+            GameSessionState.StartNewGame();
+            GameSessionState.MarkOpeningSeen();
             yield return UnityEditor.SceneManagement.EditorSceneManager.LoadSceneAsyncInPlayMode(path, new LoadSceneParameters(LoadSceneMode.Single));
             yield return null;
         }

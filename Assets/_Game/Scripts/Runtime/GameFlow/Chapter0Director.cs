@@ -4,21 +4,62 @@ using UnityEngine;
 
 namespace AlicesLastHope.GameFlow
 {
+    /// <summary>씬 시작 경로(3단계).</summary>
+    public enum Chapter0StartMode
+    {
+        /// <summary>오프닝을 이미 본 세션: 오프닝 없이 곧바로 게임플레이를 시작한다.</summary>
+        Direct = 0,
+        /// <summary>오프닝을 보지 않은 세션: 오프닝(<see cref="Chapter0Opening"/>)을 재생한 뒤 게임플레이를 시작한다.</summary>
+        Opening = 1,
+    }
+
+    /// <summary>재시작과 함께 적용할 세션 변경(개발 도구·이후 타이틀 메뉴용). 실제 씬 로드 요청이 시작될 때만 적용한다.</summary>
+    public enum Chapter0RestartSession
+    {
+        /// <summary>세션 유지(일반 재시작).</summary>
+        Keep = 0,
+        /// <summary>새 게임: <see cref="GameSessionState.StartNewGame"/>(오프닝 다시 재생).</summary>
+        NewGame = 1,
+        /// <summary>오프닝 시청 처리(오프닝 생략).</summary>
+        MarkOpeningSeen = 2,
+    }
+
     /// <summary>
-    /// 챕터 0 초원 씬의 진행 관리자(TD-03). 초원 진행 상태(<see cref="Chapter0MeadowProgress"/>)를 들고 세션 상태를 참조하며 스테이지 재시작을 처리한다.
-    /// 씬에 하나만 둔다. 상태 범위는 초원 씬이며 씬을 다시 불러오면 새 진행 상태로 시작한다.
-    /// 이후 단계 연결 지점: 오프닝(3단계)은 <see cref="GameSessionState.OpeningSeen"/>을 보고 Start에서 시작 흐름을 고르고,
-    /// 페이드(2단계)는 <see cref="RestartRoutine"/>의 "페이드 아웃" 자리에 들어간다.
+    /// 챕터 0 초원 씬의 진행 관리자(TD-03). 초원 진행 상태(<see cref="Chapter0MeadowProgress"/>)를 들고 세션 상태를 참조하며
+    /// 시작 경로 선택·게임플레이 시작 이벤트·스테이지 재시작을 처리한다. 씬에 하나만 둔다. 씬을 다시 불러오면 새 진행 상태로 시작한다.
+    ///
+    /// 시작 경로(3단계): Awake에서 <see cref="GameSessionState.OpeningSeen"/>을 보고 고른다.
+    /// - Opening: Awake에서 오프닝을 준비(첫 렌더링 전 암전·입력 제한)하고 Start에서 시작한다. 정상 완료 또는 안전한 Abnormal 종료 뒤 게임플레이 시작.
+    /// - Direct: 암전·오프닝 입력 제한 없이, 씬의 일반 Start 초기화가 모두 끝나도록 한 프레임 뒤 게임플레이 시작.
+    ///
+    /// <see cref="GameplayStarted"/> 계약: 디렉터 인스턴스당 최대 한 번. 정상 오프닝·Direct·안전한 Abnormal 뒤에 발생하고, 중단(Aborted)·
+    /// 재시작 진행 중(로드 요청 포함)·디렉터 비활성 중에는 발생하지 않는다. 막혀 있던 시작은 재시작 실패·취소 뒤나 디렉터가 다시 켜질 때 처리한다.
+    /// <see cref="HasGameplayStarted"/>를 먼저 켠 뒤 구독자를 하나씩 호출하고, 구독자 예외는 기록 후 다음 구독자로 넘어간다.
+    /// 구독자가 재시작을 요청하거나 디렉터를 꺼도 이미 시작된 사실은 바뀌지 않으며 남은 구독자도 이벤트를 받는다.
+    /// 후속 구독자(목표 UI·흰 토끼 등)는 OnEnable에서 구독·OnDisable에서 해제하고, 늦게 켜지면 HasGameplayStarted를 확인한다.
+    ///
+    /// 시청 기록: 오프닝 정상 완료만 기록하며, GameplayStarted와 같은 유효성 검사(디렉터 활성, 재시작·로드 요청 아님, 아직 시작 전)를 통과할 때
+    /// 함께 처리한다. 재시작 중 끝난 오프닝은 기록하지 않고 보류했다가, 재시작이 실패·취소되면 그때 처리한다.
+    /// 디렉터는 이 씬의 다른 컴포넌트보다 늦게 Awake한다(DefaultExecutionOrder 100): 오프닝 준비가 켜진 ScreenFader에 암전을 요청하도록.
     /// </summary>
+    [DefaultExecutionOrder(100)]
     [DisallowMultipleComponent]
     public sealed class Chapter0Director : MonoBehaviour
     {
         [Tooltip("게임플레이 입력 제한. 재시작 동안 입력을 막는다.")]
         [SerializeField] GameplayInputGate inputGate;
+        [Tooltip("오프닝(오프닝을 보지 않은 세션에서 재생). 비우면 항상 Direct로 시작한다.")]
+        [SerializeField] Chapter0Opening opening;
 
         /// <summary>현재 초원 진행 상태. 씬마다 새로 만든다.</summary>
         public Chapter0MeadowProgress Progress { get; private set; } = new();
         public GameplayInputGate InputGate => inputGate;
+        public Chapter0Opening Opening => opening;
+        public Chapter0StartMode StartMode { get; private set; }
+        /// <summary>이 디렉터에서 게임플레이 시작 이벤트가 이미 발생했는지(이벤트보다 먼저 켜진다).</summary>
+        public bool HasGameplayStarted { get; private set; }
+        /// <summary>게임플레이 시작 조건은 갖췄지만 재시작·비활성 때문에 보류 중인지(진단용).</summary>
+        public bool IsGameplayStartPending => startReady && !HasGameplayStarted;
         public bool IsRestarting { get; private set; }
         /// <summary>씬 로드를 이미 요청했는지. 요청한 로드는 취소할 수 없으므로 이후 재시작 요청은 모두 무시한다.</summary>
         public bool IsLoadRequested => pendingLoad != null;
@@ -27,24 +68,106 @@ namespace AlicesLastHope.GameFlow
         /// <summary>테스트용: 지정하면 이 경로를 다시 불러온다(실패 경로 검증). 기본은 이 씬의 경로.</summary>
         public string ScenePathOverride { get; set; }
 
-        /// <summary>재시작을 시작한 순간(입력 제한 직후, 씬 로드 전) 발생한다. 페이드 등은 여기서가 아니라 RestartRoutine 안에 연결한다.</summary>
+        /// <summary>재시작을 시작한 순간(입력 제한 직후, 씬 로드 전) 발생한다.</summary>
         public event Action RestartStarted;
         /// <summary>재시작이 실패해 입력 제한을 되돌렸을 때 발생한다.</summary>
         public event Action<string> RestartFailed;
+        /// <summary>게임플레이 시작(오프닝 뒤 또는 Direct). 디렉터 인스턴스당 최대 한 번.</summary>
+        public event Action GameplayStarted;
 
         public string ScenePath => string.IsNullOrEmpty(ScenePathOverride) ? gameObject.scene.path : ScenePathOverride;
 
         Coroutine restartRoutine;
+        Coroutine directRoutine;
         AsyncOperation pendingLoad;
+        Chapter0RestartSession restartSession;
+        bool started;          // Start가 실행됐는지
+        bool startReady;       // 게임플레이를 시작할 조건을 갖췄는지(Direct 한 프레임 경과, 또는 오프닝 종료)
+        bool markSeenOnStart;  // 시작 처리 때 시청 기록을 남길지(오프닝 정상 완료)
 
         public void SetInputGate(GameplayInputGate gate) => inputGate = gate;
 
+        void Awake()
+        {
+            if (!GameSessionState.OpeningSeen && opening != null)
+            {
+                // 이 Prepare 도중 처리기가 오프닝을 끈 경우(Idle → Aborted)도 오프닝 경로로 둔다: Start에서 Begin이 실패하고
+                // Aborted 계약대로 게임플레이를 시작하지 않는다. 그 밖의 거부(비활성 등)는 기존처럼 Direct.
+                bool wasIdle = opening.State == Chapter0OpeningState.Idle;
+                if (opening.Prepare() || (wasIdle && opening.State == Chapter0OpeningState.Aborted))
+                {
+                    StartMode = Chapter0StartMode.Opening;
+                    return;
+                }
+            }
+            if (!GameSessionState.OpeningSeen)
+                Debug.LogWarning("[Chapter0Director] Opening not seen but no usable Chapter0Opening; starting directly.", this);
+            StartMode = Chapter0StartMode.Direct;
+        }
+
+        void Start()
+        {
+            started = true;
+            if (StartMode == Chapter0StartMode.Opening)
+            {
+                if (opening != null && opening.Begin(OnOpeningFinished)) return;
+                // 시작하지 못했다(오프닝이 이미 중단됨 등). 오프닝이 스스로 소유권을 정리했으므로 게임플레이 시작만 진행한다.
+                Debug.LogWarning("[Chapter0Director] Opening could not begin (state " + (opening != null ? opening.State.ToString() : "missing") + "); starting gameplay without it.", this);
+                if (opening == null || opening.State != Chapter0OpeningState.Aborted) MarkReady(false);
+                return;
+            }
+            directRoutine = StartCoroutine(DirectStart());
+        }
+
+        IEnumerator DirectStart()
+        {
+            yield return null; // 씬의 일반 Start 초기화가 모두 끝난 뒤(Start에서 구독하는 컴포넌트도 놓치지 않게)
+            directRoutine = null;
+            MarkReady(false);
+        }
+
+        void OnOpeningFinished(Chapter0OpeningResult result)
+        {
+            if (result == Chapter0OpeningResult.Aborted || result == Chapter0OpeningResult.None) return;
+            MarkReady(result == Chapter0OpeningResult.Completed);
+        }
+
+        void MarkReady(bool openingCompleted)
+        {
+            if (startReady) return;
+            startReady = true;
+            markSeenOnStart = openingCompleted;
+            TryBeginGameplay();
+        }
+
+        /// <summary>시청 기록과 GameplayStarted를 같은 유효성 검사 뒤에 처리한다. 막히면 보류하고 나중에 다시 시도한다.</summary>
+        void TryBeginGameplay()
+        {
+            if (!startReady || HasGameplayStarted) return;
+            if (!isActiveAndEnabled || IsRestarting || IsLoadRequested) return; // 보류(재시작 실패·취소, 다시 켜짐에서 재시도)
+            if (markSeenOnStart) GameSessionState.MarkOpeningSeen();
+            HasGameplayStarted = true;
+            var handlers = GameplayStarted;
+            if (handlers == null) return;
+            foreach (var d in handlers.GetInvocationList())
+            {
+                try { ((Action)d)(); }
+                catch (Exception e) { Debug.LogException(e, this); }
+            }
+        }
+
         /// <summary>
-        /// 스테이지를 처음부터 다시 시작한다: 입력 제한 → (이후 페이드) → 같은 씬을 경로로 다시 로드.
+        /// 스테이지를 처음부터 다시 시작한다: 입력 제한 → 같은 씬을 경로로 다시 로드.
         /// 오프닝 시청 여부(세션)는 유지되고, 진행 상태·안전 위치·낙하 복구 상태는 새 씬과 함께 새로 만들어진다.
         /// 이미 재시작 중이거나(로드 요청 뒤 포함) 디렉터가 비활성이면 false.
         /// </summary>
-        public bool RequestRestart()
+        public bool RequestRestart() => RequestRestart(Chapter0RestartSession.Keep);
+
+        /// <summary>
+        /// 세션 변경과 함께 재시작한다. 세션 변경은 씬 로드 요청이 실제로 시작될 때만 적용하므로 거부·중복 요청·로드 실패·로드 요청 전 취소에서는
+        /// 세션 상태가 바뀌지 않는다.
+        /// </summary>
+        public bool RequestRestart(Chapter0RestartSession session)
         {
             if (IsRestarting) return false;
             if (!isActiveAndEnabled)
@@ -54,6 +177,7 @@ namespace AlicesLastHope.GameFlow
                 return false;
             }
             IsRestarting = true;
+            restartSession = session;
             LastRestartError = null;
             if (inputGate != null) inputGate.Block(this);
             RestartStarted?.Invoke();
@@ -64,7 +188,6 @@ namespace AlicesLastHope.GameFlow
 
         IEnumerator RestartRoutine()
         {
-            // [2단계 연결 지점] 여기서 화면 페이드 아웃을 기다린다. 지금은 없음.
             yield return null; // 제한이 걸린 프레임을 한 번 넘겨 같은 프레임 입력이 섞이지 않게 한다.
 
             AsyncOperation op = null;
@@ -77,8 +200,19 @@ namespace AlicesLastHope.GameFlow
                 yield break;
             }
             pendingLoad = op;
+            ApplyRestartSession();
             // 성공하면 이 씬과 함께 이 컴포넌트·입력 제한 게이트가 사라지므로 따로 풀 필요가 없다.
             while (!op.isDone) yield return null;
+        }
+
+        void ApplyRestartSession()
+        {
+            switch (restartSession)
+            {
+                case Chapter0RestartSession.NewGame: GameSessionState.StartNewGame(); break;
+                case Chapter0RestartSession.MarkOpeningSeen: GameSessionState.MarkOpeningSeen(); break;
+            }
+            restartSession = Chapter0RestartSession.Keep;
         }
 
         void Fail(string error)
@@ -86,13 +220,27 @@ namespace AlicesLastHope.GameFlow
             LastRestartError = error;
             IsRestarting = false;
             restartRoutine = null;
+            restartSession = Chapter0RestartSession.Keep;
             if (inputGate != null) inputGate.Unblock(this);
             Debug.LogError("[Chapter0Director] Restart failed: " + error, this);
             RestartFailed?.Invoke(error);
+            TryBeginGameplay(); // 재시작 중 보류된 게임플레이 시작(오프닝 종료 포함)을 처리한다
+        }
+
+        void OnEnable()
+        {
+            if (!started) return; // Start 전 최초 활성화는 Start가 처리한다
+            // 비활성화로 멈춘 Direct 대기를 다시 시작하거나, 비활성 중 보류된 시작을 처리한다.
+            if (StartMode == Chapter0StartMode.Direct && !startReady) { if (directRoutine == null) directRoutine = StartCoroutine(DirectStart()); }
+            else TryBeginGameplay();
         }
 
         void OnDisable()
         {
+            // enabled = false는 이 컴포넌트의 코루틴을 멈추지 않는다(게임 오브젝트 비활성화만 멈춘다). 남은 Direct 대기를 직접 멈추고,
+            // 다시 켜지면 OnEnable이 새로 시작한다(같은 프레임에 끄고 켜도 대기는 하나뿐).
+            if (directRoutine != null) StopCoroutine(directRoutine);
+            directRoutine = null;
             if (!IsRestarting) return;
             if (pendingLoad == null)
             {
@@ -100,6 +248,7 @@ namespace AlicesLastHope.GameFlow
                 if (restartRoutine != null) StopCoroutine(restartRoutine);
                 restartRoutine = null;
                 IsRestarting = false;
+                restartSession = Chapter0RestartSession.Keep;
                 LastRestartError = "Restart cancelled before loading (director disabled)";
                 if (inputGate != null) inputGate.Unblock(this);
                 return;

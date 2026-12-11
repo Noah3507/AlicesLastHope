@@ -2,6 +2,7 @@
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
+using AlicesLastHope.GameFlow;
 using AlicesLastHope.LockOn;
 using AlicesLastHope.Player;
 using AlicesLastHope.PlayerCamera;
@@ -36,6 +37,9 @@ namespace AlicesLastHope.Tests.PlayMode
         [UnitySetUp]
         public IEnumerator SetUp()
         {
+            // 오프닝을 검증하지 않는 테스트: 오프닝을 이미 본 세션으로 시작한다(Direct 시작, 3단계).
+            GameSessionState.StartNewGame();
+            GameSessionState.MarkOpeningSeen();
             yield return UnityEditor.SceneManagement.EditorSceneManager.LoadSceneAsyncInPlayMode(ScenePath, new LoadSceneParameters(LoadSceneMode.Single));
             yield return null;
             player = Object.FindFirstObjectByType<PlayerController>();
@@ -48,6 +52,7 @@ namespace AlicesLastHope.Tests.PlayMode
         public IEnumerator TearDown()
         {
             Time.timeScale = 1f;
+            GameSessionState.ResetForTests();
             // 맵 씬을 남기면 다음 테스트 클래스의 임시 월드(원점 바닥)와 겹친다. 빈 씬으로 바꾸고 내린다.
             var meadow = SceneManager.GetSceneByPath(ScenePath);
             var empty = SceneManager.CreateScene("Chapter01TestEmpty_" + Time.frameCount);

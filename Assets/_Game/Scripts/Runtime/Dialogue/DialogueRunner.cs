@@ -80,6 +80,16 @@ namespace AlicesLastHope.Dialogue
         public bool? FocusOverride { get; set; }
         /// <summary>진행 입력을 뗄 때까지 무시하는 중인지(진단용).</summary>
         public bool AdvanceSuppressed => advanceGuard.Armed;
+        /// <summary>
+        /// 테스트 전용 예외 주입 지점: 줄 시작 처리에서 음성 재생 뒤, UI 표시 전에 호출한다(UI·음성 처리 중 예외 재현).
+        /// 예외 격리 대상이 아니다. 실제 게임 코드는 쓰지 않는다.
+        /// </summary>
+        internal Action<DialogueLine> LineStartFaultForTests;
+        /// <summary>
+        /// 테스트 전용 예외 주입 지점: 정리 경로(Shutdown·EndCurrent·AbandonFailedStart·완료 종료)의 음성 정리("voice")와
+        /// UI 정리("view") 직전에 호출한다. 실제 게임 코드는 쓰지 않는다.
+        /// </summary>
+        internal Action<string> CleanupFaultForTests;
 
         sealed class DialogueGateToken
         {
@@ -112,8 +122,8 @@ namespace AlicesLastHope.Dialogue
         {
             requestCounter++;
             playback.Cancel();
-            StopVoice();
-            if (view != null) view.Hide();
+            StopVoiceForCleanup();
+            HideViewForCleanup();
             ReleaseGate(ref gateToken);
             ReleaseGate(ref pendingEndToken);
             onEnded = null;
@@ -190,6 +200,15 @@ namespace AlicesLastHope.Dialogue
                 // 이때 이 재생의 SequenceEnded·onEnded는 이미 호출됐을 수 있다(Dialogue.md "Play 반환값").
                 return request == requestCounter;
             }
+            catch (Exception e)
+            {
+                // playback.Start 안(상태 Typing 이후)의 UI·음성 처리 예외. 정리는 finally가 소유권을 확인한 뒤 한다.
+                Debug.LogException(e, this);
+                // 중첩 요청이 이미 현재 재생이면 그 요청의 진단 상태를 덮어쓰지 않는다.
+                if (request == requestCounter) LastError = "start failed with exception: " + e.Message;
+                Debug.LogWarning("[DialogueRunner] Play rejected: start failed with exception: " + e.Message, this);
+                return false;
+            }
             finally
             {
                 // 예외·대체·시작 실패로 새 토큰이 재생에 인계되지 못했으면 이 호출이 건 제한만 푼다(다른 재생·다른 소유자의 제한은 건드리지 않음).
@@ -197,13 +216,31 @@ namespace AlicesLastHope.Dialogue
                 {
                     ReleaseGate(ref newToken);
                 }
-                else if (!started && ReferenceEquals(gateToken, newToken))
+                else if (!started && request == requestCounter)
                 {
-                    ReleaseGate(ref gateToken);
-                    sequence = null;
-                    onEnded = null;
+                    // 이 요청이 아직 현재 요청일 때만 정리한다(요청 세대로 판단). 토큰 비교만으로는 Gameplay 방식(토큰 null)에서
+                    // 중첩 Play가 시작한 새 재생을 자기 것으로 착각한다. 중첩 요청이 이겼으면 그 요청이 이 재생을 이미 끝냈다(EndCurrent·Shutdown).
+                    AbandonFailedStart();
                 }
             }
+        }
+
+        /// <summary>
+        /// 시작 도중 실패한 현재 요청을 이벤트 없이 정리한다(콜백·SequenceEnded 없음). 상태 기계·음성·UI·참조를 먼저 분리하고,
+        /// 입력 제한은 맨 마지막에 지역 변수로 푼다. 제한 해제가 게이트 Released를 동기 호출하고 그 처리기가 새 Play를 시작해도
+        /// 이후 이 메서드는 아무 상태도 건드리지 않는다.
+        /// </summary>
+        void AbandonFailedStart()
+        {
+            requestCounter++;
+            playback.Cancel();
+            StopVoiceForCleanup();
+            HideViewForCleanup();
+            sequence = null;
+            onEnded = null;
+            var token = gateToken;
+            gateToken = null;
+            ReleaseGate(ref token);
         }
 
         public bool Play(DialogueSequence seq, Action<DialogueEndReason> onSequenceEnded = null) =>
@@ -240,8 +277,8 @@ namespace AlicesLastHope.Dialogue
             gateToken = null;
             onEnded = null;
             sequence = null;
-            StopVoice();
-            if (view != null) view.Hide();
+            StopVoiceForCleanup();
+            HideViewForCleanup();
             pendingEnd = (endedSequence, callback);
             playback.Interrupt(); // → OnPlaybackSequenceEnded가 제한을 풀고 외부 이벤트를 보낸다
             ReleaseGate(ref pendingEndToken); // 상태 기계가 이벤트를 보내지 않은 예외적 경우에도 제한이 남지 않게 한다
@@ -320,6 +357,28 @@ namespace AlicesLastHope.Dialogue
             voiceSource.clip = null;
         }
 
+        // 정리 경로의 음성·UI 정리: 각각 따로 예외를 격리한다. 하나가 실패해도 다른 정리와 이후의 참조·토큰·상태 기계 정리,
+        // 종료 이벤트 순서는 그대로 진행한다(예외는 기록만 한다). 정리 경로가 예외로 끊기면 입력 제한 토큰이 남을 수 있다.
+        void StopVoiceForCleanup()
+        {
+            try
+            {
+                CleanupFaultForTests?.Invoke("voice");
+                StopVoice();
+            }
+            catch (Exception e) { Debug.LogException(e, this); }
+        }
+
+        void HideViewForCleanup()
+        {
+            try
+            {
+                CleanupFaultForTests?.Invoke("view");
+                if (view != null) view.Hide();
+            }
+            catch (Exception e) { Debug.LogException(e, this); }
+        }
+
         void PlayVoice(DialogueLine line)
         {
             StopVoice();
@@ -343,6 +402,7 @@ namespace AlicesLastHope.Dialogue
             var line = seq != null ? seq.lines[index] : null;
             if (line == null) return;
             PlayVoice(line);
+            LineStartFaultForTests?.Invoke(line);
             if (view != null) view.ShowLine(line.speakerDisplayName, line.displayText, line.mode == DialogueAdvanceMode.Manual, line.showAdvanceHint);
             RaiseWhileCurrent(LineStarted, seq, index);
         }
@@ -375,8 +435,8 @@ namespace AlicesLastHope.Dialogue
                 callback = onEnded;
                 onEnded = null;
                 sequence = null;
-                StopVoice();
-                if (view != null) view.Hide();
+                StopVoiceForCleanup();
+                HideViewForCleanup();
                 ReleaseGate(ref gateToken);
             }
             else
