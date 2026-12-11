@@ -1,0 +1,292 @@
+# 게임 진행 기반 시스템 (챕터 0 1단계)
+
+챕터 0 초원 콘텐츠의 공통 기반이다. 게임 진행 상태, 게임플레이 입력 제한, 비정상 낙하 복구, 스테이지 재시작을 다룬다.
+[챕터 0 초원 콘텐츠 개발 계획](../Plans/Chapter0_Meadow_Content_Plan.md)의 1단계에 해당한다. 대사, 폰트, UI는 2단계 범위이며 이 문서에서 다루지 않는다.
+
+코드 위치는 `Assets/_Game/Scripts/Runtime/GameFlow/`(네임스페이스 `AlicesLastHope.GameFlow`)이고, 개발 도구는 `Assets/_Game/Scripts/Runtime/Dev/DevChapter0Tools.cs`에 있다.
+
+## 구성 요소
+
+| 구성 요소 | 종류 | 배치 | 역할 |
+|---|---|---|---|
+| `GameplayInputGate` | MonoBehaviour, 실행 순서 -200 | 게임 씬의 플레이어 인스턴스(공용 Player.prefab에는 넣지 않음) | 소유자 기반 입력 제한 |
+| `JumpReleaseGuard` | 구조체 | `PlayerInputReader` 내부 | 제한 해제 뒤 점프 누수 방지 |
+| `OwnerSet` | 순수 C# | 게이트와 복구 중단에서 사용 | 소유자 목록. 중복·null·파괴된 소유자 처리 |
+| `GameSessionState` | 정적 클래스 | 없음 | 세션 단위 `OpeningSeen` |
+| `Chapter0MeadowProgress` | 순수 C# | `Chapter0Director.Progress` | 초원 스테이지 진행 상태 |
+| `Chapter0Director` | MonoBehaviour | 게임 씬 `GameFlow` 오브젝트 | 진행 상태 보관, 스테이지 재시작 |
+| `StageSceneLoader` | 정적 클래스 | 없음 | Build Settings에 등록된 경로로 씬 로드(DD-042) |
+| `FallRecovery` | MonoBehaviour | 게임 씬 `GameFlow` 오브젝트 | 비정상 낙하 감지와 복구 |
+| `FallRecoveryMonitor`, `RecoveryHistory` | 순수 C# | `FallRecovery` 내부 | 시간 판정, 반복 복구 기록 |
+| `FallRecoverySettings` | ScriptableObject | `Assets/_Game/Data/GameFlow/FallRecoverySettings_Meadow.asset` | 스테이지별 복구 수치(모두 임시, Q-012·Q-054~Q-059) |
+| `DevChapter0Tools` | MonoBehaviour | 게임 씬 `DevTools` 오브젝트 | 개발용 키와 진단 표시(Editor·Development Build 전용) |
+
+배치는 `Chapter01SceneBuilder`가 한다. 아트 원본 씬은 바꾸지 않는다. 게임 씬에서는 기존 `DevFallRespawn`을 `FallRecovery`로 교체했고, Dev 테스트 씬의 `DevFallRespawn`은 그대로 둔다(Q-014).
+
+## 게임플레이 입력 제한 (`GameplayInputGate`)
+
+### 소유자 규칙
+
+- `Block(owner)`로 제한하고 `Unblock(owner)`로 푼다. 소유자가 한 명이라도 남아 있으면 `IsBlocked`가 true다. 여러 소유자가 걸고 푸는 순서는 상관없다.
+- 같은 소유자의 중복 `Block`은 무시한다(한 번 `Unblock`으로 풀린다). 등록되지 않은 소유자의 `Unblock`도 무시한다.
+- null 소유자와 이미 파괴된 `UnityEngine.Object` 소유자는 거부하고 경고를 남긴다.
+- 소유자가 파괴되면(컷씬 오브젝트 삭제 등) `IsBlocked` 조회 시나 게이트의 `Update`에서 자동으로 빠진다. 마지막 소유자가 이렇게 빠지면 일반 `Unblock`과 같은 해제 경로(`Released` 이벤트, 대기 명령 비우기, 점프 누수 방지)를 탄다. 따라서 영구 제한이 남지 않는다.
+- **한 시스템이 이유 여러 개로 제한할 때**는 이유마다 별도 토큰 객체를 소유자로 쓴다(예: 대사용 `new object()`, 연출용 `new object()`). 같은 컴포넌트를 두 이유에 함께 쓰면 한 이유를 풀 때 다른 이유의 제한도 함께 풀린다.
+- 게이트는 씬 오브젝트이므로 씬을 다시 불러오면 소유자 목록도 함께 사라진다. 새 씬은 제한 없이 시작한다.
+- 매 프레임 할당이 없다(소유자 목록은 용량 4로 미리 잡고, 조회는 목록 순회만 한다).
+- **일반 `object` 토큰의 해제 책임**: `UnityEngine.Object`가 아닌 토큰(`new object()` 등)은 파괴라는 개념이 없어 자동 정리되지 않는다. 그런 토큰으로 제한한 시스템은 반드시 직접 `Unblock`해야 한다(비활성화·실패 경로 포함). 놓치면 씬을 다시 불러오기 전까지 제한이 남는다.
+
+### 제한 중 동작
+
+`PlayerInputReader`가 게이트를 확인한다. 제한 중에는 다음과 같이 동작한다.
+
+- 이동, 달리기, 점프 명령을 0으로 보낸다. 카메라 기준 yaw는 계속 갱신한다.
+- `LookDelta`, `RecenterPressed`, `SwitchDirection`을 0으로 둔다. 락온 입력 처리 경로(`ProcessLockOnInput`) 자체를 실행하지 않는다. 따라서 가운데 버튼과 휠로 락온을 바꾸거나 시점을 정리할 수 없다.
+- 중력, 충돌, 착지, 카메라 추적은 계속 돈다. `Time.timeScale`, GameObject·CharacterController 비활성화, 전역 Input Actions 비활성화는 쓰지 않는다.
+- 제한이 시작될 때(소유자 0 → 1)와 마지막 소유자가 풀릴 때 `PlayerController.ClearPendingCommand()`로 대기 중인 이동·달리기·점프·락온 입력을 비운다. 속도는 지우지 않는다. 따라서 달리던 중 제한되면 기존 감속 규칙대로 자연 감속한다(임시, Q-053). 속도 초기화는 낙하 복구의 책임이다.
+
+### 같은 프레임의 늦은 제한
+
+실행 순서: 게이트 -200 → `PlayerLockOn` -110 → `PlayerInputReader` -100 → `PlayerController` -50 → `PlayerCameraController` -40 → `GroundStepSmoother` -30. 제한(`Block`)은 호출 즉시 `BlockStarted`를 보내고, 리더가 그 자리에서 아직 소비되지 않은 입력을 비운다. 이미 실행된 동작은 되돌리지 않는다.
+
+| 제한 시점(같은 프레임) | 이동·점프 | 시점·시점 정리 | 락온 입력(가운데 버튼·휠) |
+|---|---|---|---|
+| A. 리더 전 | 판독하지 않는다 | 판독하지 않는다 | 처리하지 않는다 |
+| B. 리더 뒤, 이동 전 | 대기 명령을 버린다(`ClearPendingCommand`) | `LookDelta`·`RecenterPressed`를 0으로 만들어 카메라가 쓰지 않는다 | 리더가 이미 처리했다(되돌리지 않음) |
+| C. 이동 뒤, 카메라 전 | 이미 실행됐다(점프 포함) | 0으로 만들어 카메라가 쓰지 않는다 | 이미 처리했다 |
+| D. 카메라 뒤 | 이미 실행됐다 | 이미 적용됐다 | 이미 처리했다 |
+
+- 어느 경우든 다음 프레임부터 모든 입력이 막히고, 기존 락온은 풀리지 않는다(DD-022).
+- 같은 프레임 제한 후 해제에서도 해제 경로가 점프 누수 방지를 켜므로 점프가 새지 않는다.
+- B와 C에서 리더가 이미 처리한 락온 획득·전환은 제한 전 입력으로 본다. 소급 취소 구조는 만들지 않았다.
+- 테스트: `LateBlockSameFrame_*`(제한 시점 -300, -75, -45, 100).
+
+### 점프 누수 방지
+
+마지막 소유자가 풀리면 `JumpReleaseGuard`가 켜진다. 점프 키가 눌려 있지 않은 프레임을 한 번 확인하기 전까지 점프 입력을 버린다.
+
+| 상황 | 결과 |
+|---|---|
+| 제한 중 Space를 누름 | 저장하지 않는다 |
+| 해제와 Space 누름이 같은 프레임 | 점프하지 않는다. 해제가 입력 판독 앞, 사이, 뒤 어디서 일어나도 같다 |
+| 한 프레임 안에 눌렀다 뗌 | 점프하지 않는다 |
+| Space를 누른 채로 해제 | 떼기 전까지 점프하지 않는다 |
+| 해제 뒤 Space를 떼고 다시 누름 | 점프한다 |
+| 중첩 제한 중 일부만 해제 | 다른 소유자가 남아 있으므로 점프하지 않는다 |
+| 해제 뒤 W/Shift를 누르고 있음 | 현재 입력대로 바로 이동·달리기한다 |
+
+코요테 시간과 점프 버퍼를 두지 않는 규칙(DD-008)은 바꾸지 않았다. `PlayerController.Simulate`가 이동을 처리하지 못한 프레임(컨트롤러 비활성, dt 0)에는 이제 점프 입력을 버린다. 이전에는 남겨 두어 다음 처리 프레임에 버퍼처럼 동작할 수 있었다.
+
+### 락온과의 관계
+
+- 일반 입력 제한은 기존 락온을 해제하지 않는다. 컷씬 중 락온을 유지하는 DD-022 규칙과 같다. 제한 중에는 새 락온·전환·해제 입력만 막힌다.
+- 낙하 복구는 기존 락온을 해제한다(`ReleaseLock(Blocked)`).
+- `PlayerLockOn.SetLockOnBlocked(bool)`은 소유자 하나만 가정한 설계다. 두 시스템이 동시에 쓰면 먼저 푼 쪽이 다른 쪽의 차단까지 푼다. 이번 단계는 이 API를 쓰지 않는다. 추천: 첫 실제 컷씬을 연결하는 단계 전에 기존 `OwnerSet`을 재사용해 소유자 기반으로 바꾼다(Q-060, 미결).
+- 낙하 복구는 해제 이유로 기존 `LockOnReleaseReason.Blocked`를 쓴다. 복구 전용 이유가 필요한지는 Q-060 작업에서 함께 검토한다.
+- 기존 규칙(`InputNotAllowed_KeepsLock_BlocksNewInput`): 커서가 풀려 있고 락온이 없으면 가운데 버튼은 시점 정리로 동작한다. 이 규칙은 그대로 두었다. 게이트 제한 중에는 이 경로도 실행되지 않는다.
+
+## 진행 상태와 재시작
+
+- `Chapter0MeadowProgress`: `MoveTutorialDone`, `ForestLineDone`, `RabbitHoleEntered`, `CurrentObjectiveId`. 목표는 표시 문구가 아닌 ID다(`Chapter0ObjectiveIds`). 문구와 표시 방식은 2단계와 Q-047에서 정한다.
+- `GameSessionState.OpeningSeen`: 게임 실행마다 `RuntimeInitializeOnLoadMethod(SubsystemRegistration)`에서 false가 된다(도메인 리로드를 끈 Editor 재생 포함). 스테이지 재시작과 씬 이동 뒤에도 유지된다. 새 게임은 `StartNewGame()`으로 명시적으로 초기화한다.
+- `Chapter0Director.RequestRestart()`
+  1. 이미 재시작 중이면 false를 돌려주고 무시한다.
+  2. 디렉터를 소유자로 입력을 제한한다.
+  3. 한 프레임을 기다린다(2단계 화면 전환 연결 지점).
+  4. 현재 씬 경로를 `StageSceneLoader.LoadSingle`로 다시 불러온다. Editor, PlayMode 테스트, Windows 빌드가 같은 경로를 쓴다(DD-042).
+  5. 새 씬에서는 진행 상태가 새로 만들어지고, 플레이어는 원래 스폰과 방향에서 시작하며, 복구 상태와 게이트 소유자도 새로 시작한다. `OpeningSeen`은 유지한다.
+  6. 로드를 시작하지 못하면(등록되지 않은 경로 등) 제한을 풀고 오류를 남기며 `RestartFailed` 이벤트를 보낸다. 영구 제한이 남지 않는다.
+- 비활성화와 중복 방지
+  - 디렉터가 비활성이면 `RequestRestart`는 false를 돌려주고 경고만 남긴다(제한을 걸지 않는다).
+  - 로드 요청 전에 비활성화되면 대기 중인 재시작 코루틴을 멈추고 이 재시작의 제한만 푼다. 다른 시스템의 제한은 그대로다. 다시 켜도 재개되지 않는다.
+  - 로드를 요청한 뒤(`IsLoadRequested`)에는 `LoadSceneAsync`를 취소할 수 없다. 비활성화돼도 취소했다고 보고하지 않고, 재시작 상태와 제한을 그대로 둔다. 따라서 다시 켜거나 다시 요청해도 두 번째 로드는 요청되지 않는다. 씬이 바뀌면 디렉터와 게이트가 함께 사라진다.
+- 재시작과 낙하 복구가 겹치면 각자 자기 토큰으로 제한한다. 씬이 다시 로드되면서 복구 컴포넌트가 파괴되고, 진행 중이던 복구는 `OnDisable`에서 취소된다.
+
+## 비정상 낙하 복구 (`FallRecovery`)
+
+정상 점프, 경사, 뿌리 사이 통과는 건드리지 않는다. 맵 밖으로 떨어졌거나 아무것에도 닿지 않은 채 오래 떨어질 때만 되돌린다. 진행 상태와 `OpeningSeen`은 바꾸지 않는다.
+
+### 안전 위치 기록
+
+- 걸을 수 있는 지면(`IsGrounded`. 단순 받쳐짐 `HasSupport`는 제외)에 `stableGroundTime`(0.3초, 임시 Q-054) 동안 연속으로 서 있어야 한다.
+- 위험 영역 중심(초원은 토끼굴)에서 수평 `hazardExcludeRadius`(3m, 임시 Q-055) 밖이어야 한다.
+- 위치 검증(`IsPositionUsable`)을 통과해야 한다. 0.1초 간격으로 다시 기록하고, 방향(yaw)도 함께 저장한다.
+- 자동 복구가 중단된 동안에는 기록하지 않는다.
+
+### 위치 검증
+
+- 현재 CharacterController의 실제 치수(165cm 캡슐)로 겹침을 검사한다. 트리거와 자기 콜라이더는 제외하고, 투명벽 레이어는 포함한다.
+- 발 아래에 경사 한계 이하의 지면이 있어야 한다.
+- 위험 영역 밖이어야 한다.
+- 겹침·바닥 조회 결과 버퍼(16·8개)가 가득 차면 일부 결과가 빠졌을 수 있다. 이때는 할당하는 전체 조회(`OverlapCapsule`·`RaycastAll`)로 다시 확인해 잘못된 "안전" 판정을 막는다. 드문 경우라 평소에는 할당이 없다.
+
+### 복구 조건
+
+| 조건 | 값(임시) | 근거 |
+|---|---|---|
+| A. 맵 하한 | 발 높이 < `killHeight` -10m (Q-056) | 초원의 걸을 수 있는 지면 최저 높이와 비교했다. 측정값은 아래 검증 절에 있다 |
+| B. 긴 자유 낙하 | 지면에도, 다른 면에도 닿지 않은 공중 시간 ≥ 4초 (Q-057) | 단순한 `!HasSupport`가 아니다. 경사 미끄러짐과 뿌리 사이 끼임은 면에 닿아 있으므로 세지 않는다 |
+
+수치는 스테이지별 `FallRecoverySettings` 에셋에 있다. 다른 스테이지는 자기 에셋을 만들어 쓴다.
+
+### 복구 순서
+
+1. 복구 중이면 새 복구를 시작하지 않는다.
+2. 복구 컴포넌트를 소유자로 입력을 제한한다. 다른 시스템의 제한은 그대로 둔다.
+3. 기존 락온을 해제한다. `RecoveryStarted` 이벤트를 보낸다.
+4. 연출 연결 지점 `IFallRecoveryTransition.BeforeTeleport`(2단계 페이드)를 실행한다.
+5. 복구 위치를 고른다: 안전 위치 → 스폰 순서. 막혔거나 같은 지점으로 반복 복구 중이면 다음 후보로 넘어간다. 반복 기준은 5초 안에 0.5m 이내 지점으로 2회다(임시).
+6. `PlayerController.Teleport`를 호출한다. 속도, 대기 명령, 접지 상태가 초기화되고, `Teleported` 이벤트로 `GroundStepSmoother`의 남은 높이 보정도 지운다.
+7. 카메라를 복구 방향 뒤로 맞춘다(`SnapBehind`, Q-059). `RecoveryTeleported` 이벤트를 보낸다.
+8. `AfterTeleport` 연결 지점을 실행하고 `postRecoveryInputHold`(0.2초, 임시 Q-058)를 기다린다.
+9. 복구 제한을 풀고 `RecoveryFinished` 이벤트를 보낸다.
+
+**비활성화 중 취소**: `enabled = false`만으로는 코루틴이 멈추지 않으므로 `OnDisable`이 진행 중인 복구 루틴을 멈추고 세대 번호를 바꾼다. 이후 순간 이동, `RecoveryFinished`, `RecoveryCount` 증가는 일어나지 않는다. 이 복구가 건 제한만 풀고 다른 시스템의 제한은 그대로 둔다. 이미 끝난 순간 이동은 되돌리지 않는다. 다시 켜도 이전 루틴은 재개되지 않는다. GameObject가 비활성이면 복구를 시작하지 않는다. 컴포넌트만 끈 상태에서 `Tick`이나 `RequestRecovery`를 직접 부르는 것은 테스트 경로로 그대로 동작한다.
+
+안전 위치와 스폰을 모두 쓸 수 없으면 `HasFailed` 상태가 된다. 오류를 한 번 남기고 `RecoveryFailed` 이벤트를 보내며, 자동 복구를 멈춘다. 이때 입력 제한은 풀고, 반복 시도나 자동 재로드는 하지 않는다. 새 안전 위치가 기록되거나 스테이지를 재시작하면 풀린다.
+
+### 자동 복구 중단
+
+- `Suspend(owner)`와 `Resume(owner)`로 의도된 낙하나 컷씬 동안 자동 복구를 멈춘다. 여러 소유자가 걸 수 있다.
+- 파괴된 소유자는 자동으로 빠진다.
+- 중단 중에는 공중 시간과 지상 시간을 세지 않는다. 재개하면 0부터 센다. 따라서 재개 직후 쌓인 공중 시간 때문에 즉시 복구하지 않는다. 맵 하한 아래에 있으면 재개 즉시 복구한다.
+- 입력 제한과는 독립이다.
+
+## 개발용 키와 진단 표시
+
+Editor와 Development Build에서만 동작한다(`Debug.isDebugBuild`가 false면 컴포넌트가 꺼진다). 기존 키(F1~F9, `[`, `]`, Home, K, L, Delete, R, M, B, Esc)와 게임 조작 키와 겹치지 않도록 Ctrl 조합을 쓴다. Ctrl+F4는 창 닫기와 겹쳐 쓰지 않는다.
+
+| 키 | 동작 |
+|---|---|
+| Ctrl+F1 | 진단 표시 켜기/끄기(화면 왼쪽 아래 `[DEV]`) |
+| Ctrl+F2 | 입력 제한 A 켜기/끄기 |
+| Ctrl+F3 | 입력 제한 B 켜기/끄기(A와 함께 쓰면 중첩 제한) |
+| Ctrl+F5 | 스테이지 재시작 |
+| Ctrl+F6 | 맵 밖 허공으로 이동(+2m, 맵 하한 복구 재현) |
+| Ctrl+F7 | 맵 밖 높은 곳으로 이동(+200m, 4초 자유 낙하 복구 재현) |
+| Ctrl+F8 | 자동 복구 중단 켜기/끄기 |
+| Ctrl+F9 | 진행 상태 예시 값 설정(재시작 초기화 확인용) |
+
+진단 표시에는 제한 상태와 소유자, 점프 억제 여부, `OpeningSeen`, 재시작 중 여부, 진행 상태, 안전 위치, 지상·공중 타이머, 발 높이, 중단 소유자 수, 복구 횟수·이유·대체 이유, 실패 상태, 마지막 동작이 나온다.
+
+### 기술 부채
+
+- 기존 `DevCursorLock`(Esc), `DevPerfBenchmark`, Dev 씬의 `DevTuningPresetSwitcher`·`DevLockOnTestControls`·`DevFallRespawn`은 Release 빌드에서도 동작한다. 데모 빌드 전에 정리할지 Q-061에서 정한다.
+  - 추천(Q-061, 미결): `DevCursorLock`은 정식 게임 커서 관리 시스템을 구현하기 전까지 Release에서도 유지하고, 기존 개발 도구는 그 단계에서 정리한다.
+- `InputFixtureActions`(테스트 전용)는 Input System 비공개 내부(`InputSystem.s_Manager`, `InputManager.actions`)에 리플렉션으로 접근한다. Input System을 업그레이드하면 깨질 수 있다. 깨지면 Assert가 "Input System internals changed"로 바로 알린다. 향후 `PlayerInputReader`가 액션 에셋을 주입받는 방식으로 바꾸면 없앨 수 있지만, 이번에는 런타임 구조를 바꾸지 않았다.
+- SampleScene은 Build Settings index 1에 그대로 둔다. 데모 빌드 전에 참조 관계를 확인하고 별도 승인으로 제거를 검토한다(Q-062, 미결).
+
+## 테스트
+
+| 파일 | 내용 |
+|---|---|
+| `Tests/EditMode/GameFlowLogicTests.cs` | 소유자 목록, 게이트 이벤트·파괴된 소유자, 점프 누수 방지 시나리오, 진행·세션 상태, 복구 판정(1/30·1/60·1/144초와 0.1초 끊김), 반복 기록 |
+| `Tests/PlayMode/GameplayInputGateTests.cs` | 실제 Player·카메라 프리팹과 가상 키보드·마우스(InputTestFixture, DD-041). 제한 중 입력, 점프 누수(실행 순서 -300/-75/100), 같은 프레임 늦은 제한(-300/-75/-45/100: 이동·점프·시점·시점 정리·휠), 자연 감속 측정, 공중 제한 중 착지. SetUp이 중간에 실패해도 Fixture와 Input System 전역 상태를 복원한다 |
+| `Tests/PlayMode/FallRecoveryTests.cs` | 맵 하한, 정상 점프·낙하, 받쳐짐, 안전 위치 막힘→스폰, 모두 불가→실패, 다른 소유자 유지, 중단, 진행 상태 유지, 반복 복구, 순간 이동 전·후 대기 중 비활성화(취소·재개 없음·다른 소유자 유지) |
+| `Tests/PlayMode/Chapter0GameFlowSceneTests.cs` | 실제 초원 씬: 빌더 배치, 재시작, 로드 실패, 로드 요청 전 비활성화 취소, 로드 요청 뒤 중복 로드 없음, 맵 밖 복구, 락온 대상 없는 가운데 버튼 시점 정리, 지면 높이 측정, Q-030 시작 위치 측정 |
+| `Tests/PlayMode/FrameHook*.cs` | 지정 실행 순서로 한 번 동작하는 테스트 도우미 |
+
+## 테스트 실행
+
+### 일괄 실행(batch mode)의 한계
+
+- `LockOnCameraTests`, `LockOnFramingTests`, `PlayerScaleComparisonTests`는 `WaitForEndOfFrame`을 쓴다. 일괄 실행에서는 이 yield가 호출되지 않아("not evoked in batchmode") 실행이 멈춘다. 이 테스트를 고치거나 허용 오차를 바꾸지 않았다. Editor(그래픽 장치가 있는 실행)로 돌린다.
+- 일괄 실행에는 창 포커스가 없다. 가상 장치가 아닌 실제 마우스 장치로 입력하는 `LockOnTargetingTests.RealInputActions_MiddleButtonAndWheel_DriveLockOn`은 입력이 버려질 수 있다.
+- `PlayerCameraTests`의 일부는 실제 프레임 시간(`Time.deltaTime`)을 써서 일괄 실행에서 결과가 실행마다 달라진다.
+- `-testFilter`는 전방 탐색·대안(`|`) 정규식을 무시한다. 클래스 목록을 세미콜론으로 나열한다.
+
+일괄 실행이 가능한 PlayMode 클래스(11개): `Chapter01MeadowSceneTests`, `Chapter0GameFlowSceneTests`, `FallRecoveryTests`, `GameplayInputGateTests`, `LockOnMovementTests`, `LockOnTargetingTests`, `PlayerCameraTests`, `PlayerMovementTests`, `PlayerStairsAndPresetTests`, `PlayerSteepSlopeAndHitchTests`, `PlayerWallLocomotionTests`.
+
+```
+unity test . --mode EditMode --filter "^AlicesLastHope\." -o <결과.xml>
+unity test . --mode PlayMode --filter "AlicesLastHope.Tests.PlayMode.FallRecoveryTests;AlicesLastHope.Tests.PlayMode.GameplayInputGateTests;..." -o <결과.xml>
+```
+
+### Editor 실행(전체)
+
+Editor를 닫은 상태에서 그래픽 장치가 있는 Editor로 전체를 돌린다(`-batchmode` 없이, 로그에 `BatchMode: 0`). Test Runner 창에서 전체 실행하는 것과 같은 테스트 집합이다.
+
+```
+"<Unity 6000.3.30f1>/Editor/Unity.exe" -projectPath <프로젝트> -runTests -testPlatform PlayMode -testFilter "^AlicesLastHope\." -testResults <결과.xml> -logFile <로그>
+```
+
+`AlicesLastHope.` 필터로 Input System 패키지 자체 테스트를 제외하고 프로젝트 테스트만 센다.
+
+## Windows Development Build
+
+```
+unity build . --target StandaloneWindows64 --execute-method AlicesLastHope.Editor.WindowsDevBuild.BuildFromCommandLine -o "<저장소 밖 출력 폴더>" --log-file "<로그>" --no-tail
+```
+
+- CLI의 `-o`는 Unity에 `-buildOutput <폴더>`로 전달되고, `BuildFromCommandLine`은 `-buildOutput`만 읽는다. CLI에 `-buildOutput`을 직접 넘기면 인자 오류가 난다. Unity.exe를 직접 부를 때는 `-batchmode -quit -executeMethod ... -buildOutput <폴더>`를 쓴다.
+- 빌드는 `ProjectSettings.asset`, `UnityConnectSettings.asset`, `Assets/Settings`의 URP 에셋 3개를 다시 쓴다. 빌드 전 상태를 복사해 두었다가 빌드 뒤 그 복사본으로 되돌린다(HEAD로 되돌리면 로컬 변경을 덮어쓸 수 있다). 빌드 결과물과 빌드 로그(인증 토큰이 들어 있다)는 커밋하지 않는다.
+- 빌드와 커밋 대응: 폴더 이름에 커밋을 붙인다(예: `WindowsDevBuild_4f5c157`).
+
+## 검증 결과
+
+### 사용자 직접 플레이 검수 (2026-12-11, PR #12 최종 승인)
+
+빌드 `4f5c157`, PR head `8df2aaa`(이후 문서만 변경). 1단계는 구현·검수 완료로 기록한다.
+
+| 구분 | 내용 |
+|---|---|
+| 사용자 직접 검수 통과 — Editor(초원) | 기본 이동·카메라, 입력 제한·해제, 중첩 제한, Space 누수 방지, 공중 제한·착지, 일반 낙하 복구, 장시간 자유 낙하 복구, 의도된 낙하 중 복구 중단·재개, 진행 상태·재시작, 실제 맵 정상 이동, 시작 위치(Q-030) |
+| 사용자 직접 검수 통과 — Windows Development Build | 시작·초원 표시, WASD·달리기·점프·카메라, Ctrl+F1 진단 표시, Ctrl+F2 제한·해제, 해제 시 Space 누수 방지, Ctrl+F6 낙하 복구, Ctrl+F9 뒤 Ctrl+F5 재시작 |
+| 사용자 직접 검수 통과 — 기존 Dev 씬 회귀 | PlayerMovementTest(이동·달리기, 점프·착지, 계단·경사), LockOnTest(가운데 버튼 락온·해제, 휠 전환, 락온 중 이동·카메라 추적) |
+| 수동 검수 불가 | 달리는 중 입력 제한: Shift+W 중 Ctrl+F2가 인식되지 않았다. 원인 미확정(키보드 동시 입력 제한·단축키 충돌은 추정일 뿐). 개발 키는 바꾸지 않았다. 자동 테스트 측정(6m/s → 0.217초, 0.57m 정지)을 근거로 둔다 |
+| 자동 테스트 통과 | 아래 "교차 검토 반영 후" 결과. 전체 PlayMode가 모든 실행에서 통과한 것은 아니다(3회 중 2회 268/268) |
+| 기존 간헐 실패 | `RealInputActions_MiddleButtonAndWheel_DriveLockOn`: main에서도 같은 간헐 실패. 원인 미확정, 기술 부채 유지 |
+| 추후 재검토 기술 부채 | 정지 시 오른발이 간헐적으로 떠 보임(Q-035에 추가, 최종 모델·애니메이션 때 재검토). 입력 제한 중 자연 감속(Q-053, 대사·컷씬 연결 때 재검토). Q-060(첫 컷씬 연결 전), Q-061(정식 커서·출시 빌드 정리 때), Q-062(데모 빌드 준비 때) |
+
+임시 수치(Q-053~Q-059)와 Q-030 시작 위치는 기능 검수를 통과했을 뿐 최종 기획 수치나 기획 승인으로 확정하지 않았다.
+
+### 교차 검토 반영 후 (2026-12-11, 커밋 4f5c157)
+
+Editor 실행(`BatchMode: 0`) 결과다. 사용자 직접 플레이 검수 전이다.
+
+- EditMode: 99/99 통과.
+- PlayMode 전체(프로젝트 테스트 268개, 이번 신규 14개 포함)
+
+| 실행 | 결과 | 실패 |
+|---|---|---|
+| 전체 1 | 266/268 | `FallRecoveryTests.DisabledWhileWaitingBeforeTeleport_*`(신규 테스트의 카운터가 이전 테스트에서 이어짐, 테스트 결함. 테스트마다 초기화하게 고쳤다), `RealInputActions_MiddleButtonAndWheel_DriveLockOn` |
+| 전체 2 | 268/268 | 없음 |
+| 전체 3 | 268/268 | 없음 |
+| `LockOnTargetingTests`+`FallRecoveryTests` 단독 ×3 | 35/35 ×3 | 없음 |
+| `GameplayInputGateTests`+`LockOnTargetingTests` | 50/50 | 없음 |
+| 락온 4개 클래스 | 77/77 | 없음 |
+
+- 이전 일괄 실행 실패 3개
+  - `RealInputActions_MiddleButtonAndWheel_DriveLockOn`: Editor 전체 3회 중 1회 실패, 단독·조합 5회 모두 통과. main(a5badde)에서도 전체 3회 중 1회 같은 메시지로 실패했다. 이번 변경과 무관한 기존 간헐 실패다. 원인(포커스 또는 실제 장치 입력 타이밍)은 확정하지 못했다.
+  - `PlayerCameraTests.Stairs_CameraAndVisualHeightChangeSmoothly`, `Collision_PullInDampingComparison_NeverShowsBehindWall(0.05f)`: Editor 전체 3회 모두 통과. 일괄 실행에서만 실패한다.
+- 일괄 실행에서 못 돌린 3개 클래스: `LockOnCameraTests` 18/18, `LockOnFramingTests` 11/11, `PlayerScaleComparisonTests` 2/2. Editor 전체 3회 모두 통과.
+- main(a5badde) 비교: 저장소 밖 임시 worktree(분리 HEAD)에서 Editor 전체 3회. 213/214, 214/214, 214/214. 유일한 실패는 위 `RealInputActions`다. 비교 뒤 worktree를 지웠다.
+- 같은 프레임 늦은 제한: 리더 뒤 값 비우기를 뺀 상태로 돌리면 신규 테스트 8개 중 5개가 실패한다(시점 30도 적용, 시점 정리 실행). 넣은 상태에서는 모두 통과한다.
+- SetUp 실패 주입(커밋하지 않음): `GameplayInputGateTests` SetUp의 Fixture 단계와 월드 단계에서 번갈아 예외를 던지고 뒤이어 `LockOnMovementTests`, `LockOnTargetingTests`, `PlayerMovementTests`를 돌렸다. 주입한 28개만 SetUp 실패였고, 뒤 클래스는 79/80 통과했다(실패 1개는 위 기존 간헐 실패 `RealInputActions`). "Project-wide input actions are not assigned" 오류는 0건이었다.
+- Windows Development Build(4f5c157): 성공, 264MB, 오류·경고 0, 42초. 출력은 저장소 밖 `_Verification/Chapter0Step1/WindowsDevBuild_4f5c157`. 실행하면 초원 씬이 그려지고 플레이어가 보인다(창 캡처로 확인). `Player.log`에 오류·예외 0건. 키 입력(이동, 카메라, Ctrl 개발 키, 제한·해제, Space, 복구, 재시작)은 자동화하지 못해 사용자 플레이 검수로 남긴다.
+
+### 1단계 최초 구현 (556db4a)
+
+2026-12-11 기준 자동 테스트 결과다. Editor를 띄우지 않고 일괄 실행(batch mode)으로 돌렸다. 사용자 직접 플레이 검수 전이다.
+
+- EditMode: 99/99 통과(신규 25).
+- PlayMode: 일괄 실행이 가능한 11개 테스트 클래스 220/223 통과. 신규 40개(입력 제한 20, 낙하 복구 10, 초원 씬 10)는 모두 통과했다.
+  - 실패 3개는 이번 변경과 무관한 일괄 실행 환경 문제로 판단했다. Editor Test Runner에서 다시 확인해야 한다.
+    - `LockOnTargetingTests.RealInputActions_MiddleButtonAndWheel_DriveLockOn`: 가상 입력 Fixture 없이 실제 마우스 장치에 입력을 넣는다. 일괄 실행에서는 창 포커스가 없어 기본 배경 동작이 입력을 버린다. 이전 PR에서도 간헐 실패로 기록된 테스트다.
+    - `PlayerCameraTests.Stairs_CameraAndVisualHeightChangeSmoothly`, `Collision_PullInDampingComparison_NeverShowsBehindWall(0.05f)`: 실제 `Time.deltaTime`에 따라 결과가 실행마다 달라진다. `GroundStepSmoother` 변경을 빼고 돌려도 같은 실패가 났다.
+  - `LockOnCameraTests`, `LockOnFramingTests`, `PlayerScaleComparisonTests`는 `WaitForEndOfFrame`을 써서 일괄 실행에서 동작하지 않는다("not evoked in batchmode", 이후 실행이 멈춤). 실행하지 못했다. 변경 전 코드로 돌린 기준 실행도 같은 곳에서 멈췄다.
+- 자체 리뷰 중 발견해 고친 문제:
+  - InputTestFixture 종료 뒤 `InputSystem.actions`가 비어 이후 테스트 68개가 실패했다. Fixture 앞뒤로 같은 에셋을 복원하게 고쳤다(테스트 전용).
+  - 순간 이동 직후 `GroundStepSmoother`가 이동 전 접지 상태와 비교해 계단처럼 보정했다(`Hitch_StepSmoothingHasNoAbnormalJumps` 실패). 순간 이동 때 보정 기록을 새로 시작하게 고쳤다.
+
+측정값(조작감 수치 확정이 아니라 판단 근거다, DD-019):
+
+| 항목 | 결과 |
+|---|---|
+| 달리기(6m/s) 중 제한 | 기존 감속으로 0.217초, 0.57m 뒤 정지(Q-053) |
+| 점프 중 제한 | 중력으로 0.60초 뒤 착지 |
+| 초원 정상 이동 회귀(30·60·144fps, 0.1초 끊김) | 복구 0회. 자유 낙하 최대 0.73~0.76초, 지면이 아닌 시간 최대 5.55~6.57초(뿌리 틈), 최저 발 높이 0.19m, 위험 영역 안 안전 위치 기록 0회 |
+| 초원 걸을 수 있는 지면 높이 | 0.19~14.33m(18,990개 표본). `killHeight` -10m까지 여유 10.19m(Q-056) |
+| 초원 맵 밖 낙하 | 1.32초 뒤 안전 위치(스폰)로 복구 |
+| 재시작 | 0.04초. 로드 실패 시 입력 제한이 풀린다 |
+| Q-030 시작 위치 | (38.58, 2.05, -0.99), 방향 264.9도. 토끼굴 방향과 0.0도 차이, 토끼굴 72.7m, 마을 입구 18.6m. 가장 가까운 나무 "Spon tree" 6.2m(캐노피 13.8m), 해 고도 48.6도에서 앨리스가 그늘 안에 있다. 스폰은 바꾸지 않았다 |

@@ -1,0 +1,26 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 360eec6b1a787d042899adabc43bd182, type: 3}
+  m_Name: FallRecoverySettings_Meadow
+  m_EditorClassIdentifier: AlicesLastHope.Runtime::AlicesLastHope.GameFlow.FallRecoverySettings
+  killHeight: -10
+  useFreeFallRecovery: 1
+  freeFallRecoveryTime: 4
+  stableGroundTime: 0.3
+  safeSampleInterval: 0.1
+  hazardExcludeRadius: 3
+  groundProbeDistance: 0.4
+  teleportLift: 0.05
+  postRecoveryInputHold: 0.2
+  repeatWindow: 5
+  repeatLimit: 2
+  samePointDistance: 0.5

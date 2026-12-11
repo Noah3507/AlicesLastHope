@@ -22,10 +22,10 @@
 - 빌더가 하는 일
   - 삭제: `TEMP_ThirdPersonPlayer`(Starter 플레이어, `PlayerFollowCamera`, `UI_EventSystem`), 루트 `Main Camera`(Brain, AudioListener)
   - 레이어: 투명벽 182개(`Road_InvisibleWalls` 150, `RabbitHole_Wall` 32)만 Ignore Raycast(DD-027)
-  - 추가: `Player.prefab`, `PlayerCameraRig.prefab`(target 연결), `PlayerSpawn_Temp`, `DevTools`(`DevCursorLock`, `DevFallRespawn`, `DevPerfBenchmark`)
+  - 추가: `Player.prefab`, `PlayerCameraRig.prefab`(target 연결), `PlayerSpawn_Temp`, `DevTools`(`DevCursorLock`, `DevChapter0Tools`, `DevPerfBenchmark`). 1단계(2026-12-11)부터 플레이어 인스턴스에 `GameplayInputGate`, `GameFlow` 오브젝트에 `Chapter0Director`와 `FallRecovery`(설정 `Assets/_Game/Data/GameFlow/FallRecoverySettings_Meadow.asset`, 위험 영역 `RabbitHole_Spot`)를 둔다. 이전의 `DevFallRespawn`은 이 씬에서 빠졌다. 이 씬은 Build Settings index 0에 등록된다(DD-042). 자세한 내용은 [게임 진행 기반 시스템](../Systems/GameFlow.md)
   - 맵 모델·재질·나무·지형·잔디·조명·Volume과 경계 배치는 그대로
 - 결과: 활성 카메라 1(MainCamera), CinemachineBrain 1, AudioListener 1, EventSystem 0, PlayerInput 0, 락온 대상 0(테스트 적 없음), 누락 스크립트·프리팹 0, Starter Assets 의존 0.
-- 시작 위치 [임시, Q-030 검토 중 — 조건은 DD-032로 확정: 마을에서 가장 가까운 나무 바로 옆 그늘, 토끼굴 방향, 카메라 등 뒤에서 시작 후 자유. 아래 좌표가 조건에 맞는지는 측정 전]: 아트 마커 `trig_spawn_alice_wake`(38.58, 2.40, −0.99)를 지면으로 내린 (38.58, 2.05, −0.99), 방향은 토끼굴 쪽(yaw −95.1°). 마을 쪽 막힘(x=57)에서 약 18m, Spon tree(36.99, 4.93) 옆이다.
+- 시작 위치 [임시, Q-030 검토 중 — 조건은 DD-032로 확정: 마을에서 가장 가까운 나무 바로 옆 그늘, 토끼굴 방향, 카메라 등 뒤에서 시작 후 자유. 아래 좌표가 조건에 맞는지는 측정 전]: 아트 마커 `trig_spawn_alice_wake`(38.58, 2.40, −0.99)를 지면으로 내린 (38.58, 2.05, −0.99), 방향은 토끼굴 쪽(yaw −95.1°). 마을 쪽 막힘(x=57)에서 약 18m, Spon tree(36.99, 4.93) 옆이다. 1단계 측정(GameFlow.md)에서 DD-032 조건을 만족하는 것으로 보였고, 2026-12-11 사용자 직접 플레이에서 시작 위치가 정상으로 확인됐다. 기획·맵 담당자 승인 전이므로 임시 배치 상태는 유지한다.
 - Build Settings에는 등록하지 않았다(빌드는 장면 목록을 지정해 실행).
 
 ## 이동 경로와 충돌 (자동 테스트, 실제 Player)
@@ -113,5 +113,5 @@ Ignore Raycast(2)는 `Physics.DefaultRaycastLayers`에서 빠진다. 레이어 �
 - 사용자 직접 플레이 검수: 시작 위치·시점, 흙길 이동·달리기·점프·카메라, 투명벽 Idle 전환과 벽 따라 이동, 숲·토끼굴 카메라와 체감 성능 정상. 토끼굴 뿌리 끼임은 수정 후 재검수에서 해결 확인.
 - 자동 테스트(최종 코드): EditMode 71/71, PlayMode 211/211(신규 맵 테스트 8개 포함). Console 오류·경고 0.
 - 간헐 실패: 실제 입력 락온 테스트 1개가 전체 실행에서 한 번 실패, 단독 재실행 2회 통과 — [LockOnSystem 알려진 제한](../Systems/LockOnSystem.md#알려진-제한)에 추적 사항으로 기록.
-- 남은 항목: Q-030(시작 위치, 임시), Q-033(토끼굴 상호작용 범위·방향, 미구현), Q-035(뿌리 밀집 지점 발 움직임, 비차단), DD-028(앨리스 165cm 스케일 조정, 별도 브랜치), 넓은 시야 성능·트리 LOD(아트).
+- 남은 항목: Q-030(시작 위치, 임시), Q-033(토끼굴 상호작용 범위·방향, 미구현), Q-035(뿌리 밀집 지점 발 움직임, 정지 시 오른발이 간헐적으로 떠 보임, 비차단), DD-028(앨리스 165cm 스케일 조정, 별도 브랜치), 넓은 시야 성능·트리 LOD(아트).
 - 릴리스 빌드 `Builds/Chapter01_Release`는 뿌리 끼임 수정 전 버전이다.

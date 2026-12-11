@@ -28,14 +28,14 @@ PlayerCameraRig
 
 | 컴포넌트 | 실행 순서 | 역할 |
 | --- | --- | --- |
-| `PlayerInputReader` | -100 | Input System 액션을 읽어 카메라 yaw 기준 이동 벡터를 만들고 `PlayerController.SetCommand`에 전달한다. 커서가 잠기고 창에 포커스가 있을 때만 Look 입력을 낸다. `RecenterPressed`를 노출한다. |
-| `PlayerController` | -50 | 지상 속도·회전, 점프, 코요테 타임, 공중 이동, 천장·벽 처리. `Simulate(dt)`로 1 스텝을 진행한다(`ManualSimulation`이면 테스트가 직접 호출). 이벤트 `Jumped`, `Landed`. `Teleport(pos, yaw)`. |
+| `PlayerInputReader` | -100 | Input System 액션을 읽어 카메라 yaw 기준 이동 벡터를 만들고 `PlayerController.SetCommand`에 전달한다. 커서가 잠기고 창에 포커스가 있을 때만 Look 입력을 낸다. `RecenterPressed`를 노출한다. 같은 오브젝트에 `GameplayInputGate`가 있으면 제한 중 모든 게임플레이 입력을 0으로 보내고 해제 뒤 점프 누수를 막는다([게임 진행 기반 시스템](GameFlow.md)). 게이트가 없는 Dev 씬은 기존과 같다. |
+| `PlayerController` | -50 | 지상 속도·회전, 점프, 코요테 타임, 공중 이동, 천장·벽 처리. `Simulate(dt)`로 1 스텝을 진행한다(`ManualSimulation`이면 테스트가 직접 호출). 이벤트 `Jumped`, `Landed`, `Teleported`. `Teleport(pos, yaw)`. `ClearPendingCommand()`(입력 제한 시작·해제 때 대기 명령만 비움, 속도는 유지). 이동을 처리하지 못한 프레임(비활성, dt 0)의 점프 입력은 버린다(DD-008). |
 | `LocomotionMath`, `JumpMath` | - | 프레임률과 무관한 순수 계산(카메라 기준 이동, 지상 속도 단계, 공중 속도 단계, 중력·초기 속도). EditMode 테스트 대상. |
 | `PlayerCameraController` | -40 | Orbital Follow 축과 Deoccluder를 튜닝 값으로 설정하고 마우스 입력, 시점 정리를 처리한다. `AddLookInput`, `BeginRecenter`, `SnapBehind(yaw)`. |
-| `GroundStepSmoother` | -30 | 지상에서 계단을 오르내릴 때 루트의 순간 높이 변화를 CameraPivot과 Visual에서만 부드럽게 만든다(시간 상수 0.08초, 최대 0.45m). 경사로·공중·순간 이동에는 적용하지 않는다. 이동·충돌 판정은 바꾸지 않는다. |
+| `GroundStepSmoother` | -30 | 지상에서 계단을 오르내릴 때 루트의 순간 높이 변화를 CameraPivot과 Visual에서만 부드럽게 만든다(시간 상수 0.08초, 최대 0.45m). 경사로·공중·순간 이동에는 적용하지 않는다(`Teleported` 이벤트에서 남은 보정을 지운다). 이동·충돌 판정은 바꾸지 않는다. |
 | `PlayerAnimatorBridge` | 10 | Controller 상태를 Animator 파라미터로 옮긴다. |
 | `CameraProximityFade` | 1000 | 카메라가 CameraPivot에 가까우면 Visual 아래 Renderer를 반투명하게 한다. |
-| `DevFallRespawn`, `DevCursorLock`, `DevTuningPresetSwitcher` | - | 테스트 씬 전용(Q-013, Q-014, Q-020). 실제 게임에서 쓰지 않는다. |
+| `DevFallRespawn`, `DevCursorLock`, `DevTuningPresetSwitcher` | - | 테스트 씬 전용(Q-013, Q-014, Q-020). 실제 게임에서 쓰지 않는다. 게임 씬의 낙하 복구는 `FallRecovery`다([게임 진행 기반 시스템](GameFlow.md)). |
 
 ### 이동 처리 요약
 
@@ -141,6 +141,7 @@ D는 2026-12-10 직접 비교 결과를 합친 설정으로, 사용자가 현재
 - 틈에서는 접촉 플래그가 프레임마다 Below/Sides/없음으로 바뀌고 높이가 몇 mm씩 흔들려(144Hz에서 측정), 순간 플래그나 순간 속도가 아닌 유예 시간과 평균 하강 속도로 판단한다.
 - 테스트: `Chapter01MeadowSceneTests`의 `RootCrease_*`, `RabbitHolePerimeter_*`.
 - 사용자 재검수(2026-12-11): 끼임 해결, 정상 탈출 확인. 뿌리가 밀집된 곳에서 빠져나올 때 간헐적으로 발 움직임이 조금 어색함(비차단, 원인 미확정, Q-035) — 최종 모델·애니메이션 적용 시 재검토.
+- 사용자 검수(2026-12-11, 챕터 0 1단계): 초원에서 정지해 있을 때 오른발이 지면에서 간헐적으로 떠 보인다. 양발이 붙어 있는 경우도 있다. 원인 미확정(Idle 클립, 지형 경사, Humanoid 리타게팅, 모델 높이, 발 IK 없음 등 — 측정하지 않음). 같은 발 접지 계열이라 Q-035에 함께 기록했다. 애니메이션·모델·CharacterController 치수·발 IK는 바꾸지 않았다.
 
 ## 앨리스 165cm 스케일 (DD-028, DD-029, 2026-12-11)
 

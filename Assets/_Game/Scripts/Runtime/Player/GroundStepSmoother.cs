@@ -43,8 +43,14 @@ namespace AlicesLastHope.Player
             }
         }
 
+        void OnEnable()
+        {
+            if (controller != null) controller.Teleported += OnTeleported;
+        }
+
         void OnDisable()
         {
+            if (controller != null) controller.Teleported -= OnTeleported;
             offset = 0f;
             Apply();
             initialized = false;
@@ -81,6 +87,14 @@ namespace AlicesLastHope.Player
             lastY = position.y;
             lastPlanar = planar;
             lastGrounded = grounded;
+        }
+
+        // 순간 이동 직후에는 보정을 버리고 다음 프레임 상태부터 새로 기록한다(이동 전 접지·높이와 비교해 계단처럼 보정하지 않게).
+        void OnTeleported()
+        {
+            offset = 0f;
+            Apply();
+            initialized = false;
         }
 
         /// <summary>보정을 즉시 없앤다(순간 이동, 구간 시작).</summary>
