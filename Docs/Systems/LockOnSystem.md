@@ -283,5 +283,72 @@ lockOn.LockAcquired / TargetChanged / LockReleased  // 이벤트
 - 락온 전용 옆걸음·뒷걸음 애니메이션이 없어 현재 이동 블렌드 트리를 그대로 쓴다(Q-029).
 - 선행 보정 때문에 원 궤도 이동을 멈추면 카메라가 3~6도 지나쳤다가 돌아온다. 끄려면 `yawLeadFactor`를 0으로 둔다(대신 걷기 원 궤도에서 약 8도 지연).
 - 추적 사항(간헐 실패 테스트): `LockOnTargetingTests.RealInputActions_MiddleButtonAndWheel_DriveLockOn`이 PR #9 전체 PlayMode 실행(2026-12-11)에서 한 번 "middle button via Player/RecenterCamera acquires" 실패(대상 null)했고, 같은 클래스 단독 재실행 2회는 22/22 통과. 가상 마우스 입력 이벤트와 프레임 타이밍에 의존하는 테스트로 추정하며 원인은 미확정. 같은 실행에서 `LockOnCameraTests.BossRadius_SmoothlyTo6_AndBackOnRelease`도 한 번 실패(반경 변화 0.66 > 0.5)한 뒤 재실행에서 통과. PR #10(165cm 스케일, 2026-12-11) 전체 실행에서도 1회 실패, 단독 재실행 22/22 통과. 미해결. 다시 실패하면 입력 이벤트 처리 프레임과 대기 프레임 수를 기록해 조사한다. 이동 코드 변경과는 관련이 없다(락온 코드 미변경).
+  - **원인 확인·수정(기술 부채 B, 2026-12-12)**: Editor OS 포커스 의존(테스트 격리 문제). 아래 [기술 부채 B](#기술-부채-b-실제-입력-락온-테스트의-os-포커스-의존-2026-12-12) 참고.
   - 챕터 0 2단계(PR #13, 2026-12-12): 이전까지 전체 실행에서 가끔 실패하던 것이 이번에는 Editor 전체 PlayMode 2회 모두 실패했다(318/319). 단독 실행 통과, `DialogueRunnerTests`·`ScreenFadeTests`와 함께 실행하면 통과. 대사 코드가 없는 조합(`GameplayInputGateTests` + `LockOn*` 5개 픽스처)에서도 104/105로 재현됐고, 이 테스트와 `PlayerLockOn`·`PlayerInputReader`·`GameplayInputGate`는 main(29db5c0)과 같다. 1단계에서는 main(a5badde)에서도 전체 3회 중 1회 실패했다([GameFlow 검증 결과](GameFlow.md)). 사용자 Editor 직접 검수(LockOnTest: 락온, 휠 전환, 락온 중 이동·카메라, 해제, 해제 뒤 자유 카메라)는 통과했지만 자동 테스트 실패 원인은 해결되지 않았다. **3단계 착수 전에 실패 빈도가 높아진 원인을 별도로 조사한다.** 테스트 기준 완화·삭제·실패 무시로 해결하지 않는다.
 - 개발 빌드는 실행 확인(20초, 로그 오류 없음)만 했고 실제 마우스·키보드 입력은 확인하지 않았다.
+
+## 기술 부채 B: 실제 입력 락온 테스트의 OS 포커스 의존 (2026-12-12)
+
+`LockOnTargetingTests.RealInputActions_MiddleButtonAndWheel_DriveLockOn`의 간헐 실패 원인을 조사하고 테스트를 격리했다. 런타임 결함이 아니라 테스트 환경 격리 문제다. 사용자 Editor 직접 검수(LockOnTest의 락온, 휠 전환, 락온 중 이동·카메라, 해제, 해제 뒤 자유 카메라)는 이 테스트와 별개로 통과했다.
+
+### 원인 (확인됨)
+
+- 수정 전 테스트는 InputTestFixture 없이 실제 장치 목록에 마우스를 추가하고, Input System 기본 설정 그대로 입력을 넣었다.
+- Editor가 OS 포커스를 잃으면(`Application.isFocused == false`) 기본 설정 두 가지 때문에 입력이 게임에 오지 않는다.
+  - `BackgroundBehavior.ResetAndDisableNonBackgroundDevices`: 새 마우스가 추가 직후 비활성화된다.
+  - `EditorInputBehaviorInPlayMode.PointersAndKeyboardsRespectGameViewFocus`: 마우스 이벤트가 게임(Dynamic) 갱신이 아니라 Editor 갱신에서 처리된다.
+- 그래서 `Player/RecenterCamera`가 눌림을 보지 못하고 첫 단언 "middle button via Player/RecenterCamera acquires"가 실패한다(기대 대상 `C`, 실제 `null`).
+- 이전 테스트의 상태 누수나 실행 순서 의존이 아니다: InputTestFixture를 쓰는 테스트 없이 `LockOn*` 4개 클래스만 돌려도 포커스가 없으면 같은 실패가 났다. 실패 시점에도 전역 actions·RecenterCamera는 활성이었고 설정 값은 기본값이었다.
+- 전체 실행에서 자주 실패한 이유: 이 테스트는 약 180번째(수 분 뒤)에 실행되어, 그 전에 Editor가 포커스를 잃을 가능성이 높다. 단독·짧은 조합은 포커스를 잃기 전에 끝나 통과했다.
+- **확인하지 못한 것**: 테스트 실행 중 Editor가 포커스를 잃은 외부 원인(어떤 창·조작이 포커스를 가져갔는지)은 확인하지 못했다. 상실 시점은 실행마다 달랐고(시작 후 4.7초, 16초 등) 특정 테스트와 맞물리지 않았다. 수정은 포커스 의존 자체를 없애므로 이 원인과 무관하다.
+
+### 재현 (main `b4f1b37`, Editor `-runTests`, 로그는 저장소 밖 `_Verification/LockOnFlake/`)
+
+| 실행 | 조건 | 결과 | 대상 테스트 시점 포커스 |
+|---|---|---|---|
+| A | 단독 | 1/1 통과 | 있음 |
+| B ×2 | `GameplayInputGateTests` + `LockOnTargetingTests` | 2회 모두 49/50 | 없음 |
+| C | `LockOnCamera/Framing/Movement/Targeting` | 76/77 | 없음 |
+| D | 단독 + 실행 중 다른 창으로 포커스 이동 | 0/1, 같은 단언·값 | 없음 |
+| H | 단독 + Unity 창 최소화(수정 전 코드) | 0/1, 같은 단언·값 | 없음 |
+
+### 수정 (테스트만, 런타임 변경 없음)
+
+- 이 테스트 안에서 `GameplayInputGateTests`·`DialogueRunnerTests`와 같은 방식으로 격리한다.
+  - `InputFixtureActions.Remember()` → `InputTestFixture.Setup()` → 이 테스트 동안에만 `AllDeviceInputAlwaysGoesToGameView`, `IgnoreFocus` → 가상 마우스 추가 → `InputFixtureActions.Ensure()`(전역 actions를 가상 마우스에 다시 바인딩).
+  - `finally`: 리더 비활성화 → `InputTestFixture.TearDown()`(가상 장치 제거, 실제 장치·Input System 상태 복원) → 그 안쪽 `finally`에서 `InputFixtureActions.Restore()`(전역 actions·설정 값 복원). 단언 실패나 예외에서도 실행된다.
+  - 끝에 `InputFixtureActions.IsRestored`로 전역 상태가 테스트 이전과 같은지 확인한다.
+- 입력은 여전히 실제 `Player/RecenterCamera`·`Player/SwitchTarget` 액션과 `PlayerInputReader.Update`를 거친다. 단언(대상 C 획득, 시점 정리 없음, 휠 위·아래 전환 방향과 대상, 이벤트 순서)은 바꾸지 않았다.
+- `InputFixtureActions`가 Editor 전용(`#if UNITY_EDITOR`)이라 이 테스트도 같은 조건으로 감쌌다. Editor 테스트 수는 같다.
+
+### 검증 (수정 후)
+
+진단은 저장소 밖 임시 Editor 스크립트(커밋하지 않음, 검증 뒤 삭제)로 포커스·프레임·일시 정지 여부·장치 활성·RecenterCamera 단계를 기록했다.
+
+| 실행 | 조건 | 결과 | 확인 내용 |
+|---|---|---|---|
+| E | 단독, 포커스 있음 | 1/1 | 가상 마우스만 연결, 설정 적용, RecenterCamera `Performed` |
+| F2 | 단독, Unity 창 최소화 | 1/1 | 대상 테스트 동안 `isFocused=false`, `isPaused=false`, 프레임 진행, 가상 마우스 활성, RecenterCamera `Performed` |
+| G | `LockOnCameraTests` 뒤, 다른 창으로 포커스 이동 | 19/19 | 위와 같음(포커스 없음에서 입력 처리) |
+| B | 이전 실패 조합, 포커스 있음 / 최소화 | 50/50 / 50/50 | 최소화 실행은 포커스 없음에서 입력 처리 |
+| C | 이전 실패 조합, 포커스 있음 / 최소화 | 77/77 / 77/77 | 같음 |
+| H | 수정 전 코드, 단독, 최소화 | 0/1 | 같은 조건에서 수정 전에는 실패(대조) |
+| I1·I2 | 실패 주입(커밋하지 않음): 중간 `Assert.Fail`, Fixture 설정 중 예외 | 해당 테스트만 실패 | 테스트 뒤 설정 값·actions 에셋·활성 상태·실제 장치 목록이 테스트 전과 같음, 같은 클래스의 나머지 21개 통과 |
+| 전체 EditMode | 1회 | 132/132 | |
+| 전체 PlayMode | 프로젝트 테스트(`^AlicesLastHope\.`) 2회 | 316/319, 315/319 | 대상 테스트는 2회 모두 통과. 실패는 아래 "새로 발견한 문제"의 3~4건 |
+| 전체 PlayMode | 필터 없이 2회(참고) | 프로젝트 테스트 313/319 ×2 | 필터가 없으면 `Explicit` 측정 테스트 2개가 건너뜀, Input System 패키지 `IntegrationTests` 4개가 추가됨(통과 2·건너뜀 2). 대상 테스트 2회 통과 |
+
+### 새로 발견한 문제 (이 수정과 무관, 원인 미확인)
+
+수정 후 전체 실행에서 2단계(PR #13) 전체 실행 때 통과하던 테스트 4개가 실패했다. 같은 4개를 수정 전 테스트 파일(main `b4f1b37`)로 돌려도 똑같이 실패했다(4개만 실행, 4/4 실패). 이 PR의 변경(`LockOnTargetingTests` 한 테스트)과 무관하다.
+
+| 테스트 | 실패 내용 |
+|---|---|
+| `Chapter0GameFlowSceneTests.RealMap_FallOffMap_RecoversToSafeGround` | 복구 뒤에도 입력 제한이 남음(`gate.IsBlocked` true) |
+| `DialogueRunnerTests.VoicedAutoLine_EndsOneSecondAfterVoice` | 논리 시간 6초가 지나도 음성 자동 줄이 끝나지 않음 |
+| `ScreenFadeTests.RecoveryFailure_ClearsScreen` | 기대한 "No usable recovery position" 오류 로그가 나오지 않음 |
+| `PlayerCameraTests.Collision_PullInDampingComparison_NeverShowsBehindWall(0.05f)` | 벽면과 카메라 간격 -0.008~-0.016m(4회 중 3회 실패, 이전 2단계 실행은 +0.079m) |
+
+- 공통점: 모두 실제 시간(오디오 재생 `AudioSource.isPlaying`, `Time.unscaledDeltaTime`, 실제 프레임 시간)에 영향을 받는 테스트다. 전체 실행 시간도 2단계(약 300초)보다 짧아졌다(149~210초).
+- 같은 GPU·드라이버였고 창 최소화·포커스와 무관하게(창이 앞에 있는 상태에서도) 실패했다. 실행 당시 노트북이 배터리 전원이었으나 이것이 원인인지는 확인하지 않았다.
+- 원인을 확인하지 못했으므로 테스트나 런타임은 바꾸지 않았다. 별도 조사가 필요하다.

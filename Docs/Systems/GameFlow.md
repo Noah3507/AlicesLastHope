@@ -191,7 +191,7 @@ Editor와 Development Build에서만 동작한다(`Debug.isDebugBuild`가 false�
 ### 일괄 실행(batch mode)의 한계
 
 - `LockOnCameraTests`, `LockOnFramingTests`, `PlayerScaleComparisonTests`는 `WaitForEndOfFrame`을 쓴다. 일괄 실행에서는 이 yield가 호출되지 않아("not evoked in batchmode") 실행이 멈춘다. 이 테스트를 고치거나 허용 오차를 바꾸지 않았다. Editor(그래픽 장치가 있는 실행)로 돌린다.
-- 일괄 실행에는 창 포커스가 없다. 가상 장치가 아닌 실제 마우스 장치로 입력하는 `LockOnTargetingTests.RealInputActions_MiddleButtonAndWheel_DriveLockOn`은 입력이 버려질 수 있다.
+- 일괄 실행에는 창 포커스가 없다. 가상 장치가 아닌 실제 마우스 장치로 입력하던 `LockOnTargetingTests.RealInputActions_MiddleButtonAndWheel_DriveLockOn`은 입력이 버려질 수 있었다. 2026-12-12 InputTestFixture 격리로 포커스 의존을 없앴다([락온 시스템 기술 부채 B](LockOnSystem.md#기술-부채-b-실제-입력-락온-테스트의-os-포커스-의존-2026-12-12)).
 - `PlayerCameraTests`의 일부는 실제 프레임 시간(`Time.deltaTime`)을 써서 일괄 실행에서 결과가 실행마다 달라진다.
 - `-testFilter`는 전방 탐색·대안(`|`) 정규식을 무시한다. 클래스 목록을 세미콜론으로 나열한다.
 
