@@ -114,6 +114,7 @@
   - 폰트(DD-044, B안): 계획의 "원본 TTF" 대신 Noto CJK 공식 저장소 `Sans2.004`의 SubsetOTF/KR Regular·Bold(정적 OTF)와 태그의 LICENSE를 썼다. TMP Essential Resources를 함께 가져왔다(Examples & Extras 제외).
   - 계획과 달라진 점: 화면 페이드 시간은 대사 수치와 분리해 `FadeTuning`에 두었다(Q-066). 낙하 복구 페이드를 이번 단계에서 연결했고 `FallRecovery`에 취소 알림(`RecoveryCancelled`)을 추가했다. SPACE 안내 구간(T-02)은 줄 데이터 `showAdvanceHint`로 표현하고 실제 오프닝 구간 적용은 3단계에서 한다. 표시 문장 분리(Q-063), 음성 교체(Q-064), 게임플레이 수동 줄 거부(Q-065)를 새 질문으로 기록했다.
   - 실제 오프닝 시퀀스·자동 시작·OpeningSeen 연결은 하지 않았다(3단계).
+  - 교차 검토 반영(2026-12-12): 대사 외부 이벤트·onEnded 구독자 예외 격리와 입력 제한 토큰 보호(게이트 `Released`·`BlockStarted` 재진입 포함), 비활성 `ScreenFader`의 암전 요청 거부. 3·7단계에 페이더·낙하 복구 연결 규칙을 추가했다(Q-067).
 
 ### 3단계 — 오프닝 대화와 임시 화면 전환
 
@@ -128,6 +129,7 @@
 - **직접 플레이**: 처음부터 실행해 오프닝 전체 진행, 마지막 대사 뒤 바로 점프 키 연타.
 - **기획 확인**: Q-041(연출 범위).
 - **PR**: `feat: add chapter 0 opening dialogue with temporary blackout transition`.
+- **페이더·낙하 복구 연결 규칙(필수, 2단계 교차 검토)**: 화면을 제어하는 동안 연출 소유자로 `FallRecovery.Suspend(owner)`를 암전 시작 **전에** 얻고, 종료·중단·실패·씬 생명주기 정리에서 자기 소유권만 `Resume`한다. `Suspend`가 진행 중인 복구를 취소한다고 가정하지 않으며, 진행 중인 복구와의 충돌 정책을 이 단계에서 정하고 자동 테스트로 검증한다(Q-067, [대사 시스템](../Systems/Dialogue.md#페이더-공유와-낙하-복구-37단계-필수-연결-규칙)). 대사 종료 처리는 `Play`의 false 반환이 아니라 onEnded·`SequenceEnded`에서만 한다.
 
 ### 4단계 — 목표 UI와 이동 튜토리얼
 
@@ -181,6 +183,7 @@
 - **직접 플레이**: 숲 들어가며 대사 시점, 빠르게 달려 숲 대사 중 F 누르기.
 - **기획 확인**: Q-045, Q-048.
 - **PR**: `feat: add forest entry line and rabbit hole entry sequence`.
+- **페이더·낙하 복구 연결 규칙(필수, 2단계 교차 검토)**: 화면을 제어하는 동안 연출 소유자로 `FallRecovery.Suspend(owner)`를 암전 시작 **전에** 얻고, 종료·중단·실패·씬 생명주기 정리에서 자기 소유권만 `Resume`한다. `Suspend`가 진행 중인 복구를 취소한다고 가정하지 않으며, 진행 중인 복구와의 충돌 정책을 이 단계에서 정하고 자동 테스트로 검증한다(Q-067, [대사 시스템](../Systems/Dialogue.md#페이더-공유와-낙하-복구-37단계-필수-연결-규칙)). 대사 종료 처리는 `Play`의 false 반환이 아니라 onEnded·`SequenceEnded`에서만 한다.
 
 ### 8단계 — 거인의 방 통합과 스테이지 전환
 
