@@ -1,5 +1,7 @@
 using System.IO;
+using System.Linq;
 using AlicesLastHope.Dev;
+using AlicesLastHope.GameFlow;
 using AlicesLastHope.Player;
 using AlicesLastHope.PlayerCamera;
 using UnityEditor;
@@ -20,6 +22,8 @@ namespace AlicesLastHope.Editor
         const string TempPlayerRoot = "TEMP_ThirdPersonPlayer";
         const string WakeMarkerName = "trig_spawn_alice_wake";
         const string RabbitHoleSpotName = "RabbitHole_Spot";
+        /// <summary>초원 낙하 복구 설정(임시값, Q-012, Q-054~Q-059). 없을 때만 만들고 이미 있으면 조정한 값을 덮어쓰지 않는다.</summary>
+        public const string FallRecoverySettingsPath = "Assets/_Game/Data/GameFlow/FallRecoverySettings_Meadow.asset";
 
         /// <summary>
         /// 이동 제한용 투명벽 그룹(도로 경계, 토끼굴 둘레). 게임 씬에서만 Ignore Raycast 레이어로 옮겨
@@ -36,6 +40,15 @@ namespace AlicesLastHope.Editor
                 return;
             var log = new System.Text.StringBuilder();
             Build(true, log);
+            Debug.Log("[Chapter01SceneBuilder]\n" + log);
+        }
+
+        /// <summary>명령줄(배치 모드)에서 게임 씬을 아트 원본으로 다시 만든다: unity run . -- -executeMethod AlicesLastHope.Editor.Chapter01SceneBuilder.BuildFromCommandLine</summary>
+        public static void BuildFromCommandLine()
+        {
+            var log = new System.Text.StringBuilder();
+            Build(true, log);
+            AssetDatabase.SaveAssets();
             Debug.Log("[Chapter01SceneBuilder]\n" + log);
         }
 
@@ -105,15 +118,37 @@ namespace AlicesLastHope.Editor
             var camController = rig.GetComponentInChildren<PlayerCameraController>();
             PlayerPrototypeBuilder.SetRef(camController, "target", player.GetComponent<PlayerController>());
 
-            // 5. 개발용 도구(커서 잠금, 낙하 복귀). 게임 진행 시스템이 생기면 교체한다.
+            // 5. 게임 진행 기반(1단계): 입력 제한은 이 씬의 플레이어 인스턴스에만 붙인다(공용 Player.prefab은 그대로).
+            //    진행 관리자와 낙하 복구는 GameFlow 오브젝트에 둔다. 개발용 DevFallRespawn은 이 씬에서 쓰지 않는다(Q-014, Dev 씬에는 유지).
+            var gate = player.AddComponent<GameplayInputGate>();
+            var reader = player.GetComponent<PlayerInputReader>();
+            if (reader != null) PlayerPrototypeBuilder.SetRef(reader, "gate", gate);
+            var flow = new GameObject("GameFlow");
+            var director = flow.AddComponent<Chapter0Director>();
+            PlayerPrototypeBuilder.SetRef(director, "inputGate", gate);
+            var recovery = flow.AddComponent<FallRecovery>();
+            PlayerPrototypeBuilder.SetRef(recovery, "settings", EnsureFallRecoverySettings(log));
+            PlayerPrototypeBuilder.SetRef(recovery, "player", player.GetComponent<PlayerController>());
+            PlayerPrototypeBuilder.SetRef(recovery, "playerCamera", camController);
+            PlayerPrototypeBuilder.SetRef(recovery, "inputGate", gate);
+            PlayerPrototypeBuilder.SetRef(recovery, "spawnPoint", spawn);
+            var recoverySo = new SerializedObject(recovery);
+            var hazards = recoverySo.FindProperty("hazardCenters");
+            hazards.arraySize = hole != null ? 1 : 0;
+            if (hole != null) hazards.GetArrayElementAtIndex(0).objectReferenceValue = hole;
+            recoverySo.ApplyModifiedPropertiesWithoutUndo();
+            if (hole == null) log.AppendLine("Missing " + RabbitHoleSpotName + ": fall recovery has no hazard zone");
+            log.AppendLine("GameFlow: Chapter0Director, FallRecovery, GameplayInputGate on Player");
+
+            // 6. 개발용 도구(커서 잠금, 챕터 0 검수 키·진단 표시). 진단 도구는 Editor·Development Build에서만 동작한다.
             var dev = new GameObject("DevTools");
             dev.AddComponent<DevCursorLock>();
-            var respawn = dev.AddComponent<DevFallRespawn>();
-            PlayerPrototypeBuilder.SetRef(respawn, "player", player.GetComponent<PlayerController>());
-            PlayerPrototypeBuilder.SetRef(respawn, "playerCamera", camController);
-            PlayerPrototypeBuilder.SetRef(respawn, "spawnPoint", spawn);
+            var devFlow = dev.AddComponent<DevChapter0Tools>();
+            PlayerPrototypeBuilder.SetRef(devFlow, "director", director);
+            PlayerPrototypeBuilder.SetRef(devFlow, "recovery", recovery);
+            PlayerPrototypeBuilder.SetRef(devFlow, "reader", reader);
 
-            // 6. 성능 측정 지점(실행 인자 -alh-perfbench일 때만 동작). 시작 지점, 흙길 중간, 숲, 토끼굴 앞.
+            // 7. 성능 측정 지점(실행 인자 -alh-perfbench일 때만 동작). 시작 지점, 흙길 중간, 숲, 토끼굴 앞.
             var bench = dev.AddComponent<DevPerfBenchmark>();
             PlayerPrototypeBuilder.SetRef(bench, "player", player.GetComponent<PlayerController>());
             PlayerPrototypeBuilder.SetRef(bench, "playerCamera", camController);
@@ -143,6 +178,35 @@ namespace AlicesLastHope.Editor
             EditorSceneManager.MarkSceneDirty(scene);
             EditorSceneManager.SaveScene(scene, GameScenePath);
             log.AppendLine("Built " + GameScenePath);
+            RegisterInBuildSettings(log);
+        }
+
+        static FallRecoverySettings EnsureFallRecoverySettings(System.Text.StringBuilder log)
+        {
+            var existing = AssetDatabase.LoadAssetAtPath<FallRecoverySettings>(FallRecoverySettingsPath);
+            if (existing != null) return existing;
+            PlayerPrototypeBuilder.EnsureFolder(Path.GetDirectoryName(FallRecoverySettingsPath).Replace('\\', '/'));
+            var created = ScriptableObject.CreateInstance<FallRecoverySettings>();
+            AssetDatabase.CreateAsset(created, FallRecoverySettingsPath);
+            AssetDatabase.SaveAssets();
+            log.AppendLine("Created " + FallRecoverySettingsPath);
+            return created;
+        }
+
+        /// <summary>
+        /// 초원 게임 씬을 Build Settings 맨 앞에 등록한다(DD-042, 사용자 승인 D-2). 이미 있으면 그대로 두고, 기존 항목은 지우지 않는다.
+        /// 아트 원본 씬은 등록하지 않는다. 런타임은 경로로 불러온다(StageSceneLoader).
+        /// </summary>
+        [MenuItem("AlicesLastHope/Levels/Register Chapter 0-1 Meadow In Build Settings")]
+        public static void RegisterInBuildSettingsMenu() => RegisterInBuildSettings(new System.Text.StringBuilder());
+
+        public static void RegisterInBuildSettings(System.Text.StringBuilder log)
+        {
+            var scenes = EditorBuildSettings.scenes.ToList();
+            if (scenes.Any(e => e.path == GameScenePath)) { log.AppendLine("Build Settings already has " + GameScenePath); return; }
+            scenes.Insert(0, new EditorBuildSettingsScene(GameScenePath, true));
+            EditorBuildSettings.scenes = scenes.ToArray();
+            log.AppendLine("Registered " + GameScenePath + " at Build Settings index 0");
         }
 
         static Transform FindInScene(UnityEngine.SceneManagement.Scene scene, string name)
