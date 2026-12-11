@@ -2,7 +2,7 @@
 
 - 작성: 2026-12-11, 브랜치 `docs/chapter0-content-plan`
 - 기준 원본: [스토리 및 스테이지 기획서(대사 수정본)](../Drafts/Story_Stage_Design_DialogueRevision_1210.docx) ([PDF](../Drafts/Story_Stage_Design_DialogueRevision_1210.pdf), [텍스트 추출본](../Drafts/Story_Stage_Design_DialogueRevision_1210_text.md)). DOCX 최종 수정 2026-12-10 13:31 UTC(Word), PDF 생성 2026-12-10 22:32 KST.
-- **공개 범위 미확인(Q-052)**: 미공개 스토리·세계관이 포함되어 있다. 팀의 공개 승인 전까지 이 문서와 원본의 추가 공개·병합을 하지 않는다.
+- **공개 범위(Q-052 결정됨, DD-040)**: 저장소 Public 유지 결정에 따라 이 문서와 원본을 공개 상태로 보존한다.
 - 이전 초안: [v0.1 PDF](../Drafts/Story_Stage_Design_v0.1.pdf)(한컴 PDF, 2026-11-20)
 - 구현 계획: [챕터 0 초원 콘텐츠 개발 계획](../Plans/Chapter0_Meadow_Content_Plan.md)
 
