@@ -88,6 +88,8 @@ Typewriter 표시 글자 수 = floor(경과 시간 × 30). 누적 시간 기준�
 | `false`, 시작 전 대체 | 시작 전에 다른 요청이 끼어들었다. 게이트 `BlockStarted` 처리기, 이전 재생의 종료 처리기, 게이트 `Released` 처리기에서 다른 `Play`·`Interrupt`가 불렸거나 실행기가 꺼진 경우다(`LastError` "superseded…") | 없음 |
 | `false`, 시작 후 대체 | 시퀀스는 시작했지만 시작 이벤트(`SequenceStarted`·첫 `LineStarted`) 처리기가 이 재생을 중단하거나 다른 재생으로 바꿨다 | **이미 호출됐을 수 있다**(중단이면 `SequenceEnded(Interrupted)`와 onEnded가 Play가 돌아오기 전에 끝남) |
 
+| `false`, 시작 중 내부 예외(3단계 추가) | `playback.Start` 안에서 실행기 내부(UI 표시, 음성 재생)가 예외를 던졌다. 예외는 `Debug.LogException`으로 남기고 `Play` 밖으로 내보내지 않는다. 이 요청이 아직 현재 요청이면 `LastError`("start failed with exception: …")와 경고 로그를 남기고 재생 상태를 정리한다(요청 번호 증가, 재생 취소, 음성 정지, UI 숨김, 시퀀스·onEnded 해제, 자기 입력 제한 토큰을 마지막에 해제). 시작 중 처리기에서 끼어든 중첩 `Play`가 이미 현재 재생이면 그 재생과 입력 제한, `LastError`를 건드리지 않고 자기 토큰만 정리한다. 정리 중 게이트 `Released` 처리기가 새 재생을 시작해도 그 재생은 살아남는다 | 없음(시작하지 못한 재생이므로 `SequenceEnded`·onEnded를 부르지 않는다) |
+
 3단계 이후 콘텐츠 제어 코드는 `false`만 보고 종료 처리(진행 상태 갱신, 다음 연출 시작, 입력 복구)를 다시 하지 않는다. 종료 처리는 onEnded나 `SequenceEnded`에서만 한다. 거부 이유가 필요하면 `LastError`를 본다.
 
 ### 이벤트 예외 정책
@@ -203,6 +205,14 @@ Typewriter 표시 글자 수 = floor(경과 시간 × 30). 누적 시간 기준�
 2. 연출 종료·중단·실패, 씬 언로드·재시작 같은 생명주기 정리에서 **자기 소유권만** `Resume(owner)`한다.
 3. 이미 진행 중인 복구가 `Suspend`만으로 취소된다고 가정하지 않는다. `Suspend`는 새 자동 복구를 막을 뿐이다. 진행 중인 복구와 연출이 겹치는 경우의 정책(복구가 끝날 때까지 기다림, 연출 시작을 미룸 등)은 3·7단계 구현 때 정하고 자동 테스트로 검증한다(Q-067).
 
+## 실제 오프닝 데이터 (챕터 0 3단계)
+
+- 에셋: `Assets/_Game/Data/Dialogue/Chapter0_Opening.asset`, sequenceId `C0-OPENING`, `defaultMode` Cutscene, `developmentOnly` false, 19줄(C0-OP-01~19). 개발 샘플 `DevDialogue_CutsceneSample`·`DevDialogue_GameplaySample`은 그대로 두고 분리한다.
+- 생성: `Chapter0OpeningDataBuilder`(메뉴 "Tools/AlicesLastHope/Build Chapter 0 Opening Dialogue", `-executeMethod AlicesLastHope.Editor.Chapter0OpeningDataBuilder.BuildFromCommandLine`). 있으면 불러와 덮어쓰므로 다시 실행해도 에셋·참조가 중복되지 않는다. 초원 씬 빌더는 데이터가 없으면 먼저 만든다.
+- 줄 데이터: `originalText`는 [Chapter0_Spec](../Story/Chapter0_Spec.md) 3.1 원문 칸 그대로, `displayText`는 화자·괄호 지문·진행 표기를 뺀 실제 발화(승인된 맞춤법 수정만 적용, DD-046·DD-047), `speakerDisplayName`은 `???`·`앨리스`·`흰 토끼`, `directionNote`는 줄 지문(OP-01·02·05·09), `mode`는 OP-03·09·10만 Auto, `showAdvanceHint`는 OP-01~04만 true(DD-045), `voiceClip`은 모두 비어 있다(자동 줄은 임시 시간 공식, Q-040).
+- 표시 문장 전체와 원문 대비 수정 목록은 [Chapter0_Spec 4.3](../Story/Chapter0_Spec.md)에 있다.
+- 자동 테스트: `Chapter0OpeningDataTests`(EditMode)가 독립 기대표, Spec 원문 대조, 진행·안내·지문·음성, 화자 접두·괄호 없음, "원문에서 분리 규칙과 승인된 수정만 적용한 결과 = 표시 문장", OP-01 자모·따옴표·말줄임표, 개발 샘플과의 분리, 빌더 재실행 결과를 확인한다. `DialogueAssetTests`는 `Assets/_Game`의 모든 대사 시퀀스 표시 문장·화자의 글자가 Noto Sans KR Regular·Bold에 있는지 확인한다.
+
 ## 폰트 (DD-039)
 
 - 원본: Noto Sans KR Regular·Bold OTF(noto-cjk `Sans2.004`, SubsetOTF/KR). `Assets/ThirdParty/Fonts/NotoSansKR/`에 원본 그대로, `OFL.txt`(라이선스 전문)와 `README.md`(출처, 정확한 URL, 버전, 내려받은 날, 파일별 SHA-256, 사용처). 일반 Git(.otf는 LFS 규칙 대상 아님, `.gitattributes` 변경 없음).
@@ -272,18 +282,19 @@ ChatGPT와 일반 Claude 채팅에서 최신 수정 커밋을 각각 독립 검�
 
 | 항목 | 내용 | 처리 시점 |
 |---|---|---|
-| A. `DialogueRunner` 내부 예외 정리 | `playback.Start` 도중 외부 구독자가 아니라 실행기 내부(UI 표시, 음성 재생)에서 예외가 나면, `Play`의 `finally`가 입력 제한과 참조는 정리해도 상태 기계가 `Typing`으로 남을 수 있다(일반 Claude 최종 검토). 이 실패 경로의 상태 기계·음성·UI·입력 제한·재진입 안전성을 검토하고 최소 수정과 회귀 테스트를 추가한다. `Cancel`·`Hide`를 무조건 부르는 방식으로 정하지 말고, 그 사이 시작된 새 재생을 손상시키지 않는지 확인한다. | 3단계 |
+| A. `DialogueRunner` 내부 예외 정리 | **3단계 처리(2026-12-12, 사용자 검수 전)**: 위 "Play 반환값"의 내부 예외 행대로 고쳤다. 수정 전에는 회귀 테스트 5개가 모두 실패(예외가 `Play` 밖으로 나감), 수정 후 통과. 테스트: `DialogueRunnerTests.StartFault_*`(컷신·게임플레이, 중첩 게임플레이·컷신 재생, 정리 중 `Released` 처리기의 새 재생). 테스트 전용 내부 훅 `LineStartFaultForTests`(internal, `InternalsVisibleTo`)로 예외를 재현한다. 원래 기록: `playback.Start` 도중 외부 구독자가 아니라 실행기 내부(UI 표시, 음성 재생)에서 예외가 나면, `Play`의 `finally`가 입력 제한과 참조는 정리해도 상태 기계가 `Typing`으로 남을 수 있다(일반 Claude 최종 검토). 이 실패 경로의 상태 기계·음성·UI·입력 제한·재진입 안전성을 검토하고 최소 수정과 회귀 테스트를 추가한다. `Cancel`·`Hide`를 무조건 부르는 방식으로 정하지 말고, 그 사이 시작된 새 재생을 손상시키지 않는지 확인한다. | 3단계 |
 | B. 기존 락온 간헐 테스트 | `RealInputActions_MiddleButtonAndWheel_DriveLockOn`의 실패 빈도가 높아진 원인 조사. 실제 기능은 사용자 Editor 검수 통과. 테스트 기준 완화·삭제·실패 무시로 해결하지 않는다. **원인 확인(2026-12-12)**: Editor OS 포커스 의존(런타임 결함 아님). InputTestFixture 격리로 테스트 수정, 별도 PR 검토 중. 상세는 [락온 시스템 기술 부채 B](LockOnSystem.md#기술-부채-b-실제-입력-락온-테스트의-os-포커스-의존-2026-12-12) | 3단계 착수 전(수정 PR 병합 대기) |
-| C. 비활성 페이더와 낙하 복구 | 복구 시작 전부터 `ScreenFader`가 비활성이면 암전 없이 복구가 끝나고 입력 제한이 정상 해제되는지 검증하는 통합 회귀 테스트(현재는 페이더 단위 테스트만 있음). | 3·7단계 페이더 연결 작업 |
+| C. 비활성 페이더와 낙하 복구 | **3단계 처리(2026-12-12, 사용자 검수 전)**: 런타임 변경 없이 통과하는 회귀 테스트 2개를 추가했다(`ScreenFadeTests.Recovery_WithFaderComponentDisabled_*`, `Recovery_WithFaderGameObjectInactive_*`). 복구가 끝나고 입력 제한이 풀리며 화면이 밝은 상태로 남는다. 7단계 토끼굴 페이더 연결 때도 같은 조건을 확인한다. 원래 기록: 복구 시작 전부터 `ScreenFader`가 비활성이면 암전 없이 복구가 끝나고 입력 제한이 정상 해제되는지 검증하는 통합 회귀 테스트(현재는 페이더 단위 테스트만 있음). | 3·7단계 페이더 연결 작업 |
 | 환경: Licensing Client 서명 검증 | 빌드 로그 시작부에 `Code 10 while verifying Licensing Client signature` → `LicensingClient has failed validation; ignoring`. 같은 로그에서 이후 라이선스 확인과 빌드는 성공했고, 1단계 빌드 로그에도 같은 메시지가 있다. 서명 검증 실패의 원인은 확인하지 않았다. | 환경 미해결, 추적 유지 |
 
 ### 이후 단계 확인 사항
 
 | 항목 | 시점 |
 |---|---|
-| Q-063 원문 → 표시 문장 분리 규칙 | 3단계 대사 데이터 작성 전 |
+| Q-063 원문 → 표시 문장 분리 규칙 | 3단계에서 결정(DD-046) |
 | Q-060 락온 차단 소유권 | 실제 컷신 연결 전 |
 | Q-061 개발 도구·샘플 에셋 정리 | 기존 계획대로(9단계) |
 | Q-064~Q-066 음성 교체, 게임플레이 수동 줄, 페이드 시간 | 임시 정책·수치 유지(기획·직접 플레이 확인 전 확정하지 않음) |
-| Q-067 연출과 진행 중 복구의 충돌 정책 | 3·7단계 구현 때 |
+| Q-067 연출과 진행 중 복구의 충돌 정책 | 3단계에서 A안 결정(DD-050), 7단계도 같은 규칙 |
+| Q-068 실제 음성 종료 후 1초 보장(PR #15 후속 N-3) | 실제 음성 연결 단계. 3단계는 질문 등록만 했고 런타임을 바꾸지 않았다 |
 | DD-043·DD-044 | 사용자 승인과 일치, 유지 |

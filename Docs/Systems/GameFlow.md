@@ -102,6 +102,53 @@
   - 로드를 요청한 뒤(`IsLoadRequested`)에는 `LoadSceneAsync`를 취소할 수 없다. 비활성화돼도 취소했다고 보고하지 않고, 재시작 상태와 제한을 그대로 둔다. 따라서 다시 켜거나 다시 요청해도 두 번째 로드는 요청되지 않는다. 씬이 바뀌면 디렉터와 게이트가 함께 사라진다.
 - 재시작과 낙하 복구가 겹치면 각자 자기 토큰으로 제한한다. 씬이 다시 로드되면서 복구 컴포넌트가 파괴되고, 진행 중이던 복구는 `OnDisable`에서 취소된다.
 
+## 오프닝과 게임플레이 시작 (챕터 0 3단계)
+
+중간발표용 임시 오프닝(DD-048)이다. 연출은 `Chapter0Opening`, 시작 모드·게임플레이 시작·시청 기록·재시작은 `Chapter0Director`가 맡는다(DD-051). 둘 다 초원 씬의 `GameFlow` 오브젝트에 있고 씬 빌더가 참조를 연결한다.
+
+### 시작 모드
+
+- 디렉터는 `[DefaultExecutionOrder(100)]`로 씬의 다른 컴포넌트(페이더 등)보다 늦게 `Awake`한다. `Awake`에서 `GameSessionState.OpeningSeen`이 false이고 `opening.Prepare()`가 성공하면 `Opening`, 아니면 `Direct`다(미시청인데 오프닝이 없거나 준비에 실패하면 경고).
+- `Opening`: `Prepare()`가 `Awake`에서 바로 입력 제한(오프닝 소유), `FallRecovery.Suspend`, 기존 락온 해제(`ReleaseLock(Blocked)`)를 얻고, 진행 중인 복구가 없으면 `ScreenFader.SetAlpha(1)`로 암전한다. 첫 렌더링 전에 화면이 검다(자동 테스트 A에서 URP `beginCameraRendering`으로 확인). 페이더가 아직 활성화되지 않아 암전이 거부되면 `Start`의 실행 루틴에서 한 번 더 시도한다(여전히 첫 렌더링 전).
+- `Direct`: `Start` 다음 프레임에 게임플레이를 시작한다(씬의 다른 `Start` 초기화가 끝난 뒤).
+
+### 오프닝 상태 전이 (`Chapter0OpeningState`)
+
+`Idle` → `Prepared`(`Prepare`) → [`WaitingInitialRecovery`: 이미 진행 중인 복구가 끝날 때까지] → `Dialogue`(암전 확인 후 `DialogueRunner.Play(Cutscene)`) → [`WaitingRecovery`: 대사 중 외부 복구가 끝날 때까지] → `FadingIn`(`SnapBehind(player.FacingYaw)` 후 `FadeIn`) → `Completed`(결과 Completed 또는 Abnormal). 비활성화·파괴는 어느 실행 상태에서든 `Aborted`.
+
+- 소유권: 입력 제한과 Suspend는 `Prepare`부터 `Completed`까지 오프닝이 가지며, 대사 실행기의 컷신 제한이 풀린 뒤에도 페이드 인이 끝날 때까지 유지한다. 해제는 `Resume` 다음 `Unblock` 순서이고 자기 소유권만 푼다. 마지막 Space를 누른 채면 기존 점프 누수 방지(게이트 `Released` → `JumpReleaseGuard`)로 점프하지 않는다.
+- 페이드 핸들: 오프닝은 자기 암전 핸들(`Blackout`)과 페이드 인 핸들(`FadeInHandle`)만 다룬다. 페이드 인은 암전이 아직 현재 요청일 때만 시작하고, 정리할 때는 `ReleaseIfCurrent`로 자기 요청일 때만 화면을 푼다. 다른 소유자(낙하 복구 등)의 요청은 덮어쓰지 않는다.
+- 대사 감시: 재생 시작 때 `GateToken`을 기록하고 매 프레임 실행기 파괴·비활성, 다른 재생으로 교체, 외부 복구 시작을 확인한다. 종료 이유가 Completed가 아니면 문제로 기록한다. 외부 복구가 시작되면 자기 대사만 `Interrupt`한다.
+
+### 진행 중인 복구와의 충돌 (Q-067 A안, DD-050)
+
+- 시작 때 복구가 진행 중이면(`FallRecovery.IsRecovering`, 컴포넌트가 꺼진 상태의 외부 요청 복구 포함) 입력 제한·Suspend만 얻고 대사와 암전을 미룬다. 복구가 끝나면 암전 후 정상 진행한다.
+- 대사·페이드 중 외부 `RequestRecovery`(Suspend를 무시함)가 오면 대사를 멈추거나 페이드 인이 교체되고, 복구가 끝난 뒤 Abnormal로 끝낸다. 복구가 끝나기 전에는 게임플레이를 시작하지 않는다.
+
+### 비정상 종료 (DD-054)
+
+- Abnormal: 재생 거부, 실행기 비활성·파괴·중단, 다른 재생으로 교체, 암전 실패(페이더 비활성 등, 대사 없이 바로 종료), 페이드 인 취소(자기 화면을 `ReleaseIfCurrent`), 페이드 인 교체(복구가 있으면 끝날 때까지 대기), 외부 복구. 경고 로그(`LastIssue`)를 남기고 자기 소유권만 정리한 뒤 게임플레이를 시작한다. 시청 기록은 남기지 않는다.
+- Aborted(`OnDisable`·`OnDestroy`): 실행 루틴을 멈추고, 자기 대사만 중단하고, 자기 핸들만 풀고, 소유권을 푼다. 콜백을 부르지 않으므로 게임플레이 시작·시청 기록이 없다. 다시 켜도 재개하지 않고 `Prepare`·`Begin`은 `Idle`·`Prepared`에서만 받는다.
+
+### GameplayStarted 계약 (DD-052)
+
+- `Chapter0Director.GameplayStarted`(`HasGameplayStarted`)는 디렉터마다 최대 한 번이다. 오프닝 결과가 Completed·Abnormal이거나 Direct 대기가 끝나 시작 조건이 갖춰지고, 디렉터가 활성이며, 재시작 중이 아니고, 로드 요청 전일 때만 발생한다. 조건이 안 맞으면 보류(`IsGameplayStartPending`)하고 재시작 실패·취소 뒤나 재활성화 때 처리한다.
+- 구독자마다 예외를 격리해 `Debug.LogException`으로 남긴다. 구독자 안에서 디렉터를 끄거나 재시작을 요청해도 나머지 구독자는 이번 이벤트를 받는다.
+- 4단계 목표 UI와 6단계 흰토끼가 이 이벤트를 시작 신호로 쓴다. `Start`에서 구독해도 놓치지 않는다.
+
+### 재시작과 시청 기록 (DD-053, DD-055)
+
+- `RequestRestart(Chapter0RestartSession)`: `Keep`(기존, Ctrl+F5), `NewGame`(Ctrl+Shift+F5), `MarkOpeningSeen`(Ctrl+Shift+F9). 세션 변경은 `LoadSingle`이 로드 요청을 실제로 접수한 직후에만 적용한다. 거부(중복·비활성)·실패·로드 전 취소는 세션을 바꾸지 않는다.
+- 시청 기록은 Completed로 끝난 오프닝의 디렉터가 실제로 게임플레이를 시작하는 순간에만 남긴다. 완료와 같은 프레임(예: 게이트 `Released` 처리기)에 재시작이 요청되면 기록과 시작을 보류하고, 재시작이 성공하면 새 씬에서 오프닝을 다시 재생한다. 실패하거나 로드 전에 취소되면 보류한 완료를 처리해 기록하고 시작한다.
+- 대사·페이드 인 중 재시작(Ctrl+F5)은 이전 씬의 오프닝이 Aborted로 정리되고 새 씬에서 처음부터 재생한다. 완료 후 재시작은 오프닝을 건너뛰고 진행 상태만 초기화한다.
+
+### 테스트
+
+- `Chapter0OpeningSceneTests`(PlayMode, 실제 초원 씬·실제 Input Actions·InputTestFixture): A 첫 렌더링 암전, B·C 19줄 실제 Space 진행·안내·자동 줄·페이드 중 입력 차단·마지막 Space 유지·점프·이동·시점, D 재시작·경쟁 조건·실패·취소·새 게임·Direct, E 다른 소유자·외부 복구, F 비정상 종료, G 생명주기·구독자, H 개발 키, I 씬 연결. 테스트마다 `StartNewGame`으로 시작하고 `GameSessionState.ResetForTests()`(internal)로 복원한다.
+- `Chapter0OpeningControlledTests`(PlayMode, 통제된 구성): 시작 때 이미 진행 중인 복구(꺼진 컴포넌트 포함), 복구 대기 중 비활성화, 재생 거부, 암전 실패, 기존 락온 해제. 테스트 전용 `Chapter0Opening.Configure`는 internal이다.
+- 기존 초원 씬 테스트(`Chapter01MeadowSceneTests`, `Chapter0GameFlowSceneTests`, `Chapter0DialogueSceneTests`, `PlayerScaleComparisonTests`)는 로드 전에 `StartNewGame(); MarkOpeningSeen();`으로 Direct 시작을 명시한다.
+- 씬 빌더 재실행 검증: 재생성한 씬과 커밋된 씬을 fileID를 뺀 객체 종류·이름·스크립트·값 단위로 비교해 같음을 확인했다(빌더는 실행마다 fileID를 새로 만들므로 줄 단위 diff는 생긴다). `Chapter0Opening`은 하나다.
+
 ## 비정상 낙하 복구 (`FallRecovery`)
 
 정상 점프, 경사, 뿌리 사이 통과는 건드리지 않는다. 맵 밖으로 떨어졌거나 아무것에도 닿지 않은 채 오래 떨어질 때만 되돌린다. 진행 상태와 `OpeningSeen`은 바꾸지 않는다.
@@ -166,6 +213,10 @@ Editor와 Development Build에서만 동작한다(`Debug.isDebugBuild`가 false�
 | Ctrl+F7 | 맵 밖 높은 곳으로 이동(+200m, 4초 자유 낙하 복구 재현) |
 | Ctrl+F8 | 자동 복구 중단 켜기/끄기 |
 | Ctrl+F9 | 진행 상태 예시 값 설정(재시작 초기화 확인용) |
+| Ctrl+Shift+F5 | 새 게임으로 재시작: 시청 기록을 지우고 오프닝을 다시 재생한다(3단계, DD-053) |
+| Ctrl+Shift+F9 | 오프닝 시청 처리 후 재시작: 오프닝을 건너뛴다(3단계, DD-053) |
+
+Shift가 눌려 있으면 Ctrl+F5·Ctrl+F9의 기존 동작은 실행하지 않는다. 기능 키가 모두 쓰이고 있어 같은 재시작 계열 F5와 세션·진행 상태 계열 F9에 Shift를 더했다(Alt는 OS·드라이버 단축키와 겹칠 수 있어 쓰지 않음). 오프닝 중에는 Ctrl+F6·F7(맵 밖 이동)과 Ctrl+F10·F11(샘플 대사, 오프닝 대사를 교체함)을 무시하고 진단 표시에 이유를 남기며, 이미 예약된 지연 샘플(Ctrl+F12)은 실행하지 않고 버린다. Ctrl+F5는 오프닝 중에도 동작한다. 진단 표시에 시작 모드, 오프닝 상태·결과·문제, GameplayStarted, 보류 여부가 추가됐다.
 
 진단 표시에는 제한 상태와 소유자, 점프 억제 여부, `OpeningSeen`, 재시작 중 여부, 진행 상태, 안전 위치, 지상·공중 타이머, 발 높이, 중단 소유자 수, 복구 횟수·이유·대체 이유, 실패 상태, 마지막 동작이 나온다.
 
