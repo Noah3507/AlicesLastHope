@@ -109,6 +109,11 @@
 - **직접 플레이**: 테스트용 개발 씬 또는 초원에서 샘플 시퀀스 재생, 타자 속도·자동 시간 체감(Q-040).
 - **기획 확인**: Q-039, Q-040, Q-049.
 - **PR**: `feat: add dialogue runner with typewriter and temporary dialogue ui`.
+- **진행 상태 (2026-12-12)**: **구현 완료, 사용자 직접 플레이 검수와 독립 교차 검토 대기(미병합).** 구조, 키, 테스트, 한계는 [공통 대사 시스템과 대화 UI](../Systems/Dialogue.md)에 있다. PR 제목은 요청대로 `feat: add reusable dialogue system and dialogue UI`.
+  - TD-02 분할(DD-043, C-1 A안): 이번 단계는 `Dialogue/Advance`(Space, 게임패드 남쪽 버튼)만 추가했다. `Player/Objective`(T)와 Interact F 변경은 각 단계에서 한다.
+  - 폰트(DD-044, B안): 계획의 "원본 TTF" 대신 Noto CJK 공식 저장소 `Sans2.004`의 SubsetOTF/KR Regular·Bold(정적 OTF)와 태그의 LICENSE를 썼다. TMP Essential Resources를 함께 가져왔다(Examples & Extras 제외).
+  - 계획과 달라진 점: 화면 페이드 시간은 대사 수치와 분리해 `FadeTuning`에 두었다(Q-066). 낙하 복구 페이드를 이번 단계에서 연결했고 `FallRecovery`에 취소 알림(`RecoveryCancelled`)을 추가했다. SPACE 안내 구간(T-02)은 줄 데이터 `showAdvanceHint`로 표현하고 실제 오프닝 구간 적용은 3단계에서 한다. 표시 문장 분리(Q-063), 음성 교체(Q-064), 게임플레이 수동 줄 거부(Q-065)를 새 질문으로 기록했다.
+  - 실제 오프닝 시퀀스·자동 시작·OpeningSeen 연결은 하지 않았다(3단계).
 
 ### 3단계 — 오프닝 대화와 임시 화면 전환
 
