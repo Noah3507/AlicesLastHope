@@ -272,7 +272,7 @@ ChatGPT와 일반 Claude 채팅에서 최신 수정 커밋을 각각 독립 검�
 | 항목 | 내용 | 처리 시점 |
 |---|---|---|
 | A. `DialogueRunner` 내부 예외 정리 | `playback.Start` 도중 외부 구독자가 아니라 실행기 내부(UI 표시, 음성 재생)에서 예외가 나면, `Play`의 `finally`가 입력 제한과 참조는 정리해도 상태 기계가 `Typing`으로 남을 수 있다(일반 Claude 최종 검토). 이 실패 경로의 상태 기계·음성·UI·입력 제한·재진입 안전성을 검토하고 최소 수정과 회귀 테스트를 추가한다. `Cancel`·`Hide`를 무조건 부르는 방식으로 정하지 말고, 그 사이 시작된 새 재생을 손상시키지 않는지 확인한다. | 3단계 |
-| B. 기존 락온 간헐 테스트 | `RealInputActions_MiddleButtonAndWheel_DriveLockOn`의 실패 빈도가 높아진 원인 조사. 상세는 [락온 시스템 추적 사항](LockOnSystem.md). 실제 기능은 사용자 Editor 검수 통과. 테스트 기준 완화·삭제·실패 무시로 해결하지 않는다. | 3단계 착수 전 |
+| B. 기존 락온 간헐 테스트 | `RealInputActions_MiddleButtonAndWheel_DriveLockOn`의 실패 빈도가 높아진 원인 조사. 실제 기능은 사용자 Editor 검수 통과. 테스트 기준 완화·삭제·실패 무시로 해결하지 않는다. **원인 확인(2026-12-12)**: Editor OS 포커스 의존(런타임 결함 아님). InputTestFixture 격리로 테스트 수정, 별도 PR 검토 중. 상세는 [락온 시스템 기술 부채 B](LockOnSystem.md#기술-부채-b-실제-입력-락온-테스트의-os-포커스-의존-2026-12-12) | 3단계 착수 전(수정 PR 병합 대기) |
 | C. 비활성 페이더와 낙하 복구 | 복구 시작 전부터 `ScreenFader`가 비활성이면 암전 없이 복구가 끝나고 입력 제한이 정상 해제되는지 검증하는 통합 회귀 테스트(현재는 페이더 단위 테스트만 있음). | 3·7단계 페이더 연결 작업 |
 | 환경: Licensing Client 서명 검증 | 빌드 로그 시작부에 `Code 10 while verifying Licensing Client signature` → `LicensingClient has failed validation; ignoring`. 같은 로그에서 이후 라이선스 확인과 빌드는 성공했고, 1단계 빌드 로그에도 같은 메시지가 있다. 서명 검증 실패의 원인은 확인하지 않았다. | 환경 미해결, 추적 유지 |
 
