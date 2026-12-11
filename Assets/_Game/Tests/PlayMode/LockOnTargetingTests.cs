@@ -183,12 +183,29 @@ namespace AlicesLastHope.Tests.PlayMode
             Assert.That(lockOn.CurrentTarget, Is.SameAs(a));
         }
 
+#if UNITY_EDITOR // InputFixtureActions(GameplayInputGateTests.cs)와 같은 Editor 전용 격리
+        /// <summary>
+        /// 실제 Player/RecenterCamera·Player/SwitchTarget 액션을 거치는 가운데 버튼·휠 경로.
+        /// 실제 장치와 OS 포커스에서 격리한다(기술 부채 B): Editor가 포커스를 잃으면 기본 설정에서는 새 장치가 비활성화되고
+        /// 마우스 이벤트가 Editor 갱신으로 가서 락온이 입력을 받지 못했다. GameplayInputGateTests와 같은 방식으로
+        /// InputTestFixture 가상 마우스를 쓰고, 이 테스트 동안에만 포커스와 무관하게 모든 입력을 Game View로 보낸다.
+        /// 실패·예외 경로에서도 finally에서 Fixture와 전역 actions·설정을 되돌린다.
+        /// </summary>
         [UnityTest]
         public IEnumerator RealInputActions_MiddleButtonAndWheel_DriveLockOn()
         {
-            var mouse = InputSystem.AddDevice<Mouse>("LockOnTestMouse");
+            var input = new InputTestFixture();
+            bool fixtureActive = false;
+            InputFixtureActions.Remember(); // Fixture 이전의 전역 actions와 InputSystem.settings 값
             try
             {
+                input.Setup();
+                fixtureActive = true;
+                InputSystem.settings.editorInputBehaviorInPlayMode = InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
+                InputSystem.settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
+                var mouse = InputSystem.AddDevice<Mouse>("LockOnTestMouse");
+                InputFixtureActions.Ensure(); // 전역 actions를 다시 켜 가상 마우스에 바인딩한다
+
                 var center = MakeTarget("C", new Vector3(0f, 0f, 6f));
                 var right = MakeTarget("R", new Vector3(2.5f, 0f, 6f));
                 reader.InputAllowedOverride = true;
@@ -217,9 +234,19 @@ namespace AlicesLastHope.Tests.PlayMode
             {
                 reader.enabled = false;
                 reader.InputAllowedOverride = null;
-                InputSystem.RemoveDevice(mouse);
+                try
+                {
+                    // 가상 장치 제거와 실제 장치·Input System 상태 복원
+                    if (fixtureActive) input.TearDown();
+                }
+                finally
+                {
+                    InputFixtureActions.Restore(); // input.TearDown()이 예외를 던져도 전역 actions·설정을 되돌린다
+                }
             }
+            Assert.That(InputFixtureActions.IsRestored(out string problem), Is.True, "Input System global state restored after the test: " + problem);
         }
+#endif
 
         [UnityTest]
         public IEnumerator InputNotAllowed_KeepsLock_BlocksNewInput()
