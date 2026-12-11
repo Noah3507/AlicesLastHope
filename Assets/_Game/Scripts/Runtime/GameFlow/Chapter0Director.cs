@@ -237,7 +237,10 @@ namespace AlicesLastHope.GameFlow
 
         void OnDisable()
         {
-            directRoutine = null; // 비활성화는 코루틴을 멈춘다. 다시 켜지면 OnEnable이 새로 시작한다
+            // enabled = false는 이 컴포넌트의 코루틴을 멈추지 않는다(게임 오브젝트 비활성화만 멈춘다). 남은 Direct 대기를 직접 멈추고,
+            // 다시 켜지면 OnEnable이 새로 시작한다(같은 프레임에 끄고 켜도 대기는 하나뿐).
+            if (directRoutine != null) StopCoroutine(directRoutine);
+            directRoutine = null;
             if (!IsRestarting) return;
             if (pendingLoad == null)
             {
