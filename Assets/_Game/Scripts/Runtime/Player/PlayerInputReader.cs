@@ -102,8 +102,14 @@ namespace AlicesLastHope.Player
 
         void OnGateBlockStarted()
         {
-            // 제한 직전에 쌓인 점프·이동 명령이 이번 프레임 Simulate에서 실행되지 않게 한다. 속도는 건드리지 않는다(자연 감속).
+            // 같은 프레임에 이 리더(-100)가 이미 입력을 읽은 뒤 제한이 걸려도, 아직 소비되지 않은 입력이 적용되지 않게 한다.
+            // - 이동·점프 명령: PlayerController(-50)가 Simulate하기 전이면 버린다. 속도는 건드리지 않는다(자연 감속).
+            // - 시점·시점 정리·휠 전환 값: PlayerCameraController(-40)가 읽기 전이면 0으로 만든다.
+            // 이미 실행된 이동·카메라 회전·락온 처리는 되돌리지 않는다(GameFlow.md "같은 프레임의 늦은 제한").
             if (controller != null) controller.ClearPendingCommand();
+            LookDelta = Vector2.zero;
+            RecenterPressed = false;
+            SwitchDirection = 0;
         }
 
         void OnGateReleased()
