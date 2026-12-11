@@ -78,6 +78,8 @@ namespace AlicesLastHope.GameFlow
         public event Action RecoveryFinished;
         /// <summary>복구 위치를 찾지 못해 실패 상태가 됐을 때.</summary>
         public event Action<string> RecoveryFailed;
+        /// <summary>진행 중인 복구가 비활성화로 취소됐을 때(순간 이동 전·후 모두). 연출 어댑터가 화면을 되돌리는 데 쓴다.</summary>
+        public event Action RecoveryCancelled;
 
         public void Configure(PlayerController target, PlayerCameraController cameraController, Transform spawn, FallRecoverySettings stageSettings)
         {
@@ -90,6 +92,7 @@ namespace AlicesLastHope.GameFlow
 
         public void SetHazards(params Transform[] centers) => hazardCenters = centers ?? Array.Empty<Transform>();
         public void SetTransition(IFallRecoveryTransition value) => transition = value;
+        public IFallRecoveryTransition Transition => transition;
 
         void Awake() => ResolveReferences();
 
@@ -248,6 +251,7 @@ namespace AlicesLastHope.GameFlow
             recoveryGeneration++;
             if (recoveryRoutine != null) StopCoroutine(recoveryRoutine);
             EndRecovery();
+            RecoveryCancelled?.Invoke();
         }
 
         /// <summary>안전 위치 → 스폰 순서로 쓸 수 있는 복구 위치를 고른다. 둘 다 안 되면 false와 LastFailure.</summary>
