@@ -43,6 +43,8 @@ namespace AlicesLastHope.UI
     /// 단일 실행 정책: 한 번에 하나의 요청만 화면을 맡는다. 새 요청은 현재 알파에서 이어서 시작하고, 이전 요청은 Replaced로 끝난다.
     /// 오래된 요청의 정리 코드는 <see cref="ReleaseIfCurrent"/>로, 자기 요청이 아직 현재일 때만 화면을 되돌린다(다른 소유자의 새 암전을 풀지 않음).
     /// 비활성화되면 진행 중인 요청을 Cancelled로 끝내고 화면을 투명하게 되돌린다(검은 화면이 남지 않음).
+    /// 비활성(컴포넌트 꺼짐 또는 GameObject 비활성) 상태의 요청: 목표 알파 0(FadeIn, SetAlpha(0), ReleaseIfCurrent)은 즉시 0으로 만들고 Completed,
+    /// 목표 알파가 0보다 큰 요청(FadeOut, SetAlpha(&gt;0))은 화면을 바꾸지 않고 Cancelled로 돌려준다. 거부된 요청은 다시 켜져도 재개되지 않는다.
     /// 대사 진행·스테이지 전환·낙하 복구의 규칙은 이 컴포넌트가 아니라 호출자가 가진다.
     /// </summary>
     [DisallowMultipleComponent]
@@ -74,10 +76,14 @@ namespace AlicesLastHope.UI
         public FadeHandle FadeOut(float seconds) => StartFade(1f, seconds);
         public FadeHandle FadeIn(float seconds) => StartFade(0f, seconds);
 
-        /// <summary>즉시 알파를 정한다. 진행 중인 요청은 Replaced로 끝난다. 돌려주는 요청은 이미 Completed다.</summary>
+        /// <summary>
+        /// 즉시 알파를 정한다. 진행 중인 요청은 Replaced로 끝난다. 돌려주는 요청은 이미 Completed다.
+        /// 비활성 상태에서 0보다 큰 알파는 적용하지 않고 Cancelled를 돌려준다(검은 화면이 남거나 다시 켜질 때 나타나지 않게).
+        /// </summary>
         public FadeHandle SetAlpha(float alpha)
         {
             var handle = Begin(Clamp01(alpha));
+            if (RefuseWhileInactive(handle)) return handle;
             ApplyAlpha(handle.TargetAlpha);
             Finish(FadeStatus.Completed);
             return handle;
@@ -105,6 +111,7 @@ namespace AlicesLastHope.UI
         {
             if (float.IsNaN(seconds) || seconds < 0f) seconds = 0f;
             var handle = Begin(target);
+            if (RefuseWhileInactive(handle)) return handle;
             from = Alpha;
             duration = seconds;
             elapsed = 0f;
@@ -114,6 +121,14 @@ namespace AlicesLastHope.UI
                 Finish(FadeStatus.Completed);
             }
             return handle;
+        }
+
+        /// <summary>비활성 상태에서 화면을 어둡게 하는 요청이면 Cancelled로 끝내고 true. 화면 알파는 바꾸지 않는다.</summary>
+        bool RefuseWhileInactive(FadeHandle handle)
+        {
+            if (isActiveAndEnabled || handle.TargetAlpha <= 0f) return false;
+            Finish(FadeStatus.Cancelled);
+            return true;
         }
 
         FadeHandle Begin(float target)
