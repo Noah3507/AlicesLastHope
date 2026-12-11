@@ -1,6 +1,7 @@
 #if UNITY_EDITOR
 using System.Collections;
 using System.Collections.Generic;
+using System.Text.RegularExpressions;
 using AlicesLastHope.Dialogue;
 using AlicesLastHope.GameFlow;
 using AlicesLastHope.UI;
@@ -509,6 +510,217 @@ namespace AlicesLastHope.Tests.PlayMode
             Assert.That(gate.OwnerCount, Is.EqualTo(1), "destroy releases the runner's block");
             Assert.That(ended, Is.Zero);
             gate.Unblock(other);
+        }
+
+        // ------------------------------------------------------------------ 외부 처리기 예외 격리와 입력 제한 소유권(R-1)
+
+        static Regex Boom(string tag) => new("InvalidOperationException: " + tag);
+
+        [UnityTest]
+        public IEnumerator OnEndedThrows_WhenReplaced_NewPlaybackStarts_KeepsOnlyNewToken()
+        {
+            var second = Seq(M("b", "나"));
+            runner.Play(Seq(M("a", "가")), DialoguePlayMode.Cutscene, r => throw new System.InvalidOperationException("boom-onEnded"));
+            var first = runner.GateToken;
+            yield return Step(2);
+            LogAssert.Expect(LogType.Exception, Boom("boom-onEnded"));
+            int secondEnded = 0;
+            Assert.That(runner.Play(second, DialoguePlayMode.Cutscene, r => secondEnded++), Is.True);
+            Assert.That(runner.CurrentSequence, Is.SameAs(second));
+            Assert.That(gate.IsBlockedBy(first), Is.False);
+            Assert.That(gate.OwnerCount, Is.EqualTo(1), "only the new playback's block remains");
+            Assert.That(gate.IsBlockedBy(runner.GateToken), Is.True);
+            yield return Step(10);
+            yield return Tap();
+            Assert.That(runner.IsPlaying, Is.False);
+            Assert.That(gate.IsBlocked, Is.False, "ending the new playback releases input");
+            Assert.That(secondEnded, Is.EqualTo(1));
+        }
+
+        [UnityTest]
+        public IEnumerator SequenceEndedSubscriberThrows_OnCompletion_OnEndedStillRunsOnce_AndCleansUp()
+        {
+            runner.SequenceEnded += (s, r) => throw new System.InvalidOperationException("boom-seqEnded");
+            var clip = AudioClip.Create("voice", 44100 * 5, 1, 44100, false);
+            extras.Add(clip);
+            var line = M("a", "가");
+            line.voiceClip = clip;
+            var ended = new List<DialogueEndReason>();
+            runner.Play(Seq(line), DialoguePlayMode.Cutscene, ended.Add);
+            yield return Step(10);
+            LogAssert.Expect(LogType.Exception, Boom("boom-seqEnded"));
+            yield return Tap();
+            CollectionAssert.AreEqual(new[] { DialogueEndReason.Completed }, ended);
+            Assert.That(gate.IsBlocked, Is.False);
+            Assert.That(view.IsShown, Is.False);
+            Assert.That(voice.isPlaying, Is.False);
+            Assert.That(voice.clip, Is.Null);
+            yield return Step(3);
+            CollectionAssert.AreEqual(new[] { DialogueEndReason.Completed }, ended, "no duplicate end");
+        }
+
+        [UnityTest]
+        public IEnumerator FirstSubscriberThrows_LaterSubscribersAndCallbackStillRun()
+        {
+            int laterLineStarted = 0, laterEnded = 0, callback = 0;
+            runner.LineStarted += (s, i) => throw new System.InvalidOperationException("boom-line-first");
+            runner.LineStarted += (s, i) => laterLineStarted++;
+            runner.SequenceEnded += (s, r) => throw new System.InvalidOperationException("boom-end-first");
+            runner.SequenceEnded += (s, r) => laterEnded++;
+            LogAssert.Expect(LogType.Exception, Boom("boom-line-first"));
+            runner.Play(Seq(M("a", "가")), DialoguePlayMode.Cutscene, r => callback++);
+            Assert.That(laterLineStarted, Is.EqualTo(1), "a later subscriber is not skipped");
+            yield return Step(10);
+            LogAssert.Expect(LogType.Exception, Boom("boom-end-first"));
+            yield return Tap();
+            Assert.That(laterEnded, Is.EqualTo(1));
+            Assert.That(callback, Is.EqualTo(1));
+            Assert.That(gate.IsBlocked, Is.False);
+        }
+
+        [UnityTest]
+        public IEnumerator StartSubscribersThrow_PlaybackStaysConsistent_AndCanFinish()
+        {
+            runner.SequenceStarted += s => throw new System.InvalidOperationException("boom-seqStarted");
+            runner.LineStarted += (s, i) => throw new System.InvalidOperationException("boom-lineStarted" + i);
+            int ended = 0;
+            LogAssert.Expect(LogType.Exception, Boom("boom-seqStarted"));
+            LogAssert.Expect(LogType.Exception, Boom("boom-lineStarted0"));
+            Assert.That(runner.Play(Seq(M("a", "가"), M("b", "나")), DialoguePlayMode.Cutscene, r => ended++), Is.True);
+            Assert.That(runner.IsPlaying, Is.True);
+            Assert.That(runner.State, Is.EqualTo(DialoguePlaybackState.Typing));
+            Assert.That(view.IsShown, Is.True);
+            Assert.That(gate.IsBlockedBy(runner.GateToken), Is.True);
+            yield return Step(10);
+            LogAssert.Expect(LogType.Exception, Boom("boom-lineStarted1"));
+            yield return Tap();
+            Assert.That(runner.LineIndex, Is.EqualTo(1));
+            yield return Step(10);
+            yield return Tap();
+            Assert.That(runner.IsPlaying, Is.False);
+            Assert.That(gate.IsBlocked, Is.False, "no input block leak");
+            Assert.That(ended, Is.EqualTo(1));
+            CollectionAssert.AreEqual(new[] { "seq+", "start0", "done0", "end0", "start1", "done1", "end1", "seq-Completed" }, events);
+        }
+
+        [UnityTest]
+        public IEnumerator LineCompletedAndEndedSubscribersThrow_TransitionsContinue_NoDuplicateEnd()
+        {
+            runner.LineCompleted += (s, i) => throw new System.InvalidOperationException("boom-done" + i);
+            runner.LineEnded += (s, i) => throw new System.InvalidOperationException("boom-end" + i);
+            int ended = 0;
+            LogAssert.Expect(LogType.Exception, Boom("boom-done0"));
+            runner.Play(Seq(M("a", "가"), A("b", "나")), DialoguePlayMode.Cutscene, r => ended++);
+            yield return Step(10);
+            LogAssert.Expect(LogType.Exception, Boom("boom-end0"));
+            LogAssert.Expect(LogType.Exception, Boom("boom-done1"));
+            LogAssert.Expect(LogType.Exception, Boom("boom-end1"));
+            yield return Tap();
+            for (int i = 0; i < 300 && runner.IsPlaying; i++) yield return null; // 자동 줄 대기(최대 5초)
+            Assert.That(runner.IsPlaying, Is.False);
+            Assert.That(ended, Is.EqualTo(1));
+            Assert.That(gate.IsBlocked, Is.False);
+            CollectionAssert.AreEqual(new[] { "seq+", "start0", "done0", "end0", "start1", "done1", "end1", "seq-Completed" }, events);
+        }
+
+        [UnityTest]
+        public IEnumerator ReentrantPlayFromEndEvent_WithThrowingSubscriber_OldCallbackDoesNotDamageNewPlayback()
+        {
+            var first = Seq(M("a", "가"));
+            var second = Seq(M("b", "나"));
+            runner.SequenceEnded += (s, r) => { if (s == first) runner.Play(second, DialoguePlayMode.Cutscene); };
+            runner.SequenceEnded += (s, r) => { if (s == first) throw new System.InvalidOperationException("boom-reentrant"); };
+            var firstEnded = new List<DialogueEndReason>();
+            runner.Play(first, DialoguePlayMode.Cutscene, firstEnded.Add);
+            yield return Step(2);
+            LogAssert.Expect(LogType.Exception, Boom("boom-reentrant"));
+            Assert.That(runner.Interrupt(), Is.True);
+            CollectionAssert.AreEqual(new[] { DialogueEndReason.Interrupted }, firstEnded);
+            Assert.That(runner.CurrentSequence, Is.SameAs(second), "the playback started from the end event survives");
+            Assert.That(view.IsShown, Is.True, "the old playback's handlers do not hide the new playback's UI");
+            Assert.That(gate.OwnerCount, Is.EqualTo(1));
+            Assert.That(gate.IsBlockedBy(runner.GateToken), Is.True);
+            yield return Step(10);
+            yield return Tap();
+            Assert.That(runner.IsPlaying, Is.False);
+            Assert.That(gate.IsBlocked, Is.False, "no token leak after the new playback ends");
+        }
+
+        [UnityTest]
+        public IEnumerator GateReleasedHandlerStartsNewPlayback_DuringInterrupt_NewPlaybackSurvives()
+        {
+            var second = Seq(M("b", "나"));
+            var secondEnded = new List<DialogueEndReason>();
+            var firstEnded = new List<DialogueEndReason>();
+            bool fired = false;
+            void OnReleased()
+            {
+                if (fired) return;
+                fired = true;
+                runner.Play(second, DialoguePlayMode.Cutscene, secondEnded.Add);
+            }
+            runner.Play(Seq(M("a", "가")), DialoguePlayMode.Cutscene, firstEnded.Add);
+            yield return Step(2);
+            gate.Released += OnReleased;
+            try
+            {
+                Assert.That(runner.Interrupt(), Is.True);
+                Assert.That(fired, Is.True);
+                CollectionAssert.AreEqual(new[] { DialogueEndReason.Interrupted }, firstEnded);
+                Assert.That(runner.IsPlaying, Is.True, "the playback started from Released is not interrupted by the outer call");
+                Assert.That(runner.CurrentSequence, Is.SameAs(second));
+                Assert.That(gate.OwnerCount, Is.EqualTo(1));
+                Assert.That(gate.IsBlockedBy(runner.GateToken), Is.True);
+                Assert.That(secondEnded, Is.Empty);
+                yield return Step(10);
+                yield return Tap();
+                Assert.That(runner.IsPlaying, Is.False);
+                Assert.That(gate.IsBlocked, Is.False);
+                CollectionAssert.AreEqual(new[] { DialogueEndReason.Completed }, secondEnded);
+            }
+            finally { gate.Released -= OnReleased; }
+        }
+
+        [UnityTest]
+        public IEnumerator GateBlockStartedHandlerStartsPlayback_NestedCallWins()
+        {
+            var nested = Seq(M("n", "나"));
+            bool fired = false;
+            void OnBlockStarted()
+            {
+                if (fired) return;
+                fired = true;
+                runner.Play(nested, DialoguePlayMode.Cutscene);
+            }
+            gate.BlockStarted += OnBlockStarted;
+            try
+            {
+                LogAssert.Expect(LogType.Warning, new Regex("Play rejected: superseded"));
+                Assert.That(runner.Play(Seq(M("o", "가")), DialoguePlayMode.Cutscene), Is.False, "the outer request was superseded");
+                Assert.That(runner.CurrentSequence, Is.SameAs(nested), "the later (nested) call wins");
+                Assert.That(gate.OwnerCount, Is.EqualTo(1), "the outer request's block is released");
+                Assert.That(gate.IsBlockedBy(runner.GateToken), Is.True);
+                runner.Interrupt();
+                Assert.That(gate.IsBlocked, Is.False);
+            }
+            finally { gate.BlockStarted -= OnBlockStarted; }
+            yield return Step();
+        }
+
+        [UnityTest]
+        public IEnumerator RunnerDisabledInEndEventDuringReplacement_ReleasesAllOwnBlocks()
+        {
+            var first = Seq(M("a", "가"));
+            runner.SequenceEnded += (s, r) => { if (s == first) runner.enabled = false; };
+            runner.Play(first, DialoguePlayMode.Cutscene);
+            yield return Step(2);
+            LogAssert.Expect(LogType.Warning, new Regex("Play rejected: superseded"));
+            Assert.That(runner.Play(Seq(M("b", "나")), DialoguePlayMode.Cutscene), Is.False);
+            Assert.That(runner.IsPlaying, Is.False);
+            Assert.That(gate.IsBlocked, Is.False, "neither the old nor the new token is left behind");
+            Assert.That(view.IsShown, Is.False);
+            runner.enabled = true;
+            yield return Step();
         }
 
         // ------------------------------------------------------------------ 음성·시간

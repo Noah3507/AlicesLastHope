@@ -150,6 +150,77 @@ namespace AlicesLastHope.Tests.PlayMode
             Assert.That(fader.Alpha, Is.Zero, "no resume after re-enable");
         }
 
+        // ------------------------------------------------------------------ 비활성 페이더 요청(R-2)
+
+        [UnityTest]
+        public IEnumerator InactiveFader_ComponentDisabled_FadeOutIsCancelled_AndNeverBlackens()
+        {
+            fader.enabled = false;
+            var h = fader.FadeOut(0.25f);
+            Assert.That(h.Status, Is.EqualTo(FadeStatus.Cancelled), "a darkening request is refused while inactive");
+            Assert.That(fader.Alpha, Is.Zero);
+            yield return h.Wait(); // 거부된 요청의 Wait는 바로 끝난다
+            fader.enabled = true;
+            yield return Realtime(0.35f);
+            Assert.That(fader.Alpha, Is.Zero, "the refused request does not resume on re-enable");
+            Assert.That(fader.IsFading, Is.False);
+        }
+
+        [UnityTest]
+        public IEnumerator InactiveFader_ComponentDisabled_SetAlphaOneIsCancelled()
+        {
+            fader.enabled = false;
+            var h = fader.SetAlpha(1f);
+            Assert.That(h.Status, Is.EqualTo(FadeStatus.Cancelled));
+            Assert.That(fader.Alpha, Is.Zero);
+            fader.enabled = true;
+            yield return null;
+            Assert.That(fader.Alpha, Is.Zero);
+        }
+
+        [UnityTest]
+        public IEnumerator InactiveFader_GameObjectInactive_SetAlphaOneIsCancelled_ClearAfterReactivate()
+        {
+            fader.gameObject.SetActive(false);
+            var h = fader.SetAlpha(1f);
+            Assert.That(h.Status, Is.EqualTo(FadeStatus.Cancelled));
+            Assert.That(fader.Alpha, Is.Zero);
+            fader.gameObject.SetActive(true);
+            yield return null;
+            Assert.That(fader.Alpha, Is.Zero, "no black screen appears on reactivation");
+        }
+
+        [UnityTest]
+        public IEnumerator InactiveFader_ClearingRequestsComplete()
+        {
+            fader.enabled = false;
+            var a = fader.SetAlpha(0f);
+            Assert.That(a.Status, Is.EqualTo(FadeStatus.Completed));
+            var b = fader.FadeIn(0.25f);
+            Assert.That(b.Status, Is.EqualTo(FadeStatus.Completed));
+            Assert.That(fader.Alpha, Is.Zero);
+            yield return b.Wait();
+            fader.enabled = true;
+            yield return null;
+        }
+
+        [UnityTest]
+        public IEnumerator InactiveFader_AfterReactivation_NormalFadesWork()
+        {
+            fader.enabled = false;
+            fader.FadeOut(0.25f);
+            fader.enabled = true;
+            var o = fader.FadeOut(0.2f);
+            Assert.That(o.Status, Is.EqualTo(FadeStatus.Running));
+            yield return o.Wait();
+            Assert.That(o.Status, Is.EqualTo(FadeStatus.Completed));
+            Assert.That(fader.Alpha, Is.EqualTo(1f));
+            var i = fader.FadeIn(0.2f);
+            yield return i.Wait();
+            Assert.That(i.Status, Is.EqualTo(FadeStatus.Completed));
+            Assert.That(fader.Alpha, Is.Zero);
+        }
+
         // ------------------------------------------------------------------ 낙하 복구 페이드
 
         [UnityTest]
