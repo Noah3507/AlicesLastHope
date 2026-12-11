@@ -46,6 +46,7 @@ namespace AlicesLastHope.Tests.PlayMode
             recovery.SetHazards(hazard);
             go.SetActive(true);
             extras.Add(go);
+            finishedEvents = teleportedEvents = 0; // NUnit은 같은 픽스처 인스턴스를 테스트마다 재사용한다
             pc.ManualSimulation = false;
             Time.captureDeltaTime = 1f / 60f;
             yield return null;
