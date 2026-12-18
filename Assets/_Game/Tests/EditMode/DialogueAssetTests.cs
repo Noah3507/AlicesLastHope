@@ -49,8 +49,8 @@ namespace AlicesLastHope.Tests.EditMode
             Assert.That(player.id.ToString(), Is.EqualTo("df70fa95-8a34-4494-b137-73ab6b9c7d37"));
             Assert.That(asset.FindActionMap("UI", true).id.ToString(), Is.EqualTo("272f6d14-89ba-496f-b7ff-215263d3219f"));
             CollectionAssert.AreEqual(
-                new[] { "Move", "Look", "Attack", "Interact", "Crouch", "Jump", "Previous", "Next", "Sprint", "RecenterCamera", "SwitchTarget" },
-                player.actions.Select(a => a.name).ToArray(), "no Objective / T or F interaction yet (later steps)");
+                new[] { "Move", "Look", "Attack", "Interact", "Crouch", "Jump", "Previous", "Next", "Sprint", "RecenterCamera", "SwitchTarget", "ShowObjective" },
+                player.actions.Select(a => a.name).ToArray(), "only Player/ShowObjective (T) is added in step 4; no F interaction yet (later steps)");
             var jump = player.FindAction("Jump", true);
             Assert.That(jump.id.ToString(), Is.EqualTo("f1ba0d36-48eb-4cd5-b651-1c94a6531f70"));
             Assert.That(jump.bindings.Select(b => b.path), Does.Contain("<Keyboard>/space"));
