@@ -9,3 +9,6 @@
 *.[pP][nN][gG] filter=lfs diff=lfs merge=lfs -text
 *.[tT][iI][fF] filter=lfs diff=lfs merge=lfs -text
 *.[tT][iI][fF][fF] filter=lfs diff=lfs merge=lfs -text
+
+# Giant Room double-sided mesh assets (text YAML, ~1.4 GB). Scoped to this folder only; other .asset files stay in regular Git.
+Assets/Alice[[:space:]]project/3.[[:space:]]Objects/GiantRoom/Meshes_Fix/*.asset filter=lfs diff=lfs merge=lfs -text
