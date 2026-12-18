@@ -120,6 +120,48 @@ namespace AlicesLastHope.Tests.PlayMode
             LogAssert.NoUnexpectedReceived(); // TMP 누락 글리프 경고 없음
         }
 
+        /// <summary>
+        /// 5단계 상호작용 안내 문구(대상 문구 = Bold, 최초 상호작용 튜토리얼 = Regular)를 실제 역할 글꼴로 렌더링해 누락 글리프가 없는지 확인한다.
+        /// 예시·개발 검수 대상 문구와 토끼굴 추천 문구(확정 전)도 포함한다.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator InteractPromptTexts_RenderWithoutMissingGlyphs()
+        {
+            var hud = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Game/Prefabs/UI/GameHud.prefab");
+            Assert.That(hud, Is.Not.Null);
+            var view = hud.GetComponentInChildren<InteractPromptView>(true);
+            Assert.That(view, Is.Not.Null);
+            var promptRole = view.PromptLabel.GetComponent<UiTextRole>().role;
+            var tutorialRole = view.TutorialLabel.GetComponent<UiTextRole>().role;
+            var cases = new List<(string what, UiTextRole.Role role, string text)>
+            {
+                ("first-use tutorial", tutorialRole, AlicesLastHope.Interaction.InteractionTexts.FirstUseTutorial),
+            };
+            foreach (var s in new[] { "물체 조사하기", "문 조사하기", "아이템 획득하기", "토끼굴 들어가기", "왼쪽 상자 조사하기", "오른쪽 상자 조사하기", "벽 뒤 상자 조사하기", "방향 무관 대상 조사하기" })
+                cases.Add(("prompt", promptRole, s));
+
+            var canvasGo = new GameObject("PromptRenderCanvas", typeof(Canvas));
+            temp.Add(canvasGo);
+            canvasGo.GetComponent<Canvas>().renderMode = RenderMode.ScreenSpaceOverlay;
+            var textGo = new GameObject("PromptText", typeof(RectTransform));
+            textGo.transform.SetParent(canvasGo.transform, false);
+            var text = textGo.AddComponent<TextMeshProUGUI>();
+            text.richText = false;
+            ((RectTransform)textGo.transform).sizeDelta = new Vector2(1300f, 200f);
+            foreach (var (what, role, s) in cases)
+            {
+                var font = role == UiTextRole.Role.Title ? title : body;
+                text.font = font;
+                text.text = s;
+                text.ForceMeshUpdate();
+                Assert.That(text.textInfo.characterCount, Is.EqualTo(DialogueText.CountCharacters(s)), what + " TMP character count");
+                Assert.That(font.HasCharacters(s, out uint[] missing, false, true), Is.True,
+                    what + " '" + s + "' missing: " + string.Join(",", (missing ?? new uint[0]).Select(u => "U+" + u.ToString("X4"))));
+                yield return null;
+            }
+            LogAssert.NoUnexpectedReceived();
+        }
+
         [UnityTest]
         public IEnumerator AllSpecLines_RenderWithoutMissingGlyphs_AndCountsMatch()
         {
@@ -194,6 +236,97 @@ namespace AlicesLastHope.Tests.PlayMode
             Assert.That(corners[0].x, Is.GreaterThanOrEqualTo(canvasCorners[0].x - 0.5f), "hint stays on screen (left)");
             Assert.That(corners[2].x, Is.LessThanOrEqualTo(canvasCorners[2].x + 0.5f), "hint stays on screen (right)");
             TestContext.WriteLine($"{resolution}: canvas {size.x:F0}x{size.y:F0}, panel {panel.rect.width:F0}x{panel.rect.height:F0}, max body lines {maxLines}");
+            view.Hide();
+        }
+
+        static Rect WorldRect(RectTransform rect)
+        {
+            var c = new Vector3[4];
+            rect.GetWorldCorners(c);
+            return Rect.MinMaxRect(c[0].x, c[0].y, c[2].x, c[2].y);
+        }
+
+        /// <summary>보이는 그래픽 전체를 감싸는 사각형(캔버스 월드 좌표).</summary>
+        static Rect GraphicsBounds(Component root)
+        {
+            bool any = false;
+            var r = new Rect();
+            foreach (var g in root.GetComponentsInChildren<Graphic>(false))
+            {
+                var w = WorldRect(g.rectTransform);
+                r = any ? Rect.MinMaxRect(Mathf.Min(r.xMin, w.xMin), Mathf.Min(r.yMin, w.yMin), Mathf.Max(r.xMax, w.xMax), Mathf.Max(r.yMax, w.yMax)) : w;
+                any = true;
+            }
+            Assert.That(any, Is.True, root.name + " has graphics");
+            return r;
+        }
+
+        /// <summary>
+        /// F 안내(사용자 검수 반영 2026-12-19): 화면 비율마다 가장 긴 예정 문구 + 튜토리얼 줄이 화면 안·안전 여백 안에 있고 목표·이동 튜토리얼과 겹치지 않으며
+        /// 보정 없이 빌더 배치 그대로다. 예정보다 훨씬 긴 문구는 그룹 전체가 넘친 만큼만 왼쪽으로 옮겨져 여백 안에 들어온다(상대 간격 유지).
+        /// </summary>
+        [UnityTest]
+        public IEnumerator InteractPrompt_StaysOnScreen_NoHudOverlap_SafeShiftOnlyWhenNeeded(
+            [Values("1920x1080", "1728x1080", "1440x1080", "2520x1080", "1280x720")] string resolution)
+        {
+            var parts = resolution.Split('x');
+            Vector2 size = CanvasSize(int.Parse(parts[0]), int.Parse(parts[1]));
+            var hudGo = Object.Instantiate(UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Game/Prefabs/UI/GameHud.prefab"));
+            temp.Add(hudGo);
+            hudGo.GetComponent<CanvasScaler>().enabled = false;
+            hudGo.GetComponent<Canvas>().renderMode = RenderMode.WorldSpace;
+            var canvasRect = (RectTransform)hudGo.transform;
+            canvasRect.sizeDelta = size;
+            var hud = hudGo.GetComponent<GameHud>();
+            var view = hud.InteractPromptView;
+            foreach (var t in hudGo.GetComponentsInChildren<TMP_Text>(true))
+                t.font = t.GetComponent<UiTextRole>() != null && t.GetComponent<UiTextRole>().role == UiTextRole.Role.Title ? title : body;
+            hud.ObjectiveView.SetText("목표: 토끼를 쫓아가자");
+            hud.ObjectiveView.SetAlpha(1f);
+            hud.TutorialView.SetAlpha(1f);
+            yield return null;
+
+            Rect canvas = WorldRect(canvasRect);
+            float scale = canvasRect.lossyScale.x;
+            Vector2 keyBase = view.KeyIcon.rectTransform.anchoredPosition;
+            Vector2 promptBase = view.PromptLabel.rectTransform.anchoredPosition;
+
+            view.Show("방향 무관 대상 조사하기", AlicesLastHope.Interaction.InteractionTexts.FirstUseTutorial);
+            Canvas.ForceUpdateCanvases();
+            Rect backing = WorldRect(view.Backing);
+            Assert.That(view.SafeShift, Is.Zero, $"{resolution}: expected texts need no correction");
+            Assert.That(view.KeyIcon.rectTransform.anchoredPosition, Is.EqualTo(keyBase));
+            Assert.That(backing.xMax, Is.LessThanOrEqualTo(canvas.xMax - 40f * scale + 0.5f), $"{resolution}: inside the right safe margin");
+            Assert.That(backing.yMin, Is.GreaterThan(canvas.yMin), "on screen (bottom)");
+            Assert.That(backing.xMin, Is.GreaterThan(canvas.center.x), "right of the screen centre");
+            Assert.That(backing.Overlaps(GraphicsBounds(hud.ObjectiveView)), Is.False, $"{resolution}: no overlap with the objective");
+            Assert.That(backing.Overlaps(GraphicsBounds(hud.TutorialView)), Is.False, $"{resolution}: no overlap with the movement tutorial");
+            Assert.That(WorldRect(view.TutorialLabel.rectTransform).xMin, Is.GreaterThan(backing.xMin), "tutorial line inside the backing");
+            TestContext.WriteLine($"{resolution}: canvas {size.x:F0}x{size.y:F0}, backing x {(backing.xMin - canvas.xMin) / scale:F0}..{(backing.xMax - canvas.xMin) / scale:F0}, right margin {(canvas.xMax - backing.xMax) / scale:F0}");
+
+            // 예정보다 긴 문구: 넘치면 넘친 만큼만(중앙 앵커 기준 캔버스 단위) 그룹 전체를 왼쪽으로. 4:3에서는 실제로 넘친다.
+            const string longer = "긴 문구가 화면 안에 끝까지 머무는지 확인하는 대상 조사하기";
+            view.Show(longer, null);
+            Canvas.ForceUpdateCanvases();
+            const float baseBackingLeft = 1098f - 960f; // 빌더 배치(중앙 기준)
+            float limit = size.x * 0.5f - 40f;
+            float expected = Mathf.Clamp(baseBackingLeft + view.Backing.sizeDelta.x - limit, 0f, baseBackingLeft);
+            Assert.That(view.SafeShift, Is.EqualTo(expected).Within(0.01f), $"{resolution}: shift only by the overflow");
+            if (resolution == "1440x1080") Assert.That(view.SafeShift, Is.GreaterThan(0f), "4:3 exercises the correction");
+            if (resolution == "1920x1080") Assert.That(view.SafeShift, Is.Zero, "16:9 has room");
+            backing = WorldRect(view.Backing);
+            Assert.That(backing.xMax, Is.LessThanOrEqualTo(canvas.xMax - 40f * scale + 0.5f), $"{resolution}: long text inside the margin");
+            Assert.That(view.KeyIcon.rectTransform.anchoredPosition.x, Is.EqualTo(keyBase.x - view.SafeShift).Within(0.01f), "keycap moved with the group");
+            Assert.That(view.PromptLabel.rectTransform.anchoredPosition.x - view.KeyIcon.rectTransform.anchoredPosition.x,
+                Is.EqualTo(promptBase.x - keyBase.x).Within(0.01f), "relative spacing kept");
+            Assert.That(view.Backing.anchoredPosition.x - view.KeyIcon.rectTransform.anchoredPosition.x,
+                Is.EqualTo(baseBackingLeft - keyBase.x).Within(0.01f), "backing moved with the group");
+            TestContext.WriteLine($"{resolution}: long text width {view.Backing.sizeDelta.x:F0}, shift {view.SafeShift:F0}");
+
+            view.Show("물체 조사하기", null);
+            Canvas.ForceUpdateCanvases();
+            Assert.That(view.SafeShift, Is.Zero, "back to the builder layout for short text");
+            Assert.That(view.KeyIcon.rectTransform.anchoredPosition, Is.EqualTo(keyBase));
             view.Hide();
         }
     }

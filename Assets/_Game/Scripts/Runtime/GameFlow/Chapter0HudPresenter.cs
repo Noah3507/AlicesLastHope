@@ -1,3 +1,5 @@
+using AlicesLastHope.Dialogue;
+using AlicesLastHope.Interaction;
 using AlicesLastHope.UI;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -9,14 +11,21 @@ namespace AlicesLastHope.GameFlow
     /// (CurrentObjectiveId, MoveTutorialDone)이고, 이 컴포넌트는 그 값과 입력 제한 상태를 화면(ObjectiveView, MovementTutorialView)에 반영한다.
     /// <para>표시 조건(자유 조작): 게임플레이 시작됨, 디렉터 활성, 재시작·로드 요청 아님, 입력 제한 없음, HUD 활성.
     /// 조건이 깨지면(컷신 대사·낙하 복구·재시작 등) 목표와 튜토리얼을 즉시 숨기고 목표 타이머를 끝낸다.
-    /// 게임플레이 대사는 입력을 막지 않으므로 HUD를 유지한다.</para>
+    /// 게임플레이 대사는 입력을 막지 않으므로 목표·T 재표시·상호작용 안내를 유지한다.</para>
+    /// <para>게임플레이 대사 중 설명 튜토리얼 숨김(사용자 승인 2026-12-19, DD-066): 이동 가능한 자동 대사가 실제로 진행 중이면
+    /// (<see cref="DialogueRunner.IsPlaying"/> 그리고 <see cref="DialogueRunner.CurrentMode"/> = Gameplay) 이동 튜토리얼 전체와
+    /// F 안내 아래 최초 상호작용 튜토리얼 줄만 숨긴다. 입력 제한을 걸지 않고 표시 가능 조건(<see cref="CanShowHud"/>, <see cref="CanInteract"/>)도 바꾸지 않는다.
+    /// 완료 상태는 바꾸지 않으며(대사 중 종료선 통과·첫 성공은 정상 완료), 대사가 끝나면(정상 종료·중단·교체 뒤 종료) 아직 완료하지 않은 튜토리얼만 다시 보인다.
+    /// 매 프레임 실행기 상태를 읽으므로 이벤트 순서와 무관하다.</para>
     /// <para>목표: 게임플레이가 시작되면 목표가 없을 때만 ChaseRabbit을 설정하고 3초 표시한다. T(Player/ShowObjective)는 자유 조작 중에만
     /// 현재 목표를 다시 3초 표시한다. 제한이 풀려도 이전 목표를 자동으로 다시 보이지 않는다. 제한 중에 바뀐 새 목표는 보류했다가(최신 하나) 풀린 뒤 보인다.
     /// 제한 중 T는 저장하지 않고, 제한을 지나 누르고 있던 T와 해제 프레임의 T는 무시한다(떼고 다시 눌러야 함).</para>
     /// <para>튜토리얼: 완료 전에는 자유 조작 중 항상 보이고, 완료되면 짧게 페이드 아웃한 뒤 다시 나오지 않는다. 재시작은 새 진행 상태로 처음부터.</para>
+    /// <para>공통 상호작용 연결(5단계, DD-062): <see cref="IInteractionContext"/>로 같은 자유 조작 조건을 <see cref="PlayerInteractor"/>에 알려 주고,
+    /// 최초 상호작용 튜토리얼 상태(<see cref="Chapter0MeadowProgress.InteractTutorialDone"/>)를 읽고 바꾼다. 목표·이동 튜토리얼 동작은 바뀌지 않는다.</para>
     /// </summary>
     [DisallowMultipleComponent]
-    public sealed class Chapter0HudPresenter : MonoBehaviour
+    public sealed class Chapter0HudPresenter : MonoBehaviour, IInteractionContext
     {
         public const string ShowObjectiveActionPath = "Player/ShowObjective";
 
@@ -25,6 +34,8 @@ namespace AlicesLastHope.GameFlow
         [SerializeField] ObjectiveView objectiveView;
         [SerializeField] MovementTutorialView tutorialView;
         [SerializeField] ObjectiveHudTuning tuning;
+        [Tooltip("게임플레이 대사 중 설명 튜토리얼을 숨기는 데 쓰는 대사 실행기. 없으면 숨기지 않는다(기존 동작).")]
+        [SerializeField] DialogueRunner dialogueRunner;
 
         ObjectiveDisplayTimeline timeline;
         ObjectiveHudTuning runtimeTuning;
@@ -49,6 +60,33 @@ namespace AlicesLastHope.GameFlow
         /// <summary>이번 프레임 기준 자유 조작(표시 가능) 상태인지.</summary>
         public bool CanShowHud => EvaluateCanShow();
         public float TutorialAlpha => tutorialAlpha;
+        public DialogueRunner DialogueRunner => dialogueRunner;
+
+        /// <summary>이동 가능한 게임플레이 대사가 지금 실제로 진행 중인지(모드만이 아니라 재생 중인지도 본다).</summary>
+        public bool IsGameplayDialogueActive =>
+            dialogueRunner != null && dialogueRunner.IsPlaying && dialogueRunner.CurrentMode == DialoguePlayMode.Gameplay;
+
+        /// <summary>상호작용 안내·입력 허용(5단계): 목표·튜토리얼과 같은 자유 조작 조건.</summary>
+        public bool CanInteract => isActiveAndEnabled && EvaluateCanShow();
+        /// <summary>최초 상호작용 성공 전이면 안내 아래 튜토리얼 문구를 보인다. 게임플레이 대사 중에는 문구 줄만 숨긴다(안내·실행은 유지).</summary>
+        public bool ShowFirstUseTutorial
+        {
+            get
+            {
+                var progress = director != null ? director.Progress : null;
+                return progress != null && !progress.InteractTutorialDone && !IsGameplayDialogueActive;
+            }
+        }
+
+        /// <summary>게임플레이 대사 판정에 쓸 실행기를 바꾼다(테스트·수동 구성용, 빌더는 직렬화 참조로 연결).</summary>
+        public void SetDialogueRunner(DialogueRunner runner) => dialogueRunner = runner;
+
+        /// <summary>대상이 수락한 상호작용 뒤 최초 튜토리얼을 완료한다(재시작 시 새 진행 상태로 초기화).</summary>
+        public void NotifyInteractionSucceeded(Interactable target)
+        {
+            var progress = director != null ? director.Progress : null;
+            progress?.MarkInteractTutorialDone();
+        }
         ObjectiveHudTuning Tuning => tuning != null ? tuning : runtimeTuning ??= ObjectiveHudTuning.CreateDefault();
         GameplayInputGate Gate => director != null ? director.InputGate : null;
 
@@ -237,7 +275,8 @@ namespace AlicesLastHope.GameFlow
 
             var progress = director.Progress;
             bool done = progress == null || progress.MoveTutorialDone;
-            if (!done) tutorialAlpha = 1f;
+            if (IsGameplayDialogueActive) tutorialAlpha = 0f; // 대사 중에는 숨기기만 한다(완료 상태는 그대로, 끝나면 미완료일 때만 다시 보임)
+            else if (!done) tutorialAlpha = 1f;
             else if (tutorialAlpha > 0f)
             {
                 float fade = Tuning.tutorialFadeOutSeconds;

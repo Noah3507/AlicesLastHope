@@ -29,6 +29,7 @@ PlayerCameraRig
 | 컴포넌트 | 실행 순서 | 역할 |
 | --- | --- | --- |
 | `PlayerInputReader` | -100 | Input System 액션을 읽어 카메라 yaw 기준 이동 벡터를 만들고 `PlayerController.SetCommand`에 전달한다. 커서가 잠기고 창에 포커스가 있을 때만 Look 입력을 낸다. `RecenterPressed`를 노출한다. 같은 오브젝트에 `GameplayInputGate`가 있으면 제한 중 모든 게임플레이 입력을 0으로 보내고 해제 뒤 점프 누수를 막는다([게임 진행 기반 시스템](GameFlow.md)). 게이트가 없는 Dev 씬은 기존과 같다. |
+| `PlayerInteractor` | -90 | 공통 F키 상호작용(챕터 0 5단계, DD-060). 입력 판독 뒤·이동 앞 Update에서 F(Player/Interact)를 처리하고, 출력 카메라 갱신 직후(CameraUpdatedEvent, 없으면 LateUpdate) 대상을 골라 안내를 갱신한다. 공용 Player.prefab에는 없고 초원 씬 빌더가 씬 인스턴스에 붙인다([상호작용 시스템](Interaction.md)). |
 | `PlayerController` | -50 | 지상 속도·회전, 점프, 코요테 타임, 공중 이동, 천장·벽 처리. `Simulate(dt)`로 1 스텝을 진행한다(`ManualSimulation`이면 테스트가 직접 호출). 이벤트 `Jumped`, `Landed`, `Teleported`. `Teleport(pos, yaw)`. `ClearPendingCommand()`(입력 제한 시작·해제 때 대기 명령만 비움, 속도는 유지). 이동을 처리하지 못한 프레임(비활성, dt 0)의 점프 입력은 버린다(DD-008). |
 | `LocomotionMath`, `JumpMath` | - | 프레임률과 무관한 순수 계산(카메라 기준 이동, 지상 속도 단계, 공중 속도 단계, 중력·초기 속도). EditMode 테스트 대상. |
 | `PlayerCameraController` | -40 | Orbital Follow 축과 Deoccluder를 튜닝 값으로 설정하고 마우스 입력, 시점 정리를 처리한다. `AddLookInput`, `BeginRecenter`, `SnapBehind(yaw)`. |
@@ -62,6 +63,7 @@ PlayerCameraRig
 | RecenterCamera | `<Mouse>/middleButton` | 락온 토글. 락온하지 않았고 대상이 없을 때만 시점 정리(DD-022, [LockOnSystem.md](LockOnSystem.md)) |
 | SwitchTarget | `<Mouse>/scroll/y` | 락온 중 대상 전환(Phase 2 추가) |
 | ShowObjective | `<Keyboard>/t`(Keyboard&Mouse, 게임패드 없음) | 현재 목표 3초 다시 표시(챕터 0 4단계, DD-056). 자유 조작 중에만 받는다. 이동 코드는 읽지 않고 `Chapter0HudPresenter`가 읽는다([목표 안내 UI](ObjectiveHud.md)) |
+| Interact | `<Keyboard>/f`(Keyboard&Mouse), `<Gamepad>/buttonNorth`(Gamepad) | 상호작용(누른 순간만, Hold 없음). 챕터 0 5단계에서 E+Hold → F로 바꿨다(DD-064, 액션·바인딩 ID 유지). `PlayerInteractor`가 읽는다. |
 
 ## 튜닝 데이터
 

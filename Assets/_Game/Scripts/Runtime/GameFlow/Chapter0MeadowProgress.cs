@@ -13,6 +13,8 @@ namespace AlicesLastHope.GameFlow
     {
         /// <summary>이동 튜토리얼 종료(4단계, DD-036).</summary>
         public bool MoveTutorialDone { get; private set; }
+        /// <summary>최초 상호작용 성공(5단계, DD-062). 성공 전까지 상호작용 안내와 함께 튜토리얼 문구를 보인다. 거절된 요청은 완료하지 않는다.</summary>
+        public bool InteractTutorialDone { get; private set; }
         /// <summary>숲 진입 대사 출력(7단계, DD-037).</summary>
         public bool ForestLineDone { get; private set; }
         /// <summary>토끼굴 진입 성공(7단계, DD-034).</summary>
@@ -35,6 +37,7 @@ namespace AlicesLastHope.GameFlow
             Raise(MoveTutorialCompleted);
         }
 
+        public void MarkInteractTutorialDone() => InteractTutorialDone = true;
         public void MarkForestLineDone() => ForestLineDone = true;
         public void MarkRabbitHoleEntered() => RabbitHoleEntered = true;
 
@@ -63,7 +66,7 @@ namespace AlicesLastHope.GameFlow
         }
 
         public override string ToString() =>
-            $"moveTutorial={MoveTutorialDone} forestLine={ForestLineDone} rabbitHole={RabbitHoleEntered} objective={(string.IsNullOrEmpty(CurrentObjectiveId) ? "-" : CurrentObjectiveId)}";
+            $"moveTutorial={MoveTutorialDone} interactTutorial={InteractTutorialDone} forestLine={ForestLineDone} rabbitHole={RabbitHoleEntered} objective={(string.IsNullOrEmpty(CurrentObjectiveId) ? "-" : CurrentObjectiveId)}";
     }
 
     /// <summary>챕터 0 목표 식별자. 표시 문구는 <see cref="Chapter0ObjectiveTexts"/>에 따로 둔다(식별자와 문구 분리).</summary>

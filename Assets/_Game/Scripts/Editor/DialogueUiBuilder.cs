@@ -170,6 +170,7 @@ namespace AlicesLastHope.Editor
                 // 목표·튜토리얼(4단계)과 이후 상호작용 뷰는 여기(ScreenFader 앞 형제)에 추가한다: 암전 위로 보이지 않는다.
                 var objectiveView = HudObjectiveUiBuilder.BuildObjectiveView(root.transform, fontSet);
                 var tutorialView = HudObjectiveUiBuilder.BuildTutorialView(root.transform, fontSet);
+                var interactPromptView = HudObjectiveUiBuilder.BuildInteractPromptView(root.transform, fontSet); // 5단계
 
                 var faderGo = CreateUiObject("ScreenFader", root.transform);
                 Stretch(faderGo.GetComponent<RectTransform>());
@@ -261,6 +262,7 @@ namespace AlicesLastHope.Editor
                 PlayerPrototypeBuilder.SetRef(hud, "screenFader", fader);
                 PlayerPrototypeBuilder.SetRef(hud, "objectiveView", objectiveView);
                 PlayerPrototypeBuilder.SetRef(hud, "tutorialView", tutorialView);
+                PlayerPrototypeBuilder.SetRef(hud, "interactPromptView", interactPromptView);
 
                 var prefab = PrefabUtility.SaveAsPrefabAsset(root, HudPrefabPath, out bool ok);
                 if (!ok || prefab == null) throw new IOException("Failed to save " + HudPrefabPath);
