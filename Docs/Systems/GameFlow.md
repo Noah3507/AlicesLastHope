@@ -90,6 +90,7 @@
 ## 진행 상태와 재시작
 
 - `Chapter0MeadowProgress`: `MoveTutorialDone`, `ForestLineDone`, `RabbitHoleEntered`, `CurrentObjectiveId`. 목표는 표시 문구가 아닌 ID다(`Chapter0ObjectiveIds`). 문구와 표시 방식은 2단계와 Q-047에서 정한다.
+- 5단계 사용자 검수 반영(DD-066): 게임플레이 대사 중에는 이동 튜토리얼과 최초 상호작용 튜토리얼 줄만 숨기고 완료 상태는 바꾸지 않는다. 컷신 대사·컷신은 체력바를 포함한 일반 HUD를 모두 숨긴다(체력바는 아직 없음). 자세한 내용은 [목표 안내와 이동 튜토리얼](ObjectiveHud.md).
 - 5단계(DD-062): `InteractTutorialDone`/`MarkInteractTutorialDone()`를 더했다. 최초 상호작용 성공 전까지 F 안내 아래 튜토리얼 문구를 보이는 기준이며, 새 진행 상태(스테이지 재시작)로 초기화된다. 챕터 연결은 `Chapter0HudPresenter`(`IInteractionContext`)가 맡는다([상호작용 시스템](Interaction.md)).
 - `GameSessionState.OpeningSeen`: 게임 실행마다 `RuntimeInitializeOnLoadMethod(SubsystemRegistration)`에서 false가 된다(도메인 리로드를 끈 Editor 재생 포함). 스테이지 재시작과 씬 이동 뒤에도 유지된다. 새 게임은 `StartNewGame()`으로 명시적으로 초기화한다.
 - `Chapter0Director.RequestRestart()`

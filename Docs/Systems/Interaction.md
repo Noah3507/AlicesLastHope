@@ -66,7 +66,7 @@
   - 재시작·로드 중;
   - 디렉터·플레이어·카메라·HUD(안내 뷰)가 비활성일 때;
   - 대상이 비활성이거나 파괴됐을 때.
-- 게임플레이 대사 중에는 안내를 유지한다.
+- 게임플레이 대사 중에는 안내(키캡·대상 문구)와 실제 F 입력을 유지하고, 최초 상호작용 튜토리얼 줄만 숨긴다(DD-066, 아래 챕터 0 연결).
 - 제한이 시작되면 같은 호출에서 안내를 숨긴다.
 - 제한 시작·해제 때 `JumpReleaseGuard`를 건다:
   - 해제 프레임의 입력은 쓰지 않는다(`LastReleaseFrame`);
@@ -76,18 +76,20 @@
 - 상태 공급자를 필수로 둔 경우(`requireContext`) 공급자가 없거나 꺼지면 막는다(fail closed).
 - InputActionAsset을 끄거나 켜지 않고 timeScale도 바꾸지 않는다.
 
-## 안내 UI(DD-064, Q-075)
+## 안내 UI(DD-064, DD-067, Q-075, Q-081)
 
 기존 GameHud 캔버스의 `InteractPromptView`를 쓴다. ScreenFader 앞 형제라 암전 위로 보이지 않고, DialogueView 순서는 그대로다. 새 Canvas, EventSystem, GraphicRaycaster는 만들지 않았고 Raycast Target은 꺼져 있다.
 
 | 요소 | 1920×1080 기준 | 비고 |
 | --- | --- | --- |
-| F 키캡 `UI_ActionKey_03.png` | 왼쪽 위 (1020, 582), 54×54 | 64×64 원본, preserveAspect |
-| 대상 문구 | 23px Bold(UiFontSet 제목), #FFF4D9, 키캡 오른쪽 x 1100부터 왼쪽 정렬, 중심 y 607 | 가이드의 문구 중심 (1174, 607) 부근 |
-| 튜토리얼 문구 | 18px Regular, 키캡 왼쪽 끝에 맞춰 중심 y 655 | 최초 성공 전까지 |
-| 받침 | 반투명 검정 55%, 위쪽 끝 고정, 폭은 가장 긴 문구 + 20px | 임시(Q-075) |
+| F 키캡 `UI_ActionKey_03.png` | 왼쪽 위 (1180, 582), 54×54 | 64×64 원본, preserveAspect. 가이드 원위치 (1020, 582)에서 160px 오른쪽(DD-067) |
+| 대상 문구 | 23px Bold(UiFontSet 제목), #FFF4D9, 키캡 오른쪽 x 1260부터 왼쪽 정렬, 중심 y 607 | 키캡과의 간격 26px는 그대로 |
+| 튜토리얼 문구 | 18px Regular, 키캡 왼쪽 끝(x 1180)에 맞춰 중심 y 655 | 최초 성공 전까지, 게임플레이 대사 중에는 숨김 |
+| 받침 | 반투명 검정 80%(이전 55%), 왼쪽 위 (1168, 574), 위쪽 끝 고정, 폭은 가장 긴 문구 + 20px, 높이 70(문구만)/100(튜토리얼 포함) | 임시 디자인(Q-075), 불투명도는 사용자 승인값 |
 
 - 모든 요소는 화면 중앙에 앵커를 둔다. 화면 비율이 바뀌어도 중앙 약간 오른쪽·아래에 남고, 목표·이동 튜토리얼 위치는 바뀌지 않는다.
+- 그룹 위치는 `HudObjectiveUiBuilder.InteractGroupOffsetX`(160) 하나로 정한다. 최종 좌표는 사용자 UI 최종 검수로 확정한다(Q-081).
+- 안전 여백 보정: 받침 오른쪽 끝이 화면 오른쪽 40px 여백을 넘을 때만 그룹 전체를 넘친 만큼 왼쪽으로 옮긴다(화면 중앙보다 왼쪽으로는 가지 않음). 예정 문구는 16:9·16:10·4:3·21:9·1280×720 모두 보정 없이 들어간다(4:3 오른쪽 여백 275px). 화면 폭이 바뀌면 다시 계산한다.
 - 프리팹의 TMP 글자는 비워 두고 실행 중에 채운다(동적 폰트 에셋 보호). 폰트 재생성이나 공용 폰트 머티리얼 변경은 하지 않았다.
 - 게임패드 아이콘 교체는 후속이다(Q-076).
 
@@ -96,7 +98,7 @@
 `Chapter0HudPresenter`가 `IInteractionContext`를 구현한다:
 
 - `CanInteract`: 목표·튜토리얼 HUD와 같은 자유 조작 조건(`EvaluateCanShow`).
-- `ShowFirstUseTutorial`: `!Progress.InteractTutorialDone`.
+- `ShowFirstUseTutorial`: `!Progress.InteractTutorialDone`, 그리고 게임플레이 대사가 실제로 진행 중이 아닐 때(DD-066: `DialogueRunner.IsPlaying` 그리고 `CurrentMode` = Gameplay이면 줄만 숨김). `CanInteract`는 그대로라 대사 중에도 안내와 F 실행은 유지된다. 대사가 끝나면 미완료일 때만 다시 보이고, 대사 중 첫 성공은 정상 완료한다. 대사 실행기는 빌더가 `dialogueRunner`로 연결한다.
 - `NotifyInteractionSucceeded`: `Progress.MarkInteractTutorialDone()`.
 
 스테이지 재시작은 새 진행 상태를 만들므로 튜토리얼이 초기화된다. 거절된 재시작, 실패하거나 취소된 로드는 초기화하지 않는다. 상호작용 성공은 `RabbitHoleEntered`와 목표를 바꾸지 않는다.
@@ -128,6 +130,15 @@ Editor·Development Build 전용(`Debug.isDebugBuild`)이고 실행 중에만 �
 
 진단 표시(Ctrl+F1)에는 표시 중인 문구, 마지막 F 결과, 성공 횟수, F 누름 가드 상태, 세트의 대상별 성공 횟수가 나온다.
 
+## 사용자 검수(2026-12-19, DD-066, DD-067)
+
+- 기능 검수 19/19 통과: 기본 상호작용 7, 재사용·대상 전환 6, 입력 제한·초기화 6.
+- 시각 피드백과 반영:
+  - 안내가 캐릭터 오른쪽과 자주 겹침 → 그룹 전체 160px 오른쪽(승인 범위 140~180px). 캡처 비교에서 캐릭터 경계 상자와 받침의 겹침이 약 52%에서 약 6%로 줄었고(경계 상자는 실제 실루엣보다 크다), 실제 실루엣과는 근접 시점의 손끝 외에 겹치지 않았다.
+  - 받침이 너무 투명해 배경에 따라 글씨가 안 보임 → 불투명도 0.80.
+  - 게임플레이 대사 중 이동 튜토리얼과 상호작용 튜토리얼 설명이 함께 보여 복잡함 → 대사 중 두 설명만 숨김(DD-066).
+- UI 최종 검수 대기: 위치(Q-081)와 받침 디자인(Q-075)은 사용자 최종 검수로 확정한다.
+
 ## 테스트
 
 - **EditMode `InteractionLogicTests`**:
@@ -151,3 +162,5 @@ Editor·Development Build 전용(`Debug.isDebugBuild`)이고 실행 중에만 �
   - 재시작 성공·실패·취소·콜백 중 재시작;
   - 개발 키 분기.
 - **PlayMode `DialogueTextRenderTests.InteractPromptTexts_RenderWithoutMissingGlyphs`**: 안내 문구 글리프.
+- **PlayMode `DialogueTextRenderTests.InteractPrompt_StaysOnScreen_NoHudOverlap_SafeShiftOnlyWhenNeeded`**(5개 화면 비율): 화면 안·안전 여백, 목표·이동 튜토리얼과 겹침 없음, 보정은 넘칠 때만·상대 간격 유지.
+- **사용자 검수 반영(DD-066) 장면 테스트**: `Chapter0InteractionSceneTests`의 대화 테스트(튜토리얼 줄만 숨김·중단·정상 종료·교체·컷신 교체 뒤 복원)와 `GameplayDialogue_MoveTAndFWork_FirstSuccessDuringDialogueCompletes_NotRestored`, `Chapter0ObjectiveHudSceneTests`의 이동 튜토리얼 숨김·복원·대사 중 종료선 완료 테스트.
