@@ -169,3 +169,9 @@ Editor·Development Build 전용(`Debug.isDebugBuild`)이고 실행 중에만 �
 - **PlayMode `DialogueTextRenderTests.InteractPromptTexts_RenderWithoutMissingGlyphs`**: 안내 문구 글리프.
 - **PlayMode `DialogueTextRenderTests.InteractPrompt_StaysOnScreen_NoHudOverlap_SafeShiftOnlyWhenNeeded`**(5개 화면 비율): 화면 안·안전 여백, 목표·이동 튜토리얼과 겹침 없음, 보정은 넘칠 때만·상대 간격 유지.
 - **사용자 검수 반영(DD-066) 장면 테스트**: `Chapter0InteractionSceneTests`의 대화 테스트(튜토리얼 줄만 숨김·중단·정상 종료·교체·컷신 교체 뒤 복원)와 `GameplayDialogue_MoveTAndFWork_FirstSuccessDuringDialogueCompletes_NotRestored`, `Chapter0ObjectiveHudSceneTests`의 이동 튜토리얼 숨김·복원·대사 중 종료선 완료 테스트.
+
+### 6단계 사용자 검수(2026-12-19, DD-073)
+
+- 사용자 직접 플레이 검수 18/18 통과(2026-12-19, 에디터와 Windows Development Build 모두, 빌드에서 토끼굴 진입 → 암전 → 초원 재시작 확인).
+- 말줄임표 표기와 현재 연출(RH-02 시작 1.0초 페이드, 대사·페이드 완료 뒤 3.0초 암전, 강제 회전 없음)을 유지한다. 토끼굴 범위(반지름 3m, 높이 0.5/2.5)는 검수로 채택했다(Q-033).
+- 후속: ESC 일시정지 메뉴와 게임 종료 기능은 최종 통합 단계에서 구현한다(Q-047).
