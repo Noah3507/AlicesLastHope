@@ -22,6 +22,13 @@ namespace AlicesLastHope.Editor
         const string TempPlayerRoot = "TEMP_ThirdPersonPlayer";
         const string WakeMarkerName = "trig_spawn_alice_wake";
         const string RabbitHoleSpotName = "RabbitHole_Spot";
+        /// <summary>이동 튜토리얼 종료 마커(아트 담당자 배치, 4단계 DD-036).</summary>
+        public const string TutorialEndMarkerName = "trig_UI_off_halfway";
+        /// <summary>
+        /// 종료선 진행 방향(yaw, 도). 마커 위치에서 잰 좌우 투명벽(+z 쪽 L_36 약 6.78 m, -z 쪽 R_38 약 5.22 m)을 잇는 선에 수직이고
+        /// 시작점(+x)에서 토끼굴(-x) 쪽을 향한다 [임시, Unity 측정값 기준].
+        /// </summary>
+        public const float TutorialEndLineYaw = 266f;
         /// <summary>초원 낙하 복구 설정(임시값, Q-012, Q-054~Q-059). 없을 때만 만들고 이미 있으면 조정한 값을 덮어쓰지 않는다.</summary>
         public const string FallRecoverySettingsPath = "Assets/_Game/Data/GameFlow/FallRecoverySettings_Meadow.asset";
 
@@ -176,6 +183,24 @@ namespace AlicesLastHope.Editor
             PlayerPrototypeBuilder.SetRef(opening, "lockOn", player.GetComponent<AlicesLastHope.LockOn.PlayerLockOn>());
             PlayerPrototypeBuilder.SetRef(director, "opening", opening);
             log.AppendLine("Opening: Chapter0Opening on GameFlow (" + Chapter0OpeningDataBuilder.SequenceId + "), linked to Chapter0Director");
+
+            // 5-4. 목표 안내·이동 튜토리얼(4단계): 표시 조정기는 GameFlow에, 종료선은 아트 마커 위치에 새 오브젝트로 둔다(마커는 수정하지 않음).
+            if (hud.ObjectiveView == null || hud.TutorialView == null) throw new System.InvalidOperationException("GameHud prefab has no ObjectiveView / MovementTutorialView; rebuild Dialogue UI assets");
+            var presenter = flow.AddComponent<Chapter0HudPresenter>();
+            PlayerPrototypeBuilder.SetRef(presenter, "director", director);
+            PlayerPrototypeBuilder.SetRef(presenter, "hud", hud);
+            PlayerPrototypeBuilder.SetRef(presenter, "objectiveView", hud.ObjectiveView);
+            PlayerPrototypeBuilder.SetRef(presenter, "tutorialView", hud.TutorialView);
+            PlayerPrototypeBuilder.SetRef(presenter, "tuning", HudObjectiveUiBuilder.EnsureTuning());
+            var endMarker = FindInScene(scene, TutorialEndMarkerName);
+            if (endMarker == null) throw new System.InvalidOperationException("Missing " + TutorialEndMarkerName + " in " + ArtScenePath);
+            var endLineGo = new GameObject("MoveTutorialEndLine");
+            endLineGo.transform.SetParent(flow.transform, false);
+            endLineGo.transform.SetPositionAndRotation(endMarker.position, Quaternion.Euler(0f, TutorialEndLineYaw, 0f));
+            var endLine = endLineGo.AddComponent<Chapter0TutorialEndLine>();
+            PlayerPrototypeBuilder.SetRef(endLine, "director", director);
+            PlayerPrototypeBuilder.SetRef(endLine, "player", player.GetComponent<PlayerController>());
+            log.AppendLine($"HUD objective/tutorial: Chapter0HudPresenter on GameFlow, MoveTutorialEndLine at {endMarker.position:F2} yaw {TutorialEndLineYaw:F0} (from {TutorialEndMarkerName})");
 
             // 6. 개발용 도구(커서 잠금, 챕터 0 검수 키·진단 표시). 진단 도구는 Editor·Development Build에서만 동작한다.
             var dev = new GameObject("DevTools");
