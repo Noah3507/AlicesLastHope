@@ -157,11 +157,11 @@ Typewriter 표시 글자 수 = floor(경과 시간 × 30). 누적 시간 기준�
 ## HUD (`GameHud`, 임시 디자인)
 
 - uGUI + TextMeshPro, Screen Space Overlay, `CanvasScaler` Scale With Screen Size 1920×1080, Match 0.5. 캔버스 정렬 순서 100(락온 마커 캔버스 10보다 위).
-- 그리기 순서(아래 → 위): 월드 → 락온 마커 → (이후 HUD 뷰) → `ScreenFader` → `DialogueView`. 대사는 검은 화면 위에 보인다.
+- 그리기 순서(아래 → 위): 월드 → 락온 마커 → `ObjectiveView` → `MovementTutorialView`(4단계) → `ScreenFader` → `DialogueView`. 대사는 검은 화면 위에 보이고, 목표·튜토리얼은 암전 아래에 있다.
 - `GraphicRaycaster`·`Selectable`·`EventSystem`을 두지 않고 모든 그래픽의 Raycast Target을 끈다. HUD는 입력을 받지 않는다.
 - 대화창: 화면 하단 중앙, 좌우는 화면 너비의 14%~86%로 늘어나고 높이 270(기준 해상도). 화자 이름(Bold 34pt, 넘치면 말줄임)과 본문(Regular 34pt, 3줄)을 분리했다. 수동 줄 완성 시 오른쪽 아래 `(SPACE)`, 줄 데이터의 `showAdvanceHint`가 켜져 있으면 대화창 위 오른쪽에 안내 문구(임시 문구 "SPACE 키를 눌러 대화를 넘기세요", Q-039).
 - `???` 화자 표기와 원문 오타는 그대로 표시한다(Q-049). 자동 줄에서는 `(SPACE)`를 숨긴다(T-02).
-- 이후 목표·튜토리얼·상호작용 뷰는 GameHud 캔버스에서 `ScreenFader`보다 앞(아래) 형제로 추가한다. 빈 자리 컴포넌트는 미리 만들지 않았다.
+- 목표·이동 튜토리얼 뷰(4단계)는 GameHud 캔버스에서 `ScreenFader`보다 앞(아래) 형제로 추가했다([목표 안내 UI](ObjectiveHud.md)). 이후 상호작용 뷰도 같은 방식으로 추가한다. 컷신 대사(입력 제한) 중에는 목표·튜토리얼을 숨기고, 게임플레이 대사 중에는 유지한다(DD-059). 현재 임시 대화창은 게임플레이 대사 중 튜토리얼 글자와 겹친다(Q-071).
 - `DialogueView.ExternallyHidden`으로 대사 진행과 무관하게 화면에서만 숨길 수 있다.
 - 화면 비율 확인(자동): 1920×1080, 1280×720(같은 캔버스 1920×1080), 1024×768(4:3, 캔버스 1663×1247), 2560×1080(21:9, 캔버스 2217×935)에서 대사 25줄 모두 본문 넘침·화자 이름 잘림 없음, 안내 문구가 화면 안. 가장 긴 줄도 4:3에서 2줄.
 

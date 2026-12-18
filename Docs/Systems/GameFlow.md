@@ -19,6 +19,8 @@
 | `FallRecovery` | MonoBehaviour | 게임 씬 `GameFlow` 오브젝트 | 비정상 낙하 감지와 복구 |
 | `FallRecoveryMonitor`, `RecoveryHistory` | 순수 C# | `FallRecovery` 내부 | 시간 판정, 반복 복구 기록 |
 | `FallRecoverySettings` | ScriptableObject | `Assets/_Game/Data/GameFlow/FallRecoverySettings_Meadow.asset` | 스테이지별 복구 수치(모두 임시, Q-012·Q-054~Q-059) |
+| `Chapter0HudPresenter` | MonoBehaviour | 게임 씬 `GameFlow` 오브젝트 | 목표 안내·이동 튜토리얼 표시 조정(4단계, [목표 안내 UI](ObjectiveHud.md)) |
+| `Chapter0TutorialEndLine` | MonoBehaviour | 게임 씬 `GameFlow/MoveTutorialEndLine` | `trig_UI_off_halfway` 종료선 통과를 진행 상태에 기록(4단계, DD-058) |
 | `DevChapter0Tools` | MonoBehaviour | 게임 씬 `DevTools` 오브젝트 | 개발용 키와 진단 표시(Editor·Development Build 전용) |
 
 배치는 `Chapter01SceneBuilder`가 한다. 아트 원본 씬은 바꾸지 않는다. 게임 씬에서는 기존 `DevFallRespawn`을 `FallRecovery`로 교체했고, Dev 테스트 씬의 `DevFallRespawn`은 그대로 둔다(Q-014).
@@ -214,7 +216,7 @@ Editor와 Development Build에서만 동작한다(`Debug.isDebugBuild`가 false�
 | Ctrl+F6 | 맵 밖 허공으로 이동(+2m, 맵 하한 복구 재현) |
 | Ctrl+F7 | 맵 밖 높은 곳으로 이동(+200m, 4초 자유 낙하 복구 재현) |
 | Ctrl+F8 | 자동 복구 중단 켜기/끄기 |
-| Ctrl+F9 | 진행 상태 예시 값 설정(재시작 초기화 확인용) |
+| Ctrl+F9 | 진행 상태 예시 값 설정(재시작 초기화 확인용). 4단계부터 진행 상태 알림으로 화면에도 반영된다: 이동 튜토리얼이 사라지고 시험 목표 식별자가 3초 표시된다(코드 변경 없음) |
 | Ctrl+Shift+F5 | 새 게임으로 재시작: 시청 기록을 지우고 오프닝을 다시 재생한다(3단계, DD-053) |
 | Ctrl+Shift+F9 | 오프닝 시청 처리 후 재시작: 오프닝을 건너뛴다(3단계, DD-053) |
 
@@ -227,6 +229,7 @@ Shift가 눌려 있으면 Ctrl+F5·Ctrl+F9의 기존 동작은 실행하지 않�
 - 기존 `DevCursorLock`(Esc), `DevPerfBenchmark`, Dev 씬의 `DevTuningPresetSwitcher`·`DevLockOnTestControls`·`DevFallRespawn`은 Release 빌드에서도 동작한다. 데모 빌드 전에 정리할지 Q-061에서 정한다.
   - 추천(Q-061, 미결): `DevCursorLock`은 정식 게임 커서 관리 시스템을 구현하기 전까지 Release에서도 유지하고, 기존 개발 도구는 그 단계에서 정리한다.
 - `InputFixtureActions`(테스트 전용)는 Input System 비공개 내부(`InputSystem.s_Manager`, `InputManager.actions`)에 리플렉션으로 접근한다. Input System을 업그레이드하면 깨질 수 있다. 깨지면 Assert가 "Input System internals changed"로 바로 알린다. 향후 `PlayerInputReader`가 액션 에셋을 주입받는 방식으로 바꾸면 없앨 수 있지만, 이번에는 런타임 구조를 바꾸지 않았다.
+- (E, 4단계 발견) TMP 동적 폰트 테스트의 시작 씬 의존: Editor가 `Chapter0-1_Meadow`를 연 채 시작하면(직전 PlayMode 실행이나 씬 작업 뒤) 폰트 에셋이 메모리에서 atlas를 만들어 `FontAssets_AreDynamicMultiAtlas_ClearedOnBuild`가 실패한다. 3단계 씬으로도 재현되며 원인 오브젝트는 아직 특정하지 않았다. 전체 EditMode는 빈 씬에서 시작해 실행한다(`Library/LastSceneManagerSetup.txt`는 저장소 밖 로컬 캐시). 후속: 원인 오브젝트 특정 또는 테스트가 디스크의 에셋 내용을 읽도록 개선.
 - SampleScene은 Build Settings index 1에 그대로 둔다. 데모 빌드 전에 참조 관계를 확인하고 별도 승인으로 제거를 검토한다(Q-062, 미결).
 
 ## 테스트
@@ -289,6 +292,15 @@ unity build . --target StandaloneWindows64 --execute-method AlicesLastHope.Edito
 - 빌드와 커밋 대응: 폴더 이름에 커밋을 붙인다(예: `WindowsDevBuild_4f5c157`).
 
 ## 검증 결과
+
+### 챕터 0 4단계 자동 검증 (2026-12-18, 사용자 직접 플레이 전)
+
+- 브랜치 `feat/chapter0-step4-objective-tutorial`, 런타임·씬 최종 커밋 `647e608`(이후 문서만). 기준 main `3943c75`(EditMode 144, PlayMode 371).
+- 전체 EditMode 164/164(신규 20). 전체 PlayMode(non-batch Editor) 연속 2회 387/387, 387/387(신규 16). 집중 테스트 `ObjectiveHudLogicTests` 20/20, `Chapter0ObjectiveHudSceneTests` 16/16, `Chapter0GameFlowSceneTests` 13/13.
+- 첫 전체 실행에서 찾은 두 문제를 고쳤다. (1) `Restart_ReloadsScene_ResetsProgress_KeepsOpening_SpawnsAtStart`가 재시작 뒤 새 씬의 첫 목표 설정(DD-056)과 충돌해 2회 모두 실패 → 단언을 새 계약에 맞췄다. (2) HUD 문구를 에셋에 넣어 두면 Editor에서 씬을 열 때 폰트 에셋에 글리프가 생겼다 → 문구를 실행 중에 채우도록 바꿨다.
+- 환경 의존 실패(기존, 기술 부채 E): Editor가 초원 씬을 연 채 시작하면 `DialogueAssetTests.FontAssets_AreDynamicMultiAtlas_ClearedOnBuild` 2건이 실패한다(atlas 2048). 3단계 씬·프리팹(HEAD)으로 바꿔도 같아서 4단계 변경과 무관하다. 빈 씬으로 시작한 전체 EditMode는 164/164.
+- 빌더 재실행(배치): 오류 0, 컴포넌트 1개씩, 폰트·설정 파일 변경 없음.
+- Windows Development Build(`647e608`): 성공, 277MB, 출력 `_Verification/Chapter0Step4/WindowsDevBuild_647e608`(저장소 밖). 약 40초 실행 후 종료, `Player.log` 오류·예외 0건(3단계와 같은 내용). 빌드가 자동으로 바꾼 URP·ProjectSettings 파일은 작업 전 백업으로 되돌렸고 보존 파일 14개 해시가 작업 전과 같다. 화면과 키 입력은 사용자 직접 플레이로 확인한다.
 
 ### 챕터 0 3단계 자동 검증 (2026-12-12, 사용자 직접 플레이 전)
 

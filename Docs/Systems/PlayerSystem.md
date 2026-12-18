@@ -61,6 +61,7 @@ PlayerCameraRig
 | Jump | Space | 점프(누른 순간만) |
 | RecenterCamera | `<Mouse>/middleButton` | 락온 토글. 락온하지 않았고 대상이 없을 때만 시점 정리(DD-022, [LockOnSystem.md](LockOnSystem.md)) |
 | SwitchTarget | `<Mouse>/scroll/y` | 락온 중 대상 전환(Phase 2 추가) |
+| ShowObjective | `<Keyboard>/t`(Keyboard&Mouse, 게임패드 없음) | 현재 목표 3초 다시 표시(챕터 0 4단계, DD-056). 자유 조작 중에만 받는다. 이동 코드는 읽지 않고 `Chapter0HudPresenter`가 읽는다([목표 안내 UI](ObjectiveHud.md)) |
 
 ## 튜닝 데이터
 
