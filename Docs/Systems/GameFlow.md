@@ -90,6 +90,7 @@
 ## 진행 상태와 재시작
 
 - `Chapter0MeadowProgress`: `MoveTutorialDone`, `ForestLineDone`, `RabbitHoleEntered`, `CurrentObjectiveId`. 목표는 표시 문구가 아닌 ID다(`Chapter0ObjectiveIds`). 문구와 표시 방식은 2단계와 Q-047에서 정한다.
+- 5단계(DD-062): `InteractTutorialDone`/`MarkInteractTutorialDone()`를 더했다. 최초 상호작용 성공 전까지 F 안내 아래 튜토리얼 문구를 보이는 기준이며, 새 진행 상태(스테이지 재시작)로 초기화된다. 챕터 연결은 `Chapter0HudPresenter`(`IInteractionContext`)가 맡는다([상호작용 시스템](Interaction.md)).
 - `GameSessionState.OpeningSeen`: 게임 실행마다 `RuntimeInitializeOnLoadMethod(SubsystemRegistration)`에서 false가 된다(도메인 리로드를 끈 Editor 재생 포함). 스테이지 재시작과 씬 이동 뒤에도 유지된다. 새 게임은 `StartNewGame()`으로 명시적으로 초기화한다.
 - `Chapter0Director.RequestRestart()`
   1. 이미 재시작 중이면 false를 돌려주고 무시한다.
@@ -216,9 +217,11 @@ Editor와 Development Build에서만 동작한다(`Debug.isDebugBuild`가 false�
 | Ctrl+F6 | 맵 밖 허공으로 이동(+2m, 맵 하한 복구 재현) |
 | Ctrl+F7 | 맵 밖 높은 곳으로 이동(+200m, 4초 자유 낙하 복구 재현) |
 | Ctrl+F8 | 자동 복구 중단 켜기/끄기 |
-| Ctrl+F9 | 진행 상태 예시 값 설정(재시작 초기화 확인용). 4단계부터 진행 상태 알림으로 화면에도 반영된다: 이동 튜토리얼이 사라지고 시험 목표 식별자가 3초 표시된다(코드 변경 없음) |
+| Ctrl+F9 | 진행 상태 예시 값 설정(재시작 초기화 확인용). 4단계부터 진행 상태 알림으로 화면에도 반영된다: 이동 튜토리얼이 사라지고 시험 목표 식별자가 3초 표시된다(코드 변경 없음) 5단계부터 최초 상호작용 튜토리얼도 완료로 표시한다. |
 | Ctrl+Shift+F5 | 새 게임으로 재시작: 시청 기록을 지우고 오프닝을 다시 재생한다(3단계, DD-053) |
 | Ctrl+Shift+F9 | 오프닝 시청 처리 후 재시작: 오프닝을 건너뛴다(3단계, DD-053) |
+| Ctrl+F10 | 컷신 대사 샘플만 재생(5단계부터 Shift가 눌려 있으면 실행하지 않음) |
+| Ctrl+Shift+F10 | 상호작용 검수 세트 생성(5단계, 다시 누르면 지우고 다시 만듦, 오프닝·입력 제한·낙하 복구·재시작 중 거부). 대상 배치는 [상호작용 시스템](Interaction.md#개발-검수-세트ctrlshiftf10) |
 
 Shift가 눌려 있으면 Ctrl+F5·Ctrl+F9의 기존 동작은 실행하지 않는다. 기능 키가 모두 쓰이고 있어 같은 재시작 계열 F5와 세션·진행 상태 계열 F9에 Shift를 더했다(Alt는 OS·드라이버 단축키와 겹칠 수 있어 쓰지 않음). 오프닝 중에는 Ctrl+F6·F7(맵 밖 이동)과 Ctrl+F10·F11(샘플 대사, 오프닝 대사를 교체함)을 무시하고 진단 표시에 이유를 남기며, 이미 예약된 지연 샘플(Ctrl+F12)은 실행하지 않고 버린다. Ctrl+F5는 오프닝 중에도 동작한다. 진단 표시에 시작 모드, 오프닝 상태·결과·문제, GameplayStarted, 보류 여부가 추가됐다.
 

@@ -131,6 +131,7 @@ Unity 측정(게임 씬, 2026-12-18, 임시 측정 스크립트로 일괄 실행
 | 조작/UI_ActionKey_02.png (Space) | 196×64 | 36522ca8a5064f85836c40ccf03c8222b06fba53c67d66a64a0d1a218ab9327d | Assets/_Game/UI/Sprites/Controls/UI_ActionKey_02.png |
 | 조작/UI_Mouse_02.png (마우스 이동) | 64×64 | f320865022f15a89959bfdce94eb8fec66e1fab285819b3e35d6eae968247703 | Assets/_Game/UI/Sprites/Controls/UI_Mouse_02.png |
 | 조작/UI_Mouse_04.png (휠 클릭) | 64×64 | 62e42631c8a52ca882e86e2d8afab36866106b41c15092b466f13f9d5dfb1bd6 | Assets/_Game/UI/Sprites/Controls/UI_Mouse_04.png |
+| 조작/UI_ActionKey_03.png (F, 5단계 상호작용 안내) | 64×64 | af39a581bffe51bfe780b2fdd20c04b5145621eebc8ea62e4c1c332c32fdba2c | Assets/_Game/UI/Sprites/Controls/UI_ActionKey_03.png |
 
 가이드는 `UI_Mouse_04`를 "휠 클릭 락온"으로 부르지만, 가운데 버튼은 락온 대상이 없을 때 카메라 정면 복귀다(DD-022). 그래서 레이아웃 시안대로 "카메라 정면 복귀" 안내에 썼다.
 
