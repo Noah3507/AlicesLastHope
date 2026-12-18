@@ -77,7 +77,7 @@ Ignore Raycast(2)는 `Physics.DefaultRaycastLayers`에서 빠진다. 레이어 �
 
 | 대상 | Unity 위치 | 용도 |
 | --- | --- | --- |
-| `trig_UI_off_halfway`(`Meadow.fbx` 노드, 2.8×1.4×2.8m) | 약 (−4.88, 2.26, −3.29) | 이동 튜토리얼 종료(DD-036). 회랑 폭(11~19m)보다 작아 통과 면으로 넓혀 쓰는 것을 제안(Q-044) |
+| `trig_UI_off_halfway`(`Meadow.fbx` 노드, 2.8×1.4×2.8m) | **(2.10, 2.89, −3.29)**(4단계 Unity 실측, 회전 0, 빈 Transform). 처음 기록한 약 (−4.88, 2.26, −3.29)는 잘못된 추정값이라 정정 | 이동 튜토리얼 종료(DD-036, DD-058). 마커는 수정하지 않고 같은 위치에 `GameFlow/MoveTutorialEndLine`(yaw 266°, 진행 방향 −x)을 둔다. 마커 x에서 높이 1m 투명벽까지 +z 6.78m(`L_36`), −z 5.22m(`R_38`), 회랑 폭 약 12m. 판정 범위(임시): 오른쪽(+z) 8m, 왼쪽(−z) 6.5m, 높이 −3~+3.5m. 상세: [목표 안내 UI](../Systems/ObjectiveHud.md#종료선-trig_ui_off_halfway) |
 | `Forest_DarkVolume`(로컬 Volume, priority 10, blendDistance 14, 트리거 상자 77개, Default 레이어) | 흙길 부근 상자 경계 x ≈ −28~−30, 효과 시작 약 x = −14 | 숲 진입 대사(DD-037, Q-045) |
 
 - `Meadow.fbx` 노드 좌표는 Editor 없이 FBX를 직접 읽었고, Unity 좌표는 FBX x 부호를 뒤집은 값이다(시작·토끼굴 마커로 검증). 구현 단계에서 Editor로 다시 측정한다.

@@ -293,6 +293,14 @@ unity build . --target StandaloneWindows64 --execute-method AlicesLastHope.Edito
 
 ## 검증 결과
 
+### 챕터 0 4단계 최종 수정과 검증 (2026-12-18, 사용자 최종 UI 확인 전)
+
+- 사용자 직접 플레이(`1e531a9`): 기능 항목 모두 통과. 독립 교차 검수(Claude 채팅): 병합 차단 결함 없음. UI 디자인은 최종 확인 대기([목표 안내 UI](ObjectiveHud.md#양피지-글자-정렬-최종-수정-2026-12-18)).
+- 수정: 양피지 제목·안내 묶음을 20px 올려 가운데 정렬(`5a7bcbd`), 새 HUD 문구 글리프 테스트 추가(`e85e9ea`), 종료 마커 좌표 문서 정정. 런타임 로직은 바꾸지 않았다.
+- 전체 EditMode 164/164(빈 씬 시작, 기술 부채 E 회피 조건). 집중 PlayMode(`Chapter0ObjectiveHudSceneTests`·`DialogueTextRenderTests`) 22/22. 전체 PlayMode(non-batch) 연속 2회 388/388, 388/388(신규 1).
+- 빌더 2회 실행: 오류 0, GameHud.prefab 바이트 동일, 씬은 fileID만 다르고 내용 동일. 폰트 에셋 변경 없음.
+- Windows Development Build(`e85e9ea`): 성공, 277MB, 새 폴더 `_Verification/Chapter0Step4/WindowsDevBuild_e85e9ea`(저장소 밖). 약 40초 실행, `Player.log` 45줄 오류·예외 0건. 빌드가 바꾼 설정 파일 5개는 백업으로 되돌렸고 보존 파일 14개 해시가 작업 전과 같다.
+
 ### 챕터 0 4단계 자동 검증 (2026-12-18, 사용자 직접 플레이 전)
 
 - 브랜치 `feat/chapter0-step4-objective-tutorial`, 런타임·씬 최종 커밋 `647e608`(이후 문서만). 기준 main `3943c75`(EditMode 144, PlayMode 371).
