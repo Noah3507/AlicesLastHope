@@ -240,10 +240,11 @@ namespace AlicesLastHope.Editor
 
         /// <summary>
         /// 안내 그룹(받침·키캡·문구·튜토리얼) 전체의 가로 이동 px. 처음 가이드 위치(키캡 왼쪽 위 1020, 582)는 캐릭터 오른쪽과 자주 겹쳐
-        /// 사용자 검수(2026-12-19) 승인으로 초기 후보 140~180px 중 160px 오른쪽으로 옮겼다(임시, 최종 좌표는 직접 플레이로 확정, Q-075).
+        /// 사용자 검수(2026-12-19) 승인으로 초기 후보 160px 오른쪽으로 옮겼다가, 실제 플레이에서 캐릭터와 너무 떨어져 보여 사용자 지시로 90px로 줄였다
+        /// (키캡 왼쪽 위 x 1110, 임시, 최종 좌표는 UI 최종 검수로 확정, Q-081).
         /// 상대 간격·크기·색은 그대로다.
         /// </summary>
-        public const float InteractGroupOffsetX = 160f;
+        public const float InteractGroupOffsetX = 90f;
         /// <summary>키캡 왼쪽 위 x, y(1920×1080 왼쪽 위 기준). 튜토리얼 줄도 같은 x에서 시작한다.</summary>
         public const float InteractKeyLeft = 1020f + InteractGroupOffsetX;
         public const float InteractKeyTop = 582f;

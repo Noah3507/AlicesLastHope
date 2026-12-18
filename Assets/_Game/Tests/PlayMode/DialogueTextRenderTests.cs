@@ -305,10 +305,10 @@ namespace AlicesLastHope.Tests.PlayMode
             TestContext.WriteLine($"{resolution}: canvas {size.x:F0}x{size.y:F0}, backing x {(backing.xMin - canvas.xMin) / scale:F0}..{(backing.xMax - canvas.xMin) / scale:F0}, right margin {(canvas.xMax - backing.xMax) / scale:F0}");
 
             // 예정보다 긴 문구: 넘치면 넘친 만큼만(중앙 앵커 기준 캔버스 단위) 그룹 전체를 왼쪽으로. 4:3에서는 실제로 넘친다.
-            const string longer = "긴 문구가 화면 안에 머무는지 확인하는 대상 조사하기";
+            const string longer = "긴 문구가 화면 안에 끝까지 머무는지 확인하는 대상 조사하기";
             view.Show(longer, null);
             Canvas.ForceUpdateCanvases();
-            const float baseBackingLeft = 1168f - 960f; // 빌더 배치(중앙 기준)
+            const float baseBackingLeft = 1098f - 960f; // 빌더 배치(중앙 기준)
             float limit = size.x * 0.5f - 40f;
             float expected = Mathf.Clamp(baseBackingLeft + view.Backing.sizeDelta.x - limit, 0f, baseBackingLeft);
             Assert.That(view.SafeShift, Is.EqualTo(expected).Within(0.01f), $"{resolution}: shift only by the overflow");

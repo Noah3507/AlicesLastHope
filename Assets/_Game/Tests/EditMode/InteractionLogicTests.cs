@@ -302,8 +302,8 @@ namespace AlicesLastHope.Tests.EditMode
             Assert.That(view.TutorialLabel.gameObject.activeSelf, Is.False, "tutorial line hidden until shown");
 
             // UI 가이드(1920×1080 왼쪽 위 기준): 키캡 (1020, 582) 54×54, 문구 23px Bold #FFF4D9 왼쪽 정렬, 키캡 오른쪽.
-            // 사용자 검수(2026-12-19): 그룹 전체를 오른쪽으로 160px(승인 범위 140~180) 옮겨 키캡 왼쪽 위 (1180, 582). 크기·간격·색은 그대로.
-            Assert.That(AlicesLastHope.Editor.HudObjectiveUiBuilder.InteractGroupOffsetX, Is.InRange(140f, 180f), "approved initial shift range");
+            // 사용자 검수(2026-12-19): 그룹 전체를 오른쪽으로 90px(160px에서 사용자 지시로 조정, 임시 Q-081) 옮겨 키캡 왼쪽 위 (1110, 582). 크기·간격·색은 그대로.
+            Assert.That(AlicesLastHope.Editor.HudObjectiveUiBuilder.InteractGroupOffsetX, Is.EqualTo(90f), "user-specified temporary shift");
             var key = view.KeyIcon;
             Assert.That(key.sprite, Is.Not.Null);
             Assert.That(key.sprite.name, Is.EqualTo("UI_ActionKey_03"));
@@ -311,7 +311,7 @@ namespace AlicesLastHope.Tests.EditMode
             var keyRect = key.rectTransform;
             Assert.That(keyRect.anchorMin, Is.EqualTo(new Vector2(0.5f, 0.5f)));
             Assert.That(keyRect.sizeDelta, Is.EqualTo(new Vector2(54f, 54f)));
-            Assert.That(keyRect.anchoredPosition.x + 960f - 27f, Is.EqualTo(1180f).Within(Eps));
+            Assert.That(keyRect.anchoredPosition.x + 960f - 27f, Is.EqualTo(1110f).Within(Eps));
             Assert.That(540f - keyRect.anchoredPosition.y - 27f, Is.EqualTo(582f).Within(Eps));
             var prompt = view.PromptLabel;
             Assert.That(prompt.fontSize, Is.EqualTo(23f));
@@ -319,15 +319,15 @@ namespace AlicesLastHope.Tests.EditMode
             Assert.That(prompt.color, Is.EqualTo(new Color(1f, 0.957f, 0.851f, 1f)));
             Assert.That(prompt.alignment, Is.EqualTo(TextAlignmentOptions.MidlineLeft));
             Assert.That(prompt.rectTransform.pivot.x, Is.EqualTo(0f));
-            Assert.That(prompt.rectTransform.anchoredPosition.x + 960f, Is.EqualTo(1260f).Within(Eps), "text starts right of the keycap (same 26px gap)");
+            Assert.That(prompt.rectTransform.anchoredPosition.x + 960f, Is.EqualTo(1190f).Within(Eps), "text starts right of the keycap (same 26px gap)");
             Assert.That(540f - prompt.rectTransform.anchoredPosition.y, Is.EqualTo(607f).Within(Eps));
             var tutorial = view.TutorialLabel;
             Assert.That(tutorial.GetComponent<UiTextRole>().role, Is.EqualTo(UiTextRole.Role.Body));
             Assert.That(tutorial.fontSize, Is.GreaterThanOrEqualTo(18f));
             Assert.That(tutorial.fontSize, Is.LessThan(prompt.fontSize), "smaller than the prompt");
             Assert.That(540f - tutorial.rectTransform.anchoredPosition.y, Is.GreaterThan(607f + 23f), "below the prompt");
-            Assert.That(tutorial.rectTransform.anchoredPosition.x + 960f, Is.EqualTo(1180f).Within(Eps), "tutorial starts under the keycap");
-            Assert.That(view.Backing.anchoredPosition.x + 960f, Is.EqualTo(1168f).Within(Eps), "backing moved with the group (12px left of the keycap)");
+            Assert.That(tutorial.rectTransform.anchoredPosition.x + 960f, Is.EqualTo(1110f).Within(Eps), "tutorial starts under the keycap");
+            Assert.That(view.Backing.anchoredPosition.x + 960f, Is.EqualTo(1098f).Within(Eps), "backing moved with the group (12px left of the keycap)");
             Assert.That(540f - view.Backing.anchoredPosition.y, Is.EqualTo(574f).Within(Eps));
             var backing = view.Backing.GetComponent<Image>();
             Assert.That(backing.color.a, Is.EqualTo(0.80f).Within(Eps), "user-approved opacity (was 0.55)");
