@@ -162,6 +162,53 @@ namespace AlicesLastHope.Tests.PlayMode
             LogAssert.NoUnexpectedReceived();
         }
 
+        /// <summary>
+        /// 6단계: 사용자 승인 교정을 반영한 오프닝 표시 문장 19줄, 숲·토끼굴 표시 문장 3줄(실제 데이터)과 토끼굴 안내 문구를
+        /// 실제 글꼴(본문 Regular, 화자·안내 Bold)로 렌더링해 누락 글리프가 없는지 확인한다.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator Step6ApprovedDisplayTexts_RenderWithoutMissingGlyphs()
+        {
+            var cases = new List<(string what, TMP_FontAsset font, string text)>();
+            foreach (var path in new[]
+            {
+                "Assets/_Game/Data/Dialogue/Chapter0_Opening.asset",
+                "Assets/_Game/Data/Dialogue/Chapter0_Forest.asset",
+                "Assets/_Game/Data/Dialogue/Chapter0_RabbitHole.asset",
+            })
+            {
+                var seq = UnityEditor.AssetDatabase.LoadAssetAtPath<DialogueSequence>(path);
+                Assert.That(seq, Is.Not.Null, path);
+                foreach (var line in seq.lines)
+                {
+                    cases.Add((line.id + " display", body, line.displayText));
+                    cases.Add((line.id + " speaker", title, line.speakerDisplayName));
+                }
+            }
+            Assert.That(cases.Count, Is.EqualTo(2 * 22), "19 opening + 1 forest + 2 rabbit hole lines");
+            cases.Add(("rabbit hole prompt", title, "토끼굴 들어가기"));
+
+            var canvasGo = new GameObject("Step6RenderCanvas", typeof(Canvas));
+            temp.Add(canvasGo);
+            canvasGo.GetComponent<Canvas>().renderMode = RenderMode.ScreenSpaceOverlay;
+            var textGo = new GameObject("Step6Text", typeof(RectTransform));
+            textGo.transform.SetParent(canvasGo.transform, false);
+            var text = textGo.AddComponent<TextMeshProUGUI>();
+            text.richText = false;
+            ((RectTransform)textGo.transform).sizeDelta = new Vector2(1300f, 300f);
+            foreach (var (what, font, s) in cases)
+            {
+                text.font = font;
+                text.text = s;
+                text.ForceMeshUpdate();
+                Assert.That(text.textInfo.characterCount, Is.EqualTo(DialogueText.CountCharacters(s)), what + " TMP character count");
+                Assert.That(font.HasCharacters(s, out uint[] missing, false, true), Is.True,
+                    what + " '" + s + "' missing: " + string.Join(",", (missing ?? new uint[0]).Select(u => "U+" + u.ToString("X4"))));
+                yield return null;
+            }
+            LogAssert.NoUnexpectedReceived();
+        }
+
         [UnityTest]
         public IEnumerator AllSpecLines_RenderWithoutMissingGlyphs_AndCountsMatch()
         {

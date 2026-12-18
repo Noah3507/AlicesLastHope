@@ -22,6 +22,21 @@ namespace AlicesLastHope.Editor
         const string TempPlayerRoot = "TEMP_ThirdPersonPlayer";
         const string WakeMarkerName = "trig_spawn_alice_wake";
         const string RabbitHoleSpotName = "RabbitHole_Spot";
+        /// <summary>숲 어둠 효과 볼륨(아트 원본, 6단계 숲 진입 판정 기준). 수정하지 않는다.</summary>
+        public const string ForestVolumeName = "Forest_DarkVolume";
+        /// <summary>토끼굴 상호작용 대상 오브젝트(GameFlow 아래 새로 만든다. 아트 오브젝트는 수정하지 않음).</summary>
+        public const string RabbitHoleInteractionName = "RabbitHoleInteraction";
+        /// <summary>토끼굴 안내 문구 [임시 Q-077].</summary>
+        public const string RabbitHolePromptText = "토끼굴 들어가기";
+        /// <summary>토끼굴 접근 반지름 m(DD-065·T-08).</summary>
+        public const float RabbitHoleApproachRadius = 3.0f;
+        /// <summary>
+        /// 토끼굴 접근 원기둥 높이(합계 3.0 m, T-08) [임시]. 중심 y = RabbitHole_Spot y. 2026-12-19 Unity 실측(반지름 1.8~3.2 m, 15° 간격):
+        /// 설 수 있는 방향의 지면은 중심 기준 +0.19~+0.84 m라 [-0.3, +1.0] 안이므로 기본 배분(아래 0.5, 위 2.5)을 유지한다.
+        /// 남~남서(165~225°)는 고목 위(+3.6~+4.9 m)라 설 수 없다(Docs/Levels/Chapter0-1_Meadow.md).
+        /// </summary>
+        public const float RabbitHoleHeightBelow = 0.5f;
+        public const float RabbitHoleHeightAbove = 2.5f;
         /// <summary>이동 튜토리얼 종료 마커(아트 담당자 배치, 4단계 DD-036).</summary>
         public const string TutorialEndMarkerName = "trig_UI_off_halfway";
         /// <summary>
@@ -218,6 +233,55 @@ namespace AlicesLastHope.Editor
             interactorSo.ApplyModifiedPropertiesWithoutUndo();
             log.AppendLine($"Interaction: PlayerInteractor on Player (camera {viewCam.name}, context Chapter0HudPresenter, prompt InteractPromptView)");
 
+            // 5-6. 숲 진입 대사·토끼굴 진입(6단계). 아트 오브젝트(볼륨·마커·투명벽·지형)는 수정하지 않고 GameFlow 아래 새 오브젝트만 만든다.
+            //      토끼굴 대상은 씬 기본값 꺼짐(처리기 없는 대상은 수락하므로): 연출 컴포넌트가 처리기를 등록한 뒤 켠다. 일회성은 연출이 제어한다(singleUse 끔).
+            var forestVolume = FindInScene(scene, ForestVolumeName);
+            if (forestVolume == null) throw new System.InvalidOperationException("Missing " + ForestVolumeName + " in " + ArtScenePath);
+            if (hole == null) throw new System.InvalidOperationException("Missing " + RabbitHoleSpotName + " in " + ArtScenePath);
+            var forestData = AssetDatabase.LoadAssetAtPath<AlicesLastHope.Dialogue.DialogueSequence>(Chapter0OpeningDataBuilder.ForestPath);
+            var rabbitData = AssetDatabase.LoadAssetAtPath<AlicesLastHope.Dialogue.DialogueSequence>(Chapter0OpeningDataBuilder.RabbitHolePath);
+            if (forestData == null || rabbitData == null)
+            {
+                forestData = Chapter0OpeningDataBuilder.BuildForest();
+                rabbitData = Chapter0OpeningDataBuilder.BuildRabbitHole();
+                AssetDatabase.SaveAssets();
+                log.AppendLine("Created forest / rabbit hole dialogue data");
+            }
+            var holeGo = new GameObject(RabbitHoleInteractionName);
+            holeGo.transform.SetParent(flow.transform, false);
+            holeGo.transform.SetPositionAndRotation(hole.position, Quaternion.identity);
+            var holeTarget = holeGo.AddComponent<AlicesLastHope.Interaction.Interactable>();
+            var holeSo = new SerializedObject(holeTarget);
+            holeSo.FindProperty("promptText").stringValue = RabbitHolePromptText;
+            holeSo.FindProperty("approachRadius").floatValue = RabbitHoleApproachRadius;
+            holeSo.FindProperty("heightBelow").floatValue = RabbitHoleHeightBelow;
+            holeSo.FindProperty("heightAbove").floatValue = RabbitHoleHeightAbove;
+            holeSo.FindProperty("requireCameraAim").boolValue = false;
+            holeSo.FindProperty("requireLineOfSight").boolValue = false;
+            holeSo.FindProperty("singleUse").boolValue = false;
+            holeSo.FindProperty("interactable").boolValue = false;
+            holeSo.ApplyModifiedPropertiesWithoutUndo();
+            var rabbitEntry = flow.AddComponent<Chapter0RabbitHoleEntry>();
+            PlayerPrototypeBuilder.SetRef(rabbitEntry, "interactable", holeTarget);
+            PlayerPrototypeBuilder.SetRef(rabbitEntry, "dialogueRunner", runner);
+            PlayerPrototypeBuilder.SetRef(rabbitEntry, "sequence", rabbitData);
+            PlayerPrototypeBuilder.SetRef(rabbitEntry, "fader", hud.ScreenFader);
+            PlayerPrototypeBuilder.SetRef(rabbitEntry, "fadeTuning", AssetDatabase.LoadAssetAtPath<AlicesLastHope.UI.FadeTuning>(DialogueUiBuilder.FadeTuningPath));
+            PlayerPrototypeBuilder.SetRef(rabbitEntry, "inputGate", gate);
+            PlayerPrototypeBuilder.SetRef(rabbitEntry, "recovery", recovery);
+            PlayerPrototypeBuilder.SetRef(rabbitEntry, "lockOn", player.GetComponent<AlicesLastHope.LockOn.PlayerLockOn>());
+            PlayerPrototypeBuilder.SetRef(rabbitEntry, "director", director);
+            PlayerPrototypeBuilder.SetRef(director, "rabbitHoleEntry", rabbitEntry);
+            var forestTrigger = flow.AddComponent<Chapter0ForestEntryTrigger>();
+            PlayerPrototypeBuilder.SetRef(forestTrigger, "director", director);
+            PlayerPrototypeBuilder.SetRef(forestTrigger, "player", player.transform);
+            PlayerPrototypeBuilder.SetRef(forestTrigger, "forestVolume", forestVolume.gameObject);
+            PlayerPrototypeBuilder.SetRef(forestTrigger, "dialogueRunner", runner);
+            PlayerPrototypeBuilder.SetRef(forestTrigger, "sequence", forestData);
+            PlayerPrototypeBuilder.SetRef(forestTrigger, "rabbitHole", rabbitEntry);
+            log.AppendLine($"Forest / rabbit hole: Chapter0ForestEntryTrigger ({ForestVolumeName}, {forestVolume.GetComponents<Collider>().Length} colliders), " +
+                           $"{RabbitHoleInteractionName} at {hole.position:F2} (r {RabbitHoleApproachRadius}, below {RabbitHoleHeightBelow}, above {RabbitHoleHeightAbove}), Chapter0RabbitHoleEntry linked to Chapter0Director");
+
             // 6. 개발용 도구(커서 잠금, 챕터 0 검수 키·진단 표시). 진단 도구는 Editor·Development Build에서만 동작한다.
             var dev = new GameObject("DevTools");
             dev.AddComponent<DevCursorLock>();
@@ -227,6 +291,7 @@ namespace AlicesLastHope.Editor
             PlayerPrototypeBuilder.SetRef(devFlow, "reader", reader);
             PlayerPrototypeBuilder.SetRef(devFlow, "dialogueRunner", runner);
             PlayerPrototypeBuilder.SetRef(devFlow, "interactor", interactor);
+            PlayerPrototypeBuilder.SetRef(devFlow, "forestTrigger", forestTrigger);
             PlayerPrototypeBuilder.SetRef(devFlow, "cutsceneSample", AssetDatabase.LoadAssetAtPath<AlicesLastHope.Dialogue.DialogueSequence>(DialogueUiBuilder.CutsceneSamplePath));
             PlayerPrototypeBuilder.SetRef(devFlow, "gameplaySample", AssetDatabase.LoadAssetAtPath<AlicesLastHope.Dialogue.DialogueSequence>(DialogueUiBuilder.GameplaySamplePath));
 

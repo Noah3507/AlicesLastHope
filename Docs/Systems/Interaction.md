@@ -110,6 +110,10 @@
 - 토끼굴 대상은 `requireCameraAim = false`, `requireLineOfSight = false`, 반지름 3m, 높이 3m로 6단계에서 `RabbitHole_Spot`에 배치한다(T-08).
 - 방향 무관 정책은 개발 검수 세트의 F 대상으로 미리 확인한다.
 - 문구는 "토끼굴 들어가기"를 추천하며 확정 전이다(Q-077).
+- **6단계 실제 배치(2026-12-19, DD-069)**: 빌더가 `GameFlow/RabbitHoleInteraction`을 `RabbitHole_Spot` 위치에 만든다. 문구 "토끼굴 들어가기"(Q-077 임시), 반지름 3.0m, heightBelow 0.5 / heightAbove 2.5(실측 접근 지면 +0.19~+0.84m), 조준·가시선 조건 없음.
+- **처리기 등록과 활성 규칙**: 씬 저장값은 `interactable` 꺼짐이다(처리기 없는 대상은 요청을 수락하기 때문). `Chapter0RabbitHoleEntry`가 OnEnable에서 `RequestHandler = TryBegin`을 등록한 뒤 Idle이고 참조가 유효하며 로드 요청 중이 아닐 때만 켠다. OnDisable·OnDestroy는 대상을 끄고 자기 처리기를 해제한다.
+- **singleUse 대신 연출 제어**: `singleUse`는 끄고, 수락하면 연출이 대상을 끄며, 비정상 종료 복원 뒤 같은 씬에서 다시 켜 재시도를 허용한다(`ResetUsed()`는 운영 경로에 쓰지 않음). 진행 중 F 연타·길게 누르기는 대상 요청 1회로 끝난다(꺼진 대상 + 입력 제한).
+- 수락 뒤 처리(성공 이벤트, 최초 튜토리얼 완료, 안내 숨김)는 기존 `Interactable`·`PlayerInteractor`·`Chapter0HudPresenter`가 그대로 한다. 새 F 입력 처리기·HUD는 만들지 않았다.
 
 ## 개발 검수 세트(Ctrl+Shift+F10)
 
@@ -165,3 +169,9 @@ Editor·Development Build 전용(`Debug.isDebugBuild`)이고 실행 중에만 �
 - **PlayMode `DialogueTextRenderTests.InteractPromptTexts_RenderWithoutMissingGlyphs`**: 안내 문구 글리프.
 - **PlayMode `DialogueTextRenderTests.InteractPrompt_StaysOnScreen_NoHudOverlap_SafeShiftOnlyWhenNeeded`**(5개 화면 비율): 화면 안·안전 여백, 목표·이동 튜토리얼과 겹침 없음, 보정은 넘칠 때만·상대 간격 유지.
 - **사용자 검수 반영(DD-066) 장면 테스트**: `Chapter0InteractionSceneTests`의 대화 테스트(튜토리얼 줄만 숨김·중단·정상 종료·교체·컷신 교체 뒤 복원)와 `GameplayDialogue_MoveTAndFWork_FirstSuccessDuringDialogueCompletes_NotRestored`, `Chapter0ObjectiveHudSceneTests`의 이동 튜토리얼 숨김·복원·대사 중 종료선 완료 테스트.
+
+### 6단계 사용자 검수(2026-12-19, DD-073)
+
+- 사용자 직접 플레이 검수 18/18 통과(2026-12-19, 에디터와 Windows Development Build 모두, 빌드에서 토끼굴 진입 → 암전 → 초원 재시작 확인).
+- 말줄임표 표기와 현재 연출(RH-02 시작 1.0초 페이드, 대사·페이드 완료 뒤 3.0초 암전, 강제 회전 없음)을 유지한다. 토끼굴 범위(반지름 3m, 높이 0.5/2.5)는 검수로 채택했다(Q-033).
+- 후속: ESC 일시정지 메뉴와 게임 종료 기능은 최종 통합 단계에서 구현한다(Q-047).

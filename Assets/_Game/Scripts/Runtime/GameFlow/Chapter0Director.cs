@@ -50,11 +50,14 @@ namespace AlicesLastHope.GameFlow
         [SerializeField] GameplayInputGate inputGate;
         [Tooltip("오프닝(오프닝을 보지 않은 세션에서 재생). 비우면 항상 Direct로 시작한다.")]
         [SerializeField] Chapter0Opening opening;
+        [Tooltip("토끼굴 진입 연출(6단계). 진단·개발 도구가 상태를 읽는다.")]
+        [SerializeField] Chapter0RabbitHoleEntry rabbitHoleEntry;
 
         /// <summary>현재 초원 진행 상태. 씬마다 새로 만든다.</summary>
         public Chapter0MeadowProgress Progress { get; private set; } = new();
         public GameplayInputGate InputGate => inputGate;
         public Chapter0Opening Opening => opening;
+        public Chapter0RabbitHoleEntry RabbitHoleEntry => rabbitHoleEntry;
         public Chapter0StartMode StartMode { get; private set; }
         /// <summary>이 디렉터에서 게임플레이 시작 이벤트가 이미 발생했는지(이벤트보다 먼저 켜진다).</summary>
         public bool HasGameplayStarted { get; private set; }
@@ -86,6 +89,20 @@ namespace AlicesLastHope.GameFlow
         bool markSeenOnStart;  // 시작 처리 때 시청 기록을 남길지(오프닝 정상 완료)
 
         public void SetInputGate(GameplayInputGate gate) => inputGate = gate;
+        public void SetRabbitHoleEntry(Chapter0RabbitHoleEntry entry) => rabbitHoleEntry = entry;
+
+        /// <summary>
+        /// 토끼굴 진입 연출이 암전 유지까지 마친 뒤 다음 장소로의 전환을 요청한다(<see cref="Chapter0RabbitHoleEntry"/>).
+        /// 임시(6단계, D-1): 7단계에서 거인의 방 로드로 교체한다. 지금은 같은 초원 스테이지를 세션 유지(<see cref="Chapter0RestartSession.Keep"/>)로
+        /// 다시 시작한다(정상 오프닝을 본 세션은 오프닝 생략, 비정상 오프닝 세션의 시청 기록은 바꾸지 않음, DD-055).
+        /// 이미 재시작 중이거나 로드를 요청했으면 true("이미 스테이지를 떠나는 중", 중복 로드 없음). 그 밖에는 RequestRestart의 결과.
+        /// </summary>
+        public bool RequestRabbitHoleTransition()
+        {
+            if (IsRestarting || IsLoadRequested) return true;
+            Debug.Log("[Chapter0Director] Rabbit hole transition requested. TEMPORARY (step 6, D-1): restarting the meadow stage; step 7 replaces this with the Giant's Room load.", this);
+            return RequestRestart(Chapter0RestartSession.Keep);
+        }
 
         void Awake()
         {
