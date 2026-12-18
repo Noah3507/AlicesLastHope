@@ -206,7 +206,7 @@ namespace AlicesLastHope.Editor
             key.anchorMin = key.anchorMax = new Vector2(0.5f, 0.5f);
             key.pivot = new Vector2(0.5f, 0.5f);
             key.sizeDelta = new Vector2(54f, 54f);
-            key.anchoredPosition = FromCenter(new Vector2(1020f + 27f, 582f + 27f));
+            key.anchoredPosition = FromCenter(new Vector2(InteractKeyLeft + 27f, InteractKeyTop + 27f));
             var keyImage = key.gameObject.AddComponent<Image>();
             keyImage.sprite = LoadSprite(InteractKeyPath);
             keyImage.preserveAspect = true;
@@ -225,7 +225,7 @@ namespace AlicesLastHope.Editor
             tutorialRect.anchorMin = tutorialRect.anchorMax = new Vector2(0.5f, 0.5f);
             tutorialRect.pivot = new Vector2(0f, 0.5f);
             tutorialRect.sizeDelta = new Vector2(600f, 26f);
-            tutorialRect.anchoredPosition = FromCenter(new Vector2(1020f, 655f));
+            tutorialRect.anchoredPosition = FromCenter(new Vector2(InteractKeyLeft, 655f));
             tutorial.alignment = TextAlignmentOptions.MidlineLeft;
             tutorial.gameObject.SetActive(false);
 
@@ -238,11 +238,21 @@ namespace AlicesLastHope.Editor
             return view;
         }
 
-        /// <summary>상호작용 문구 왼쪽 끝 x(키캡 오른쪽 1074 + 26px 간격, 1920×1080 왼쪽 위 기준).</summary>
-        public const float InteractPromptLeft = 1100f;
-        public const float InteractBackingLeft = 1008f;
+        /// <summary>
+        /// 안내 그룹(받침·키캡·문구·튜토리얼) 전체의 가로 이동 px. 처음 가이드 위치(키캡 왼쪽 위 1020, 582)는 캐릭터 오른쪽과 자주 겹쳐
+        /// 사용자 검수(2026-12-19) 승인으로 초기 후보 140~180px 중 160px 오른쪽으로 옮겼다(임시, 최종 좌표는 직접 플레이로 확정, Q-075).
+        /// 상대 간격·크기·색은 그대로다.
+        /// </summary>
+        public const float InteractGroupOffsetX = 160f;
+        /// <summary>키캡 왼쪽 위 x, y(1920×1080 왼쪽 위 기준). 튜토리얼 줄도 같은 x에서 시작한다.</summary>
+        public const float InteractKeyLeft = 1020f + InteractGroupOffsetX;
+        public const float InteractKeyTop = 582f;
+        /// <summary>상호작용 문구 왼쪽 끝 x(키캡 오른쪽 끝 + 26px 간격).</summary>
+        public const float InteractPromptLeft = 1100f + InteractGroupOffsetX;
+        public const float InteractBackingLeft = 1008f + InteractGroupOffsetX;
         public const float InteractBackingTop = 574f;
-        public const float InteractBackingAlpha = 0.55f;
+        /// <summary>받침 불투명도. 0.55는 밝은 배경에서 글자가 잘 안 읽혀 사용자 승인(2026-12-19)으로 0.80(임시 디자인 Q-075).</summary>
+        public const float InteractBackingAlpha = 0.80f;
 
         /// <summary>1920×1080 왼쪽 위 기준 좌표를 화면 중앙 앵커 기준 anchoredPosition으로.</summary>
         static Vector2 FromCenter(Vector2 topLeft) => new(topLeft.x - 960f, 540f - topLeft.y);

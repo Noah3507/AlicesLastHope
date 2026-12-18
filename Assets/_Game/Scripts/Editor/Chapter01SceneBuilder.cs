@@ -192,6 +192,7 @@ namespace AlicesLastHope.Editor
             PlayerPrototypeBuilder.SetRef(presenter, "objectiveView", hud.ObjectiveView);
             PlayerPrototypeBuilder.SetRef(presenter, "tutorialView", hud.TutorialView);
             PlayerPrototypeBuilder.SetRef(presenter, "tuning", HudObjectiveUiBuilder.EnsureTuning());
+            PlayerPrototypeBuilder.SetRef(presenter, "dialogueRunner", runner); // 게임플레이 대사 중 설명 튜토리얼만 숨김(DD-066)
             var endMarker = FindInScene(scene, TutorialEndMarkerName);
             if (endMarker == null) throw new System.InvalidOperationException("Missing " + TutorialEndMarkerName + " in " + ArtScenePath);
             var endLineGo = new GameObject("MoveTutorialEndLine");

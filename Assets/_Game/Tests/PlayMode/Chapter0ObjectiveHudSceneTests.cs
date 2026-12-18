@@ -515,28 +515,64 @@ namespace AlicesLastHope.Tests.PlayMode
             Assert.That(presenter.Timeline.IsShowing, Is.True, Diag());
         }
 
+        /// <summary>
+        /// 게임플레이 대사(사용자 승인 2026-12-19, DD-066): 이동 튜토리얼만 숨기고 목표·T·입력은 유지, 완료 상태는 그대로,
+        /// 정상 종료·중단·교체 뒤 미완료면 복원. 컷신 대사(게임플레이에서 교체 포함)는 입력을 막고 HUD를 모두 숨긴다.
+        /// </summary>
         [UnityTest]
-        public IEnumerator GameplayDialogue_KeepsHud_CutsceneDialogue_HidesHud()
+        public IEnumerator GameplayDialogue_HidesMoveTutorialOnly_RestoresAfterEndInterruptReplace_CutsceneHidesHud()
         {
             yield return LoadToFreeControl();
             var gameplay = AssetDatabase.LoadAssetAtPath<DialogueSequence>(GameplaySamplePath);
             var cutscene = AssetDatabase.LoadAssetAtPath<DialogueSequence>(CutsceneSamplePath);
             Assert.That(gameplay, Is.Not.Null);
             Assert.That(cutscene, Is.Not.Null);
+            Assert.That(presenter.DialogueRunner, Is.SameAs(runner), "builder wires the scene DialogueRunner");
             yield return WaitObjectiveHidden();
+            Assert.That(tutorial.Alpha, Is.EqualTo(1f), "movement tutorial before the dialogue");
+            Assert.That(presenter.IsGameplayDialogueActive, Is.False);
 
+            // 진행 중: 이동 튜토리얼만 숨김. 입력 제한 없음, 표시 가능 조건 유지, T 재표시 정상, 완료 상태 그대로
             Assert.That(runner.Play(gameplay, DialoguePlayMode.Gameplay), Is.True, runner.LastError);
-            yield return Frames(5);
+            yield return Frames(3);
             Assert.That(runner.IsPlaying, Is.True);
+            Assert.That(presenter.IsGameplayDialogueActive, Is.True);
             Assert.That(gate.IsBlocked, Is.False, "gameplay dialogue does not block");
-            Assert.That(tutorial.Alpha, Is.EqualTo(1f), "HUD stays during gameplay dialogue");
+            Assert.That(presenter.CanShowHud, Is.True, "free-control condition unchanged");
+            Assert.That(presenter.CanInteract, Is.True, "interaction stays allowed");
+            Assert.That(tutorial.Alpha, Is.Zero, "movement tutorial hidden during gameplay dialogue");
             yield return Tap(Key.T);
             Assert.That(presenter.Timeline.IsShowing, Is.True, "T works during gameplay dialogue: " + Diag());
+            yield return Frames(2);
+            Assert.That(objective.Alpha, Is.GreaterThan(0f), "objective visible during gameplay dialogue");
+            Assert.That(director.Progress.MoveTutorialDone, Is.False, "hiding does not complete the tutorial");
+
+            // 교체(게임플레이 → 게임플레이): 계속 숨김
+            Assert.That(runner.Play(gameplay, DialoguePlayMode.Gameplay), Is.True, runner.LastError);
+            yield return Frames(2);
+            Assert.That(tutorial.Alpha, Is.Zero, "still hidden after a replace");
+            // 중단: 미완료라 즉시 복원
             runner.Interrupt();
             yield return Frames(2);
+            Assert.That(presenter.IsGameplayDialogueActive, Is.False, "mode alone does not count once playback ended");
+            Assert.That(tutorial.Alpha, Is.EqualTo(1f), "restored after interrupt");
 
+            // 정상 종료: 미완료라 복원
+            Assert.That(runner.Play(gameplay, DialoguePlayMode.Gameplay), Is.True, runner.LastError);
+            yield return Frames(2);
+            Assert.That(tutorial.Alpha, Is.Zero);
+            yield return WaitUntil(() => !runner.IsPlaying, 30f, "gameplay dialogue natural end");
+            yield return Frames(2);
+            Assert.That(tutorial.Alpha, Is.EqualTo(1f), "restored after normal end");
+            Assert.That(director.Progress.MoveTutorialDone, Is.False);
+
+            // 게임플레이 대사 → 컷신 대사로 교체: 입력 제한, 목표·튜토리얼 모두 숨김, T 무시
+            yield return WaitObjectiveHidden();
+            Assert.That(runner.Play(gameplay, DialoguePlayMode.Gameplay), Is.True, runner.LastError);
+            yield return Frames(2);
             Assert.That(runner.Play(cutscene, DialoguePlayMode.Cutscene), Is.True, runner.LastError);
             yield return null;
+            Assert.That(runner.CurrentMode, Is.EqualTo(DialoguePlayMode.Cutscene));
             Assert.That(gate.IsBlocked, Is.True);
             Assert.That(objective.Alpha, Is.Zero, "cutscene hides the objective");
             Assert.That(tutorial.Alpha, Is.Zero, "cutscene hides the tutorial");
@@ -546,7 +582,35 @@ namespace AlicesLastHope.Tests.PlayMode
             yield return WaitUntil(() => !gate.IsBlocked, 3f, "cutscene released");
             yield return Frames(2);
             Assert.That(presenter.Timeline.IsShowing, Is.False, "no auto re-show after the cutscene");
+            Assert.That(tutorial.Alpha, Is.EqualTo(1f), "incomplete tutorial back after the cutscene");
+        }
+
+        /// <summary>게임플레이 대사 중 종료선을 실제 이동으로 넘으면 정상 완료되고, 대사가 끝나도 다시 나오지 않는다(DD-066).</summary>
+        [UnityTest]
+        public IEnumerator GameplayDialogue_EndLineCrossedDuring_Completes_NotRestoredAfter()
+        {
+            yield return LoadToFreeControl();
+            UseShortTiming(tutorialFade: 0.3f);
+            var gameplay = AssetDatabase.LoadAssetAtPath<DialogueSequence>(GameplaySamplePath);
+            var f = endLine.transform.forward; f.y = 0f; f.Normalize();
+            player.Teleport(Ground(-1.5f, 0f), 266f);
+            yield return Frames(3);
             Assert.That(tutorial.Alpha, Is.EqualTo(1f));
+
+            Assert.That(runner.Play(gameplay, DialoguePlayMode.Gameplay), Is.True, runner.LastError);
+            yield return Frames(2);
+            Assert.That(tutorial.Alpha, Is.Zero);
+            yield return MoveBy(f * 3f, 20);
+            yield return null;
+            Assert.That(runner.IsPlaying, Is.True, "crossed while the dialogue is playing");
+            Assert.That(director.Progress.MoveTutorialDone, Is.True, "crossing during gameplay dialogue completes it: " + Diag());
+            Assert.That(tutorial.Alpha, Is.Zero);
+            runner.Interrupt();
+            for (int i = 0; i < 30; i++)
+            {
+                yield return null;
+                Assert.That(tutorial.Alpha, Is.Zero, "completed tutorial never comes back after the dialogue");
+            }
         }
 
         [UnityTest]

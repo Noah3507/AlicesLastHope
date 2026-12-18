@@ -371,7 +371,7 @@ namespace AlicesLastHope.Tests.PlayMode
         // ------------------------------------------------------------------ C. 대화·낙하 복구
 
         [UnityTest]
-        public IEnumerator GameplayDialogue_KeepsPrompt_CutsceneHides_FallRecoveryHides_TutorialReturns()
+        public IEnumerator GameplayDialogue_KeepsPromptHidesTutorialLine_RestoresAfterInterruptEndReplace_CutsceneHides_FallRecoveryHides()
         {
             yield return LoadToFreeControl();
             var gameplay = AssetDatabase.LoadAssetAtPath<DialogueSequence>(GameplaySamplePath);
@@ -379,14 +379,42 @@ namespace AlicesLastHope.Tests.PlayMode
             var target = PlaceInFront("DialogueTestTarget", "문 조사하기");
             yield return WaitUntil(() => view.IsShown, 2f, "prompt");
 
+            Assert.That(view.ShownTutorial, Is.EqualTo(InteractionTexts.FirstUseTutorial), "tutorial line before the dialogue");
+            Assert.That(view.Backing.sizeDelta.y, Is.EqualTo(100f));
+
+            // 게임플레이 대사(DD-066): 키캡·대상 문구는 유지, 최초 튜토리얼 줄만 숨김(받침도 한 줄 높이로)
             Assert.That(runner.Play(gameplay, DialoguePlayMode.Gameplay), Is.True, runner.LastError);
             yield return Frames(5);
             Assert.That(gate.IsBlocked, Is.False);
             Assert.That(view.IsShown, Is.True, "gameplay dialogue keeps the prompt: " + Diag());
+            Assert.That(view.ShownPrompt, Is.EqualTo("문 조사하기"));
+            Assert.That(view.ShownTutorial, Is.Empty, "first-use tutorial line hidden during gameplay dialogue");
+            Assert.That(view.TutorialLabel.gameObject.activeSelf, Is.False);
+            Assert.That(view.Backing.sizeDelta.y, Is.EqualTo(70f), "backing shrinks to the prompt-only height");
+            Assert.That(presenter.ShowFirstUseTutorial, Is.False);
+            Assert.That(director.Progress.InteractTutorialDone, Is.False, "hiding does not complete it");
+            // 교체: 계속 숨김 → 중단: 미완료라 복원
+            Assert.That(runner.Play(gameplay, DialoguePlayMode.Gameplay), Is.True, runner.LastError);
+            yield return Frames(2);
+            Assert.That(view.ShownTutorial, Is.Empty, "still hidden after a replace");
             runner.Interrupt();
             yield return Frames(2);
+            Assert.That(view.ShownTutorial, Is.EqualTo(InteractionTexts.FirstUseTutorial), "restored after interrupt: " + Diag());
+            Assert.That(view.Backing.sizeDelta.y, Is.EqualTo(100f));
+            // 정상 종료: 복원
+            Assert.That(runner.Play(gameplay, DialoguePlayMode.Gameplay), Is.True, runner.LastError);
+            yield return Frames(2);
+            Assert.That(view.ShownTutorial, Is.Empty);
+            yield return WaitUntil(() => !runner.IsPlaying, 30f, "gameplay dialogue natural end");
+            yield return Frames(2);
+            Assert.That(view.ShownTutorial, Is.EqualTo(InteractionTexts.FirstUseTutorial), "restored after normal end: " + Diag());
 
+            // 게임플레이 대사 → 컷신 대사로 교체: 즉시 숨김·F 무시
+            Assert.That(runner.Play(gameplay, DialoguePlayMode.Gameplay), Is.True, runner.LastError);
+            yield return Frames(2);
+            Assert.That(view.IsShown, Is.True);
             Assert.That(runner.Play(cutscene, DialoguePlayMode.Cutscene), Is.True, runner.LastError);
+            Assert.That(gate.IsBlocked, Is.True);
             Assert.That(view.IsShown, Is.False, "cutscene hides the prompt at once: " + Diag());
             yield return Tap(Key.F);
             Assert.That(target.SuccessCount, Is.Zero, "F ignored during a cutscene");
@@ -415,6 +443,46 @@ namespace AlicesLastHope.Tests.PlayMode
             Assert.That(view.ShownTutorial, Is.EqualTo(InteractionTexts.FirstUseTutorial));
             yield return Tap(Key.F);
             Assert.That(after.SuccessCount, Is.EqualTo(1), Diag());
+        }
+
+        /// <summary>
+        /// 게임플레이 대사 중(DD-066): 이동·T 목표 재표시·실제 F 상호작용이 모두 동작하고, 대사 중 첫 성공은 정상 완료되며
+        /// 대사가 끝나도 튜토리얼 줄이 다시 나오지 않는다.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator GameplayDialogue_MoveTAndFWork_FirstSuccessDuringDialogueCompletes_NotRestored()
+        {
+            yield return LoadToFreeControl();
+            var gameplay = AssetDatabase.LoadAssetAtPath<DialogueSequence>(GameplaySamplePath);
+            yield return WaitUntil(() => !presenter.Timeline.IsShowing, 30f, "start objective finished");
+            Assert.That(runner.Play(gameplay, DialoguePlayMode.Gameplay), Is.True, runner.LastError);
+            yield return Frames(2);
+
+            Vector3 before = player.transform.position;
+            Press(Key.W);
+            yield return Frames(30);
+            Release(Key.W);
+            yield return Frames(2);
+            Vector3 moved = player.transform.position - before;
+            Assert.That(new Vector2(moved.x, moved.z).magnitude, Is.GreaterThan(0.3f), "player moves during gameplay dialogue");
+
+            yield return Tap(Key.T);
+            Assert.That(presenter.Timeline.IsShowing, Is.True, "T recalls the objective during gameplay dialogue: " + Diag());
+
+            var target = PlaceInFront("DuringDialogueTarget", "물체 조사하기");
+            yield return WaitUntil(() => view.IsShown, 2f, "prompt during gameplay dialogue");
+            Assert.That(runner.IsPlaying, Is.True, "still in the dialogue");
+            Assert.That(view.ShownTutorial, Is.Empty);
+            yield return Tap(Key.F);
+            Assert.That(target.SuccessCount, Is.EqualTo(1), "F works during gameplay dialogue: " + Diag());
+            Assert.That(director.Progress.InteractTutorialDone, Is.True, "first success during the dialogue completes it");
+            runner.Interrupt();
+            for (int i = 0; i < 10; i++)
+            {
+                yield return null;
+                Assert.That(view.ShownTutorial, Is.Empty, "completed tutorial not restored after the dialogue: " + Diag());
+            }
+            Assert.That(view.IsShown, Is.True, "reusable target still prompted");
         }
 
         /// <summary>

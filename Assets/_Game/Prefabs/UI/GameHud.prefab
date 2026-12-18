@@ -373,6 +373,7 @@ MonoBehaviour:
   backingRightPadding: 20
   backingHeightPromptOnly: 70
   backingHeightWithTutorial: 100
+  screenRightMargin: 40
 --- !u!1 &1418663716614533657
 GameObject:
   m_ObjectHideFlags: 0
@@ -2026,7 +2027,7 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0.5, y: 0.5}
   m_AnchorMax: {x: 0.5, y: 0.5}
-  m_AnchoredPosition: {x: 48, y: -34}
+  m_AnchoredPosition: {x: 208, y: -34}
   m_SizeDelta: {x: 360, y: 70}
   m_Pivot: {x: 0, y: 1}
 --- !u!222 &3097218236497231679
@@ -2050,7 +2051,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.Image
   m_Material: {fileID: 0}
-  m_Color: {r: 0, g: 0, b: 0, a: 0.55}
+  m_Color: {r: 0, g: 0, b: 0, a: 0.8}
   m_RaycastTarget: 0
   m_RaycastPadding: {x: 0, y: 0, z: 0, w: 0}
   m_Maskable: 1
@@ -2435,7 +2436,7 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0.5, y: 0.5}
   m_AnchorMax: {x: 0.5, y: 0.5}
-  m_AnchoredPosition: {x: 140, y: -67}
+  m_AnchoredPosition: {x: 300, y: -67}
   m_SizeDelta: {x: 600, y: 34}
   m_Pivot: {x: 0, y: 0.5}
 --- !u!222 &2462304695336483865
@@ -2737,7 +2738,7 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0.5, y: 0.5}
   m_AnchorMax: {x: 0.5, y: 0.5}
-  m_AnchoredPosition: {x: 60, y: -115}
+  m_AnchoredPosition: {x: 220, y: -115}
   m_SizeDelta: {x: 600, y: 26}
   m_Pivot: {x: 0, y: 0.5}
 --- !u!222 &7409589907137178019
@@ -3103,7 +3104,7 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0.5, y: 0.5}
   m_AnchorMax: {x: 0.5, y: 0.5}
-  m_AnchoredPosition: {x: 87, y: -69}
+  m_AnchoredPosition: {x: 247, y: -69}
   m_SizeDelta: {x: 54, y: 54}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!222 &7795130145383712196
