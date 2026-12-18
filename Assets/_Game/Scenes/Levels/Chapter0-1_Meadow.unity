@@ -3013,6 +3013,78 @@ BoxCollider:
   serializedVersion: 3
   m_Size: {x: 0.4, y: 4.0266356, z: 1.57033}
   m_Center: {x: 0, y: 0, z: 0}
+--- !u!1001 &72399507
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: 2121543387041916482, guid: 2449ce79db22d684ebf20d49ef4073e8, type: 3}
+      propertyPath: target
+      value: 
+      objectReference: {fileID: 1809734221}
+    - target: {fileID: 3639445268391998754, guid: 2449ce79db22d684ebf20d49ef4073e8, type: 3}
+      propertyPath: m_Name
+      value: PlayerCameraRig
+      objectReference: {fileID: 0}
+    - target: {fileID: 3872837007300816496, guid: 2449ce79db22d684ebf20d49ef4073e8, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3872837007300816496, guid: 2449ce79db22d684ebf20d49ef4073e8, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3872837007300816496, guid: 2449ce79db22d684ebf20d49ef4073e8, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3872837007300816496, guid: 2449ce79db22d684ebf20d49ef4073e8, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 3872837007300816496, guid: 2449ce79db22d684ebf20d49ef4073e8, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3872837007300816496, guid: 2449ce79db22d684ebf20d49ef4073e8, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3872837007300816496, guid: 2449ce79db22d684ebf20d49ef4073e8, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3872837007300816496, guid: 2449ce79db22d684ebf20d49ef4073e8, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3872837007300816496, guid: 2449ce79db22d684ebf20d49ef4073e8, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3872837007300816496, guid: 2449ce79db22d684ebf20d49ef4073e8, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: 2449ce79db22d684ebf20d49ef4073e8, type: 3}
+--- !u!114 &72399508 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 2121543387041916482, guid: 2449ce79db22d684ebf20d49ef4073e8, type: 3}
+  m_PrefabInstance: {fileID: 72399507}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 80fed148c9316a943af11ce06143c58f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: AlicesLastHope.Runtime::AlicesLastHope.PlayerCamera.PlayerCameraController
 --- !u!1001 &74406340
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -9359,6 +9431,189 @@ BoxCollider:
   serializedVersion: 3
   m_Size: {x: 0.4, y: 4.137873, z: 2.8148496}
   m_Center: {x: 0, y: 0, z: 0}
+--- !u!1001 &643476640
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: 1722561062996669166, guid: cc27f4f4e2a67e244963844e113162de, type: 3}
+      propertyPath: m_Pivot.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 1722561062996669166, guid: cc27f4f4e2a67e244963844e113162de, type: 3}
+      propertyPath: m_Pivot.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 1722561062996669166, guid: cc27f4f4e2a67e244963844e113162de, type: 3}
+      propertyPath: m_AnchorMax.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 1722561062996669166, guid: cc27f4f4e2a67e244963844e113162de, type: 3}
+      propertyPath: m_AnchorMax.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 1722561062996669166, guid: cc27f4f4e2a67e244963844e113162de, type: 3}
+      propertyPath: m_AnchorMin.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 1722561062996669166, guid: cc27f4f4e2a67e244963844e113162de, type: 3}
+      propertyPath: m_AnchorMin.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 1722561062996669166, guid: cc27f4f4e2a67e244963844e113162de, type: 3}
+      propertyPath: m_SizeDelta.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 1722561062996669166, guid: cc27f4f4e2a67e244963844e113162de, type: 3}
+      propertyPath: m_SizeDelta.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 1722561062996669166, guid: cc27f4f4e2a67e244963844e113162de, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 1722561062996669166, guid: cc27f4f4e2a67e244963844e113162de, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 1722561062996669166, guid: cc27f4f4e2a67e244963844e113162de, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 1722561062996669166, guid: cc27f4f4e2a67e244963844e113162de, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 1722561062996669166, guid: cc27f4f4e2a67e244963844e113162de, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 1722561062996669166, guid: cc27f4f4e2a67e244963844e113162de, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 1722561062996669166, guid: cc27f4f4e2a67e244963844e113162de, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 1722561062996669166, guid: cc27f4f4e2a67e244963844e113162de, type: 3}
+      propertyPath: m_AnchoredPosition.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 1722561062996669166, guid: cc27f4f4e2a67e244963844e113162de, type: 3}
+      propertyPath: m_AnchoredPosition.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 1722561062996669166, guid: cc27f4f4e2a67e244963844e113162de, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 1722561062996669166, guid: cc27f4f4e2a67e244963844e113162de, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 1722561062996669166, guid: cc27f4f4e2a67e244963844e113162de, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 5653859719353047262, guid: cc27f4f4e2a67e244963844e113162de, type: 3}
+      propertyPath: m_Name
+      value: GameHud
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: cc27f4f4e2a67e244963844e113162de, type: 3}
+--- !u!114 &643476641 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 8095692729984808748, guid: cc27f4f4e2a67e244963844e113162de, type: 3}
+  m_PrefabInstance: {fileID: 643476640}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: facede67711207c44bd192be3f181992, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: AlicesLastHope.Runtime::AlicesLastHope.UI.DialogueView
+--- !u!114 &643476642 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 2641150830424731282, guid: cc27f4f4e2a67e244963844e113162de, type: 3}
+  m_PrefabInstance: {fileID: 643476640}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: be8f90dabd33c424c8b55ef6153434c1, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: AlicesLastHope.Runtime::AlicesLastHope.UI.ScreenFader
+--- !u!114 &643476643 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 8950605939119309771, guid: cc27f4f4e2a67e244963844e113162de, type: 3}
+  m_PrefabInstance: {fileID: 643476640}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8ac89ab8c5a24394bb4d3de9be10d729, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: AlicesLastHope.Runtime::AlicesLastHope.UI.MovementTutorialView
+--- !u!114 &643476644 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 3578620856872924626, guid: cc27f4f4e2a67e244963844e113162de, type: 3}
+  m_PrefabInstance: {fileID: 643476640}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 84f70e78f3f83be4d8817698c34480d9, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: AlicesLastHope.Runtime::AlicesLastHope.UI.ObjectiveView
+--- !u!114 &643476645 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 8061359447685786779, guid: cc27f4f4e2a67e244963844e113162de, type: 3}
+  m_PrefabInstance: {fileID: 643476640}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 870ba6025d296af488003ab69d481a3d, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: AlicesLastHope.Runtime::AlicesLastHope.UI.GameHud
+--- !u!1 &649621966
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 649621967}
+  m_Layer: 0
+  m_Name: PlayerSpawn_Temp
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &649621967
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 649621966}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: -0.7377934, z: 0, w: 0.6750266}
+  m_LocalPosition: {x: 38.57828, y: 2.0461702, z: -0.9910317}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!64 &656900707
 MeshCollider:
   m_ObjectHideFlags: 0
@@ -9506,6 +9761,56 @@ CapsuleCollider:
   m_Height: 0.35537496
   m_Direction: 1
   m_Center: {x: 0.0048174635, y: 0.17768748, z: -0.00942205}
+--- !u!1 &657831384
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 657831385}
+  - component: {fileID: 657831386}
+  m_Layer: 0
+  m_Name: MoveTutorialEndLine
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &657831385
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 657831384}
+  serializedVersion: 2
+  m_LocalRotation: {x: -0, y: 0.73135376, z: -0, w: -0.6819984}
+  m_LocalPosition: {x: 2.1, y: 2.89, z: -3.2944758}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 1417227361}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &657831386
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 657831384}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 17cb1d6a0e236494b9f5e4059c398990, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: AlicesLastHope.Runtime::AlicesLastHope.GameFlow.Chapter0TutorialEndLine
+  director: {fileID: 1417227357}
+  player: {fileID: 1809734221}
+  rightHalfWidth: 8
+  leftHalfWidth: 6.5
+  heightBelow: 3
+  heightAbove: 3.5
 --- !u!1 &668452037
 GameObject:
   m_ObjectHideFlags: 0
@@ -10818,101 +11123,6 @@ CapsuleCollider:
   m_Height: 0.4859608
   m_Direction: 1
   m_Center: {x: 0.011291617, y: 0.2429804, z: -0.009756912}
---- !u!1 &706046124
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 706046128}
-  - component: {fileID: 706046127}
-  - component: {fileID: 706046126}
-  - component: {fileID: 706046125}
-  m_Layer: 0
-  m_Name: DevTools
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!114 &706046125
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 706046124}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: d80c7416a3f3efc4ab44e340f851154b, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: AlicesLastHope.Runtime::AlicesLastHope.Dev.DevPerfBenchmark
-  player: {fileID: 1395937425}
-  playerCamera: {fileID: 1585984523}
-  spots:
-  - name: start
-    position: {x: 38.57828, y: 2.0461702, z: -0.9910317}
-    yaw: -95.08756
-  - name: dirt road
-    position: {x: 5, y: 1.7309284, z: -1.5}
-    yaw: -90
-  - name: forest
-    position: {x: -20, y: 0.7316319, z: 1}
-    yaw: -90
-  - name: rabbit hole
-    position: {x: -32.5, y: 0.25314802, z: -4.6}
-    yaw: -150
-  warmupSeconds: 3
-  sampleSeconds: 15
---- !u!114 &706046126
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 706046124}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 6b48dc7a4ce9d9745a5ec4c32828ab8b, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: AlicesLastHope.Runtime::AlicesLastHope.Dev.DevChapter0Tools
-  director: {fileID: 1147361142}
-  recovery: {fileID: 1147361141}
-  reader: {fileID: 1395937426}
-  dialogueRunner: {fileID: 899821953}
-  cutsceneSample: {fileID: 11400000, guid: 3fb63a1c3913ba54cbf3d5ac2637e8a2, type: 2}
-  gameplaySample: {fileID: 11400000, guid: 97c705afa47a15140b486bb337b59bee, type: 2}
-  delayedStartSeconds: 3
-  showOverlay: 1
---- !u!114 &706046127
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 706046124}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: ee61088d06005ca4e96b27d7ae5fd97e, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: AlicesLastHope.Runtime::AlicesLastHope.Dev.DevCursorLock
---- !u!4 &706046128
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 706046124}
-  serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 1, y: 1, z: 1}
-  m_ConstrainProportionsScale: 0
-  m_Children: []
-  m_Father: {fileID: 0}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &706252197
 GameObject:
   m_ObjectHideFlags: 0
@@ -13265,152 +13475,6 @@ BoxCollider:
   serializedVersion: 3
   m_Size: {x: 0.3, y: 3, z: 0.6077039}
   m_Center: {x: 0, y: 0, z: 0}
---- !u!1 &899821952
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 899821955}
-  - component: {fileID: 899821954}
-  - component: {fileID: 899821953}
-  m_Layer: 0
-  m_Name: Dialogue
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!114 &899821953
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 899821952}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 1fd483f9bca5f3348b01fb2b31d002de, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: AlicesLastHope.Runtime::AlicesLastHope.Dialogue.DialogueRunner
-  tuning: {fileID: 11400000, guid: 630c9499ae9d54c41a49c8a519b8d3fb, type: 2}
-  view: {fileID: 1124837956}
-  voiceSource: {fileID: 899821954}
-  inputGate: {fileID: 1395937429}
---- !u!82 &899821954
-AudioSource:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 899821952}
-  m_Enabled: 1
-  serializedVersion: 4
-  OutputAudioMixerGroup: {fileID: 0}
-  m_audioClip: {fileID: 0}
-  m_Resource: {fileID: 0}
-  m_PlayOnAwake: 0
-  m_Volume: 1
-  m_Pitch: 1
-  Loop: 0
-  Mute: 0
-  Spatialize: 0
-  SpatializePostEffects: 0
-  Priority: 128
-  DopplerLevel: 1
-  MinDistance: 1
-  MaxDistance: 500
-  Pan2D: 0
-  rolloffMode: 0
-  BypassEffects: 0
-  BypassListenerEffects: 0
-  BypassReverbZones: 0
-  rolloffCustomCurve:
-    serializedVersion: 2
-    m_Curve:
-    - serializedVersion: 3
-      time: 0
-      value: 1
-      inSlope: 0
-      outSlope: 0
-      tangentMode: 0
-      weightedMode: 0
-      inWeight: 0.33333334
-      outWeight: 0.33333334
-    - serializedVersion: 3
-      time: 1
-      value: 0
-      inSlope: 0
-      outSlope: 0
-      tangentMode: 0
-      weightedMode: 0
-      inWeight: 0.33333334
-      outWeight: 0.33333334
-    m_PreInfinity: 2
-    m_PostInfinity: 2
-    m_RotationOrder: 4
-  panLevelCustomCurve:
-    serializedVersion: 2
-    m_Curve:
-    - serializedVersion: 3
-      time: 0
-      value: 0
-      inSlope: 0
-      outSlope: 0
-      tangentMode: 0
-      weightedMode: 0
-      inWeight: 0.33333334
-      outWeight: 0.33333334
-    m_PreInfinity: 2
-    m_PostInfinity: 2
-    m_RotationOrder: 4
-  spreadCustomCurve:
-    serializedVersion: 2
-    m_Curve:
-    - serializedVersion: 3
-      time: 0
-      value: 0
-      inSlope: 0
-      outSlope: 0
-      tangentMode: 0
-      weightedMode: 0
-      inWeight: 0.33333334
-      outWeight: 0.33333334
-    m_PreInfinity: 2
-    m_PostInfinity: 2
-    m_RotationOrder: 4
-  reverbZoneMixCustomCurve:
-    serializedVersion: 2
-    m_Curve:
-    - serializedVersion: 3
-      time: 0
-      value: 1
-      inSlope: 0
-      outSlope: 0
-      tangentMode: 0
-      weightedMode: 0
-      inWeight: 0.33333334
-      outWeight: 0.33333334
-    m_PreInfinity: 2
-    m_PostInfinity: 2
-    m_RotationOrder: 4
---- !u!4 &899821955
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 899821952}
-  serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 1, y: 1, z: 1}
-  m_ConstrainProportionsScale: 0
-  m_Children: []
-  m_Father: {fileID: 0}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &900770920
 GameObject:
   m_ObjectHideFlags: 0
@@ -16200,158 +16264,6 @@ CapsuleCollider:
   m_Height: 0.55044144
   m_Direction: 1
   m_Center: {x: 0.024081388, y: 0.27522072, z: 0.005115867}
---- !u!1001 &1124837955
-PrefabInstance:
-  m_ObjectHideFlags: 0
-  serializedVersion: 2
-  m_Modification:
-    serializedVersion: 3
-    m_TransformParent: {fileID: 0}
-    m_Modifications:
-    - target: {fileID: 1722561062996669166, guid: cc27f4f4e2a67e244963844e113162de, type: 3}
-      propertyPath: m_Pivot.x
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 1722561062996669166, guid: cc27f4f4e2a67e244963844e113162de, type: 3}
-      propertyPath: m_Pivot.y
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 1722561062996669166, guid: cc27f4f4e2a67e244963844e113162de, type: 3}
-      propertyPath: m_AnchorMax.x
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 1722561062996669166, guid: cc27f4f4e2a67e244963844e113162de, type: 3}
-      propertyPath: m_AnchorMax.y
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 1722561062996669166, guid: cc27f4f4e2a67e244963844e113162de, type: 3}
-      propertyPath: m_AnchorMin.x
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 1722561062996669166, guid: cc27f4f4e2a67e244963844e113162de, type: 3}
-      propertyPath: m_AnchorMin.y
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 1722561062996669166, guid: cc27f4f4e2a67e244963844e113162de, type: 3}
-      propertyPath: m_SizeDelta.x
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 1722561062996669166, guid: cc27f4f4e2a67e244963844e113162de, type: 3}
-      propertyPath: m_SizeDelta.y
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 1722561062996669166, guid: cc27f4f4e2a67e244963844e113162de, type: 3}
-      propertyPath: m_LocalPosition.x
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 1722561062996669166, guid: cc27f4f4e2a67e244963844e113162de, type: 3}
-      propertyPath: m_LocalPosition.y
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 1722561062996669166, guid: cc27f4f4e2a67e244963844e113162de, type: 3}
-      propertyPath: m_LocalPosition.z
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 1722561062996669166, guid: cc27f4f4e2a67e244963844e113162de, type: 3}
-      propertyPath: m_LocalRotation.w
-      value: 1
-      objectReference: {fileID: 0}
-    - target: {fileID: 1722561062996669166, guid: cc27f4f4e2a67e244963844e113162de, type: 3}
-      propertyPath: m_LocalRotation.x
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 1722561062996669166, guid: cc27f4f4e2a67e244963844e113162de, type: 3}
-      propertyPath: m_LocalRotation.y
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 1722561062996669166, guid: cc27f4f4e2a67e244963844e113162de, type: 3}
-      propertyPath: m_LocalRotation.z
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 1722561062996669166, guid: cc27f4f4e2a67e244963844e113162de, type: 3}
-      propertyPath: m_AnchoredPosition.x
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 1722561062996669166, guid: cc27f4f4e2a67e244963844e113162de, type: 3}
-      propertyPath: m_AnchoredPosition.y
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 1722561062996669166, guid: cc27f4f4e2a67e244963844e113162de, type: 3}
-      propertyPath: m_LocalEulerAnglesHint.x
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 1722561062996669166, guid: cc27f4f4e2a67e244963844e113162de, type: 3}
-      propertyPath: m_LocalEulerAnglesHint.y
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 1722561062996669166, guid: cc27f4f4e2a67e244963844e113162de, type: 3}
-      propertyPath: m_LocalEulerAnglesHint.z
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 5653859719353047262, guid: cc27f4f4e2a67e244963844e113162de, type: 3}
-      propertyPath: m_Name
-      value: GameHud
-      objectReference: {fileID: 0}
-    m_RemovedComponents: []
-    m_RemovedGameObjects: []
-    m_AddedGameObjects: []
-    m_AddedComponents: []
-  m_SourcePrefab: {fileID: 100100000, guid: cc27f4f4e2a67e244963844e113162de, type: 3}
---- !u!114 &1124837956 stripped
-MonoBehaviour:
-  m_CorrespondingSourceObject: {fileID: 8095692729984808748, guid: cc27f4f4e2a67e244963844e113162de, type: 3}
-  m_PrefabInstance: {fileID: 1124837955}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: facede67711207c44bd192be3f181992, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: AlicesLastHope.Runtime::AlicesLastHope.UI.DialogueView
---- !u!114 &1124837957 stripped
-MonoBehaviour:
-  m_CorrespondingSourceObject: {fileID: 2641150830424731282, guid: cc27f4f4e2a67e244963844e113162de, type: 3}
-  m_PrefabInstance: {fileID: 1124837955}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: be8f90dabd33c424c8b55ef6153434c1, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: AlicesLastHope.Runtime::AlicesLastHope.UI.ScreenFader
---- !u!114 &1124837958 stripped
-MonoBehaviour:
-  m_CorrespondingSourceObject: {fileID: 8950605939119309771, guid: cc27f4f4e2a67e244963844e113162de, type: 3}
-  m_PrefabInstance: {fileID: 1124837955}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 8ac89ab8c5a24394bb4d3de9be10d729, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: AlicesLastHope.Runtime::AlicesLastHope.UI.MovementTutorialView
---- !u!114 &1124837959 stripped
-MonoBehaviour:
-  m_CorrespondingSourceObject: {fileID: 3578620856872924626, guid: cc27f4f4e2a67e244963844e113162de, type: 3}
-  m_PrefabInstance: {fileID: 1124837955}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 84f70e78f3f83be4d8817698c34480d9, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: AlicesLastHope.Runtime::AlicesLastHope.UI.ObjectiveView
---- !u!114 &1124837960 stripped
-MonoBehaviour:
-  m_CorrespondingSourceObject: {fileID: 8061359447685786779, guid: cc27f4f4e2a67e244963844e113162de, type: 3}
-  m_PrefabInstance: {fileID: 1124837955}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 870ba6025d296af488003ab69d481a3d, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: AlicesLastHope.Runtime::AlicesLastHope.UI.GameHud
 --- !u!1 &1127811657
 GameObject:
   m_ObjectHideFlags: 0
@@ -16941,130 +16853,6 @@ CapsuleCollider:
   m_Height: 0.55044144
   m_Direction: 1
   m_Center: {x: 0.024081388, y: 0.27522072, z: 0.005115867}
---- !u!1 &1147361140
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 1147361146}
-  - component: {fileID: 1147361142}
-  - component: {fileID: 1147361141}
-  - component: {fileID: 1147361145}
-  - component: {fileID: 1147361143}
-  - component: {fileID: 1147361144}
-  m_Layer: 0
-  m_Name: GameFlow
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!114 &1147361141
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1147361140}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: ebcd5893a5dd9f24b934a3fbe8da6232, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: AlicesLastHope.Runtime::AlicesLastHope.GameFlow.FallRecovery
-  settings: {fileID: 11400000, guid: e9fe83d9ea2b11347a7d90bf6fe7a6a4, type: 2}
-  player: {fileID: 1395937425}
-  playerCamera: {fileID: 1585984523}
-  lockOn: {fileID: 0}
-  inputGate: {fileID: 1395937429}
-  spawnPoint: {fileID: 1542846458}
-  hazardCenters:
-  - {fileID: 668452038}
---- !u!114 &1147361142
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1147361140}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 9fe3d9b94145e164690f4e79a417bdd1, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: AlicesLastHope.Runtime::AlicesLastHope.GameFlow.Chapter0Director
-  inputGate: {fileID: 1395937429}
-  opening: {fileID: 1147361143}
---- !u!114 &1147361143
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1147361140}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: e3efe809142389a4aaa0eeadf7d50fb7, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: AlicesLastHope.Runtime::AlicesLastHope.GameFlow.Chapter0Opening
-  dialogueRunner: {fileID: 899821953}
-  sequence: {fileID: 11400000, guid: 9423f62b0b9df1c4891e265cd8dd99d9, type: 2}
-  fader: {fileID: 1124837957}
-  fadeTuning: {fileID: 11400000, guid: 4f92e9abe08e76348994fa4905e83316, type: 2}
-  inputGate: {fileID: 1395937429}
-  recovery: {fileID: 1147361141}
-  playerCamera: {fileID: 1585984523}
-  player: {fileID: 1395937425}
-  lockOn: {fileID: 1395937427}
---- !u!114 &1147361144
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1147361140}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: f66cef5fe6b2a62429a59f771ada8823, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: AlicesLastHope.Runtime::AlicesLastHope.GameFlow.Chapter0HudPresenter
-  director: {fileID: 1147361142}
-  hud: {fileID: 1124837960}
-  objectiveView: {fileID: 1124837959}
-  tutorialView: {fileID: 1124837958}
-  tuning: {fileID: 11400000, guid: 5c106a893998f2043b9896224ca1eb1d, type: 2}
---- !u!114 &1147361145
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1147361140}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 57eb819bc77f3324ba0c910b489e57c3, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: AlicesLastHope.Runtime::AlicesLastHope.GameFlow.FallRecoveryFade
-  recovery: {fileID: 1147361141}
-  fader: {fileID: 1124837957}
-  tuning: {fileID: 11400000, guid: 4f92e9abe08e76348994fa4905e83316, type: 2}
---- !u!4 &1147361146
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1147361140}
-  serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 1, y: 1, z: 1}
-  m_ConstrainProportionsScale: 0
-  m_Children:
-  - {fileID: 1520743434}
-  m_Father: {fileID: 0}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1001 &1160093934
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -19587,6 +19375,101 @@ BoxCollider:
   serializedVersion: 3
   m_Size: {x: 0.4, y: 4.0741944, z: 2.3290153}
   m_Center: {x: 0, y: 0, z: 0}
+--- !u!1 &1290382524
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1290382528}
+  - component: {fileID: 1290382527}
+  - component: {fileID: 1290382526}
+  - component: {fileID: 1290382525}
+  m_Layer: 0
+  m_Name: DevTools
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &1290382525
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1290382524}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d80c7416a3f3efc4ab44e340f851154b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: AlicesLastHope.Runtime::AlicesLastHope.Dev.DevPerfBenchmark
+  player: {fileID: 1809734221}
+  playerCamera: {fileID: 72399508}
+  spots:
+  - name: start
+    position: {x: 38.57828, y: 2.0461702, z: -0.9910317}
+    yaw: -95.08756
+  - name: dirt road
+    position: {x: 5, y: 1.7309284, z: -1.5}
+    yaw: -90
+  - name: forest
+    position: {x: -20, y: 0.7316319, z: 1}
+    yaw: -90
+  - name: rabbit hole
+    position: {x: -32.5, y: 0.25314802, z: -4.6}
+    yaw: -150
+  warmupSeconds: 3
+  sampleSeconds: 15
+--- !u!114 &1290382526
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1290382524}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6b48dc7a4ce9d9745a5ec4c32828ab8b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: AlicesLastHope.Runtime::AlicesLastHope.Dev.DevChapter0Tools
+  director: {fileID: 1417227357}
+  recovery: {fileID: 1417227356}
+  reader: {fileID: 1809734222}
+  dialogueRunner: {fileID: 1307313041}
+  cutsceneSample: {fileID: 11400000, guid: 3fb63a1c3913ba54cbf3d5ac2637e8a2, type: 2}
+  gameplaySample: {fileID: 11400000, guid: 97c705afa47a15140b486bb337b59bee, type: 2}
+  delayedStartSeconds: 3
+  showOverlay: 1
+--- !u!114 &1290382527
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1290382524}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ee61088d06005ca4e96b27d7ae5fd97e, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: AlicesLastHope.Runtime::AlicesLastHope.Dev.DevCursorLock
+--- !u!4 &1290382528
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1290382524}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1001 &1296236484
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -19989,6 +19872,152 @@ CapsuleCollider:
   m_Height: 0.55044144
   m_Direction: 1
   m_Center: {x: 0.024081388, y: 0.27522072, z: 0.005115867}
+--- !u!1 &1307313040
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1307313043}
+  - component: {fileID: 1307313042}
+  - component: {fileID: 1307313041}
+  m_Layer: 0
+  m_Name: Dialogue
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &1307313041
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1307313040}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1fd483f9bca5f3348b01fb2b31d002de, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: AlicesLastHope.Runtime::AlicesLastHope.Dialogue.DialogueRunner
+  tuning: {fileID: 11400000, guid: 630c9499ae9d54c41a49c8a519b8d3fb, type: 2}
+  view: {fileID: 643476641}
+  voiceSource: {fileID: 1307313042}
+  inputGate: {fileID: 1809734225}
+--- !u!82 &1307313042
+AudioSource:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1307313040}
+  m_Enabled: 1
+  serializedVersion: 4
+  OutputAudioMixerGroup: {fileID: 0}
+  m_audioClip: {fileID: 0}
+  m_Resource: {fileID: 0}
+  m_PlayOnAwake: 0
+  m_Volume: 1
+  m_Pitch: 1
+  Loop: 0
+  Mute: 0
+  Spatialize: 0
+  SpatializePostEffects: 0
+  Priority: 128
+  DopplerLevel: 1
+  MinDistance: 1
+  MaxDistance: 500
+  Pan2D: 0
+  rolloffMode: 0
+  BypassEffects: 0
+  BypassListenerEffects: 0
+  BypassReverbZones: 0
+  rolloffCustomCurve:
+    serializedVersion: 2
+    m_Curve:
+    - serializedVersion: 3
+      time: 0
+      value: 1
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0.33333334
+      outWeight: 0.33333334
+    - serializedVersion: 3
+      time: 1
+      value: 0
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0.33333334
+      outWeight: 0.33333334
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
+  panLevelCustomCurve:
+    serializedVersion: 2
+    m_Curve:
+    - serializedVersion: 3
+      time: 0
+      value: 0
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0.33333334
+      outWeight: 0.33333334
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
+  spreadCustomCurve:
+    serializedVersion: 2
+    m_Curve:
+    - serializedVersion: 3
+      time: 0
+      value: 0
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0.33333334
+      outWeight: 0.33333334
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
+  reverbZoneMixCustomCurve:
+    serializedVersion: 2
+    m_Curve:
+    - serializedVersion: 3
+      time: 0
+      value: 1
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0.33333334
+      outWeight: 0.33333334
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
+--- !u!4 &1307313043
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1307313040}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1310993351
 GameObject:
   m_ObjectHideFlags: 0
@@ -21249,120 +21278,6 @@ CapsuleCollider:
   m_Height: 0.4859608
   m_Direction: 1
   m_Center: {x: 0.011291617, y: 0.2429804, z: -0.009756912}
---- !u!1001 &1395937424
-PrefabInstance:
-  m_ObjectHideFlags: 0
-  serializedVersion: 2
-  m_Modification:
-    serializedVersion: 3
-    m_TransformParent: {fileID: 0}
-    m_Modifications:
-    - target: {fileID: 49923267397029375, guid: 7cc0b8b8d7e9bc142beb0518bb75f223, type: 3}
-      propertyPath: m_LocalPosition.x
-      value: 38.57828
-      objectReference: {fileID: 0}
-    - target: {fileID: 49923267397029375, guid: 7cc0b8b8d7e9bc142beb0518bb75f223, type: 3}
-      propertyPath: m_LocalPosition.y
-      value: 2.0461702
-      objectReference: {fileID: 0}
-    - target: {fileID: 49923267397029375, guid: 7cc0b8b8d7e9bc142beb0518bb75f223, type: 3}
-      propertyPath: m_LocalPosition.z
-      value: -0.9910317
-      objectReference: {fileID: 0}
-    - target: {fileID: 49923267397029375, guid: 7cc0b8b8d7e9bc142beb0518bb75f223, type: 3}
-      propertyPath: m_LocalRotation.w
-      value: 0.6750266
-      objectReference: {fileID: 0}
-    - target: {fileID: 49923267397029375, guid: 7cc0b8b8d7e9bc142beb0518bb75f223, type: 3}
-      propertyPath: m_LocalRotation.x
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 49923267397029375, guid: 7cc0b8b8d7e9bc142beb0518bb75f223, type: 3}
-      propertyPath: m_LocalRotation.y
-      value: -0.7377934
-      objectReference: {fileID: 0}
-    - target: {fileID: 49923267397029375, guid: 7cc0b8b8d7e9bc142beb0518bb75f223, type: 3}
-      propertyPath: m_LocalRotation.z
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 49923267397029375, guid: 7cc0b8b8d7e9bc142beb0518bb75f223, type: 3}
-      propertyPath: m_LocalEulerAnglesHint.x
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 49923267397029375, guid: 7cc0b8b8d7e9bc142beb0518bb75f223, type: 3}
-      propertyPath: m_LocalEulerAnglesHint.y
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 49923267397029375, guid: 7cc0b8b8d7e9bc142beb0518bb75f223, type: 3}
-      propertyPath: m_LocalEulerAnglesHint.z
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 3147455640067663623, guid: 7cc0b8b8d7e9bc142beb0518bb75f223, type: 3}
-      propertyPath: gate
-      value: 
-      objectReference: {fileID: 1395937429}
-    - target: {fileID: 3483933090042477143, guid: 7cc0b8b8d7e9bc142beb0518bb75f223, type: 3}
-      propertyPath: m_Name
-      value: Player
-      objectReference: {fileID: 0}
-    m_RemovedComponents: []
-    m_RemovedGameObjects: []
-    m_AddedGameObjects: []
-    m_AddedComponents:
-    - targetCorrespondingSourceObject: {fileID: 3483933090042477143, guid: 7cc0b8b8d7e9bc142beb0518bb75f223, type: 3}
-      insertIndex: -1
-      addedObject: {fileID: 1395937429}
-  m_SourcePrefab: {fileID: 100100000, guid: 7cc0b8b8d7e9bc142beb0518bb75f223, type: 3}
---- !u!114 &1395937425 stripped
-MonoBehaviour:
-  m_CorrespondingSourceObject: {fileID: 7535700160549651014, guid: 7cc0b8b8d7e9bc142beb0518bb75f223, type: 3}
-  m_PrefabInstance: {fileID: 1395937424}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1395937428}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 1113c34bcc52d574daf7c0b93d06a39d, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: AlicesLastHope.Runtime::AlicesLastHope.Player.PlayerController
---- !u!114 &1395937426 stripped
-MonoBehaviour:
-  m_CorrespondingSourceObject: {fileID: 3147455640067663623, guid: 7cc0b8b8d7e9bc142beb0518bb75f223, type: 3}
-  m_PrefabInstance: {fileID: 1395937424}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1395937428}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 382a72190c104e8419659a330ab6d0c7, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: AlicesLastHope.Runtime::AlicesLastHope.Player.PlayerInputReader
---- !u!114 &1395937427 stripped
-MonoBehaviour:
-  m_CorrespondingSourceObject: {fileID: 4612558559645706756, guid: 7cc0b8b8d7e9bc142beb0518bb75f223, type: 3}
-  m_PrefabInstance: {fileID: 1395937424}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1395937428}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: c2359b8eb22cdbd4fbf65fff02f44a1e, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: AlicesLastHope.Runtime::AlicesLastHope.LockOn.PlayerLockOn
---- !u!1 &1395937428 stripped
-GameObject:
-  m_CorrespondingSourceObject: {fileID: 3483933090042477143, guid: 7cc0b8b8d7e9bc142beb0518bb75f223, type: 3}
-  m_PrefabInstance: {fileID: 1395937424}
-  m_PrefabAsset: {fileID: 0}
---- !u!114 &1395937429
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1395937428}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 99ef5cba414a7684b9e88f5c4b61444c, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: AlicesLastHope.Runtime::AlicesLastHope.GameFlow.GameplayInputGate
 --- !u!1001 &1401448099
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -21550,6 +21465,130 @@ BoxCollider:
   serializedVersion: 3
   m_Size: {x: 0.4, y: 4.004014, z: 1.5768842}
   m_Center: {x: 0, y: 0, z: 0}
+--- !u!1 &1417227355
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1417227361}
+  - component: {fileID: 1417227357}
+  - component: {fileID: 1417227356}
+  - component: {fileID: 1417227360}
+  - component: {fileID: 1417227358}
+  - component: {fileID: 1417227359}
+  m_Layer: 0
+  m_Name: GameFlow
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &1417227356
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1417227355}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ebcd5893a5dd9f24b934a3fbe8da6232, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: AlicesLastHope.Runtime::AlicesLastHope.GameFlow.FallRecovery
+  settings: {fileID: 11400000, guid: e9fe83d9ea2b11347a7d90bf6fe7a6a4, type: 2}
+  player: {fileID: 1809734221}
+  playerCamera: {fileID: 72399508}
+  lockOn: {fileID: 0}
+  inputGate: {fileID: 1809734225}
+  spawnPoint: {fileID: 649621967}
+  hazardCenters:
+  - {fileID: 668452038}
+--- !u!114 &1417227357
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1417227355}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9fe3d9b94145e164690f4e79a417bdd1, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: AlicesLastHope.Runtime::AlicesLastHope.GameFlow.Chapter0Director
+  inputGate: {fileID: 1809734225}
+  opening: {fileID: 1417227358}
+--- !u!114 &1417227358
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1417227355}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e3efe809142389a4aaa0eeadf7d50fb7, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: AlicesLastHope.Runtime::AlicesLastHope.GameFlow.Chapter0Opening
+  dialogueRunner: {fileID: 1307313041}
+  sequence: {fileID: 11400000, guid: 9423f62b0b9df1c4891e265cd8dd99d9, type: 2}
+  fader: {fileID: 643476642}
+  fadeTuning: {fileID: 11400000, guid: 4f92e9abe08e76348994fa4905e83316, type: 2}
+  inputGate: {fileID: 1809734225}
+  recovery: {fileID: 1417227356}
+  playerCamera: {fileID: 72399508}
+  player: {fileID: 1809734221}
+  lockOn: {fileID: 1809734223}
+--- !u!114 &1417227359
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1417227355}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f66cef5fe6b2a62429a59f771ada8823, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: AlicesLastHope.Runtime::AlicesLastHope.GameFlow.Chapter0HudPresenter
+  director: {fileID: 1417227357}
+  hud: {fileID: 643476645}
+  objectiveView: {fileID: 643476644}
+  tutorialView: {fileID: 643476643}
+  tuning: {fileID: 11400000, guid: 5c106a893998f2043b9896224ca1eb1d, type: 2}
+--- !u!114 &1417227360
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1417227355}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 57eb819bc77f3324ba0c910b489e57c3, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: AlicesLastHope.Runtime::AlicesLastHope.GameFlow.FallRecoveryFade
+  recovery: {fileID: 1417227356}
+  fader: {fileID: 643476642}
+  tuning: {fileID: 11400000, guid: 4f92e9abe08e76348994fa4905e83316, type: 2}
+--- !u!4 &1417227361
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1417227355}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children:
+  - {fileID: 657831385}
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1001 &1422665495
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -22911,56 +22950,6 @@ BoxCollider:
   serializedVersion: 3
   m_Size: {x: 0.3, y: 3, z: 0.56709087}
   m_Center: {x: 0, y: 0, z: 0}
---- !u!1 &1520743433
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 1520743434}
-  - component: {fileID: 1520743435}
-  m_Layer: 0
-  m_Name: MoveTutorialEndLine
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!4 &1520743434
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1520743433}
-  serializedVersion: 2
-  m_LocalRotation: {x: -0, y: 0.73135376, z: -0, w: -0.6819984}
-  m_LocalPosition: {x: 2.1, y: 2.89, z: -3.2944758}
-  m_LocalScale: {x: 1, y: 1, z: 1}
-  m_ConstrainProportionsScale: 0
-  m_Children: []
-  m_Father: {fileID: 1147361146}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!114 &1520743435
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1520743433}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 17cb1d6a0e236494b9f5e4059c398990, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: AlicesLastHope.Runtime::AlicesLastHope.GameFlow.Chapter0TutorialEndLine
-  director: {fileID: 1147361142}
-  player: {fileID: 1395937425}
-  rightHalfWidth: 8
-  leftHalfWidth: 6.5
-  heightBelow: 3
-  heightAbove: 3.5
 --- !u!1001 &1532006518
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -23159,37 +23148,6 @@ PrefabInstance:
       insertIndex: -1
       addedObject: {fileID: 674491393}
   m_SourcePrefab: {fileID: 100100000, guid: c949b30a64939413085f6f7bc4879b53, type: 3}
---- !u!1 &1542846457
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 1542846458}
-  m_Layer: 0
-  m_Name: PlayerSpawn_Temp
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!4 &1542846458
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1542846457}
-  serializedVersion: 2
-  m_LocalRotation: {x: 0, y: -0.7377934, z: 0, w: 0.6750266}
-  m_LocalPosition: {x: 38.57828, y: 2.0461702, z: -0.9910317}
-  m_LocalScale: {x: 1, y: 1, z: 1}
-  m_ConstrainProportionsScale: 0
-  m_Children: []
-  m_Father: {fileID: 0}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1549144486
 GameObject:
   m_ObjectHideFlags: 0
@@ -23561,78 +23519,6 @@ BoxCollider:
   serializedVersion: 3
   m_Size: {x: 0.4, y: 4.05987, z: 1.1944381}
   m_Center: {x: 0, y: 0, z: 0}
---- !u!1001 &1585984522
-PrefabInstance:
-  m_ObjectHideFlags: 0
-  serializedVersion: 2
-  m_Modification:
-    serializedVersion: 3
-    m_TransformParent: {fileID: 0}
-    m_Modifications:
-    - target: {fileID: 2121543387041916482, guid: 2449ce79db22d684ebf20d49ef4073e8, type: 3}
-      propertyPath: target
-      value: 
-      objectReference: {fileID: 1395937425}
-    - target: {fileID: 3639445268391998754, guid: 2449ce79db22d684ebf20d49ef4073e8, type: 3}
-      propertyPath: m_Name
-      value: PlayerCameraRig
-      objectReference: {fileID: 0}
-    - target: {fileID: 3872837007300816496, guid: 2449ce79db22d684ebf20d49ef4073e8, type: 3}
-      propertyPath: m_LocalPosition.x
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 3872837007300816496, guid: 2449ce79db22d684ebf20d49ef4073e8, type: 3}
-      propertyPath: m_LocalPosition.y
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 3872837007300816496, guid: 2449ce79db22d684ebf20d49ef4073e8, type: 3}
-      propertyPath: m_LocalPosition.z
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 3872837007300816496, guid: 2449ce79db22d684ebf20d49ef4073e8, type: 3}
-      propertyPath: m_LocalRotation.w
-      value: 1
-      objectReference: {fileID: 0}
-    - target: {fileID: 3872837007300816496, guid: 2449ce79db22d684ebf20d49ef4073e8, type: 3}
-      propertyPath: m_LocalRotation.x
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 3872837007300816496, guid: 2449ce79db22d684ebf20d49ef4073e8, type: 3}
-      propertyPath: m_LocalRotation.y
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 3872837007300816496, guid: 2449ce79db22d684ebf20d49ef4073e8, type: 3}
-      propertyPath: m_LocalRotation.z
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 3872837007300816496, guid: 2449ce79db22d684ebf20d49ef4073e8, type: 3}
-      propertyPath: m_LocalEulerAnglesHint.x
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 3872837007300816496, guid: 2449ce79db22d684ebf20d49ef4073e8, type: 3}
-      propertyPath: m_LocalEulerAnglesHint.y
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 3872837007300816496, guid: 2449ce79db22d684ebf20d49ef4073e8, type: 3}
-      propertyPath: m_LocalEulerAnglesHint.z
-      value: 0
-      objectReference: {fileID: 0}
-    m_RemovedComponents: []
-    m_RemovedGameObjects: []
-    m_AddedGameObjects: []
-    m_AddedComponents: []
-  m_SourcePrefab: {fileID: 100100000, guid: 2449ce79db22d684ebf20d49ef4073e8, type: 3}
---- !u!114 &1585984523 stripped
-MonoBehaviour:
-  m_CorrespondingSourceObject: {fileID: 2121543387041916482, guid: 2449ce79db22d684ebf20d49ef4073e8, type: 3}
-  m_PrefabInstance: {fileID: 1585984522}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 80fed148c9316a943af11ce06143c58f, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: AlicesLastHope.Runtime::AlicesLastHope.PlayerCamera.PlayerCameraController
 --- !u!1 &1591878184
 GameObject:
   m_ObjectHideFlags: 0
@@ -26277,6 +26163,120 @@ BoxCollider:
   serializedVersion: 3
   m_Size: {x: 0.4, y: 4.0701504, z: 2.5112772}
   m_Center: {x: 0, y: 0, z: 0}
+--- !u!1001 &1809734220
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: 49923267397029375, guid: 7cc0b8b8d7e9bc142beb0518bb75f223, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 38.57828
+      objectReference: {fileID: 0}
+    - target: {fileID: 49923267397029375, guid: 7cc0b8b8d7e9bc142beb0518bb75f223, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 2.0461702
+      objectReference: {fileID: 0}
+    - target: {fileID: 49923267397029375, guid: 7cc0b8b8d7e9bc142beb0518bb75f223, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: -0.9910317
+      objectReference: {fileID: 0}
+    - target: {fileID: 49923267397029375, guid: 7cc0b8b8d7e9bc142beb0518bb75f223, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 0.6750266
+      objectReference: {fileID: 0}
+    - target: {fileID: 49923267397029375, guid: 7cc0b8b8d7e9bc142beb0518bb75f223, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 49923267397029375, guid: 7cc0b8b8d7e9bc142beb0518bb75f223, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: -0.7377934
+      objectReference: {fileID: 0}
+    - target: {fileID: 49923267397029375, guid: 7cc0b8b8d7e9bc142beb0518bb75f223, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 49923267397029375, guid: 7cc0b8b8d7e9bc142beb0518bb75f223, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 49923267397029375, guid: 7cc0b8b8d7e9bc142beb0518bb75f223, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 49923267397029375, guid: 7cc0b8b8d7e9bc142beb0518bb75f223, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3147455640067663623, guid: 7cc0b8b8d7e9bc142beb0518bb75f223, type: 3}
+      propertyPath: gate
+      value: 
+      objectReference: {fileID: 1809734225}
+    - target: {fileID: 3483933090042477143, guid: 7cc0b8b8d7e9bc142beb0518bb75f223, type: 3}
+      propertyPath: m_Name
+      value: Player
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 3483933090042477143, guid: 7cc0b8b8d7e9bc142beb0518bb75f223, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 1809734225}
+  m_SourcePrefab: {fileID: 100100000, guid: 7cc0b8b8d7e9bc142beb0518bb75f223, type: 3}
+--- !u!114 &1809734221 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 7535700160549651014, guid: 7cc0b8b8d7e9bc142beb0518bb75f223, type: 3}
+  m_PrefabInstance: {fileID: 1809734220}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1809734224}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1113c34bcc52d574daf7c0b93d06a39d, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: AlicesLastHope.Runtime::AlicesLastHope.Player.PlayerController
+--- !u!114 &1809734222 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 3147455640067663623, guid: 7cc0b8b8d7e9bc142beb0518bb75f223, type: 3}
+  m_PrefabInstance: {fileID: 1809734220}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1809734224}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 382a72190c104e8419659a330ab6d0c7, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: AlicesLastHope.Runtime::AlicesLastHope.Player.PlayerInputReader
+--- !u!114 &1809734223 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 4612558559645706756, guid: 7cc0b8b8d7e9bc142beb0518bb75f223, type: 3}
+  m_PrefabInstance: {fileID: 1809734220}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1809734224}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c2359b8eb22cdbd4fbf65fff02f44a1e, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: AlicesLastHope.Runtime::AlicesLastHope.LockOn.PlayerLockOn
+--- !u!1 &1809734224 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 3483933090042477143, guid: 7cc0b8b8d7e9bc142beb0518bb75f223, type: 3}
+  m_PrefabInstance: {fileID: 1809734220}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &1809734225
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1809734224}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 99ef5cba414a7684b9e88f5c4b61444c, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: AlicesLastHope.Runtime::AlicesLastHope.GameFlow.GameplayInputGate
 --- !u!1 &1810621857
 GameObject:
   m_ObjectHideFlags: 0
@@ -30707,10 +30707,10 @@ SceneRoots:
   - {fileID: 2089008100}
   - {fileID: 43931461}
   - {fileID: 300627005}
-  - {fileID: 1542846458}
-  - {fileID: 1395937424}
-  - {fileID: 1585984522}
-  - {fileID: 1147361146}
-  - {fileID: 1124837955}
-  - {fileID: 899821955}
-  - {fileID: 706046128}
+  - {fileID: 649621967}
+  - {fileID: 1809734220}
+  - {fileID: 72399507}
+  - {fileID: 1417227361}
+  - {fileID: 643476640}
+  - {fileID: 1307313043}
+  - {fileID: 1290382528}

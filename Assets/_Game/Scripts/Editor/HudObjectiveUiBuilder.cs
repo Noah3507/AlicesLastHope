@@ -48,6 +48,14 @@ namespace AlicesLastHope.Editor
         const float RefHeight = 1080f;
 
         /// <summary>
+        /// 양피지 글자 세로 중심(1920×1080 화면 위쪽 기준 y). 제목과 다시 확인 안내를 한 묶음으로 보고, 묶음의 실제 글자 영역이
+        /// 양피지 안쪽 테두리선(화면 y ≈ 57, 180) 사이 가운데(≈ 118.5)에 오도록 정했다. 렌더링 실측: 제목 글자 86~117, 안내 130~150,
+        /// 위·아래 여백 약 29/30px. 이전 값(120, 159)은 제목만 가운데라 묶음이 약 20px 아래로 치우쳤다(사용자 직접 플레이 피드백).
+        /// </summary>
+        public const float ObjectiveTitleCenterY = 100f;
+        public const float ObjectiveHintCenterY = 139f;
+
+        /// <summary>
         /// 4단계 HUD만 다시 만든다: 스프라이트 설정 → 튜닝 에셋 → GameHud 프리팹(기존 UiFontSet 사용, 폰트 에셋은 다시 만들지 않음).
         /// 프리팹을 다시 만들면 씬의 프리팹 인스턴스 참조가 바뀔 수 있으므로 이어서 초원 게임 씬도 다시 만든다.
         /// </summary>
@@ -154,11 +162,11 @@ namespace AlicesLastHope.Editor
             image.raycastTarget = false;
 
             var title = CreateText("Title", parchment, fontSet, UiTextRole.Role.Title, 36f, ParchmentTitleColor);
-            PlaceCentered(title.rectTransform, new Vector2(976f - 960f, -(120f - 36f)), new Vector2(520f, 48f));
+            PlaceCentered(title.rectTransform, new Vector2(976f - 960f, -(ObjectiveTitleCenterY - 36f)), new Vector2(520f, 48f));
             title.alignment = TextAlignmentOptions.Center;
 
             var hint = CreateText("RecallHint", parchment, fontSet, UiTextRole.Role.Body, 24f, ParchmentHintColor);
-            PlaceCentered(hint.rectTransform, new Vector2(976f - 960f, -(159f - 36f)), new Vector2(520f, 34f));
+            PlaceCentered(hint.rectTransform, new Vector2(976f - 960f, -(ObjectiveHintCenterY - 36f)), new Vector2(520f, 34f));
             hint.alignment = TextAlignmentOptions.Center;
             // 문구(Chapter0ObjectiveTexts.RecallHint)는 실행 중 Chapter0HudPresenter가 넣는다. 에셋에는 비워 둔다(Editor 글리프 생성 방지).
 
