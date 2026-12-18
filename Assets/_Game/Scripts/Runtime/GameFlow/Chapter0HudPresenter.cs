@@ -1,0 +1,296 @@
+using AlicesLastHope.UI;
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+namespace AlicesLastHope.GameFlow
+{
+    /// <summary>
+    /// 챕터 0 목표 안내와 이동 튜토리얼 표시를 조정한다(4단계). 진행 상태의 단일 기준은 <see cref="Chapter0MeadowProgress"/>
+    /// (CurrentObjectiveId, MoveTutorialDone)이고, 이 컴포넌트는 그 값과 입력 제한 상태를 화면(ObjectiveView, MovementTutorialView)에 반영한다.
+    /// <para>표시 조건(자유 조작): 게임플레이 시작됨, 디렉터 활성, 재시작·로드 요청 아님, 입력 제한 없음, HUD 활성.
+    /// 조건이 깨지면(컷신 대사·낙하 복구·재시작 등) 목표와 튜토리얼을 즉시 숨기고 목표 타이머를 끝낸다.
+    /// 게임플레이 대사는 입력을 막지 않으므로 HUD를 유지한다.</para>
+    /// <para>목표: 게임플레이가 시작되면 목표가 없을 때만 ChaseRabbit을 설정하고 3초 표시한다. T(Player/ShowObjective)는 자유 조작 중에만
+    /// 현재 목표를 다시 3초 표시한다. 제한이 풀려도 이전 목표를 자동으로 다시 보이지 않는다. 제한 중에 바뀐 새 목표는 보류했다가(최신 하나) 풀린 뒤 보인다.
+    /// 제한 중 T는 저장하지 않고, 제한을 지나 누르고 있던 T와 해제 프레임의 T는 무시한다(떼고 다시 눌러야 함).</para>
+    /// <para>튜토리얼: 완료 전에는 자유 조작 중 항상 보이고, 완료되면 짧게 페이드 아웃한 뒤 다시 나오지 않는다. 재시작은 새 진행 상태로 처음부터.</para>
+    /// </summary>
+    [DisallowMultipleComponent]
+    public sealed class Chapter0HudPresenter : MonoBehaviour
+    {
+        public const string ShowObjectiveActionPath = "Player/ShowObjective";
+
+        [SerializeField] Chapter0Director director;
+        [SerializeField] GameHud hud;
+        [SerializeField] ObjectiveView objectiveView;
+        [SerializeField] MovementTutorialView tutorialView;
+        [SerializeField] ObjectiveHudTuning tuning;
+
+        ObjectiveDisplayTimeline timeline;
+        ObjectiveHudTuning runtimeTuning;
+        InputAction showObjective;
+        JumpReleaseGuard recallGuard;
+        int lastRecallFrame = -1;
+        bool gameplaySeen;
+        bool pendingShow;
+        float tutorialAlpha;
+        Chapter0Director subscribedDirector;
+        GameplayInputGate subscribedGate;
+        Chapter0MeadowProgress subscribedProgress;
+
+        public ObjectiveDisplayTimeline Timeline => timeline ??= CreateTimeline();
+        public ObjectiveView ObjectiveView => objectiveView;
+        public MovementTutorialView TutorialView => tutorialView;
+        public Chapter0Director Director => director;
+        /// <summary>다음에 표시할 수 있을 때 보여 줄 목표가 보류돼 있는지(진단·테스트용).</summary>
+        public bool HasPendingObjective => pendingShow;
+        /// <summary>제한을 지나 눌려 있던 T를 떼기를 기다리는 중인지(진단·테스트용).</summary>
+        public bool RecallSuppressed => recallGuard.Armed;
+        /// <summary>이번 프레임 기준 자유 조작(표시 가능) 상태인지.</summary>
+        public bool CanShowHud => EvaluateCanShow();
+        public float TutorialAlpha => tutorialAlpha;
+        ObjectiveHudTuning Tuning => tuning != null ? tuning : runtimeTuning ??= ObjectiveHudTuning.CreateDefault();
+        GameplayInputGate Gate => director != null ? director.InputGate : null;
+
+        public void Configure(Chapter0Director stageDirector, GameHud gameHud, ObjectiveView objective, MovementTutorialView tutorial, ObjectiveHudTuning hudTuning)
+        {
+            bool active = isActiveAndEnabled;
+            if (active) Unsubscribe();
+            director = stageDirector;
+            hud = gameHud;
+            objectiveView = objective;
+            tutorialView = tutorial;
+            tuning = hudTuning;
+            timeline = CreateTimeline();
+            if (active) { Subscribe(); SyncOnEnable(); }
+        }
+
+        ObjectiveDisplayTimeline CreateTimeline()
+        {
+            var t = Tuning;
+            return new ObjectiveDisplayTimeline(t.objectiveFadeInSeconds, t.objectiveHoldSeconds, t.objectiveFadeOutSeconds);
+        }
+
+        void Awake()
+        {
+            var actions = InputSystem.actions;
+            showObjective = actions != null ? actions.FindAction(ShowObjectiveActionPath, false) : null;
+            if (showObjective == null) Debug.LogError("[Chapter0HudPresenter] Input action " + ShowObjectiveActionPath + " not found; T recall disabled.", this);
+            if (objectiveView != null) objectiveView.SetHint(Chapter0ObjectiveTexts.RecallHint);
+            ApplyHidden();
+        }
+
+        void OnEnable()
+        {
+            Subscribe();
+            SyncOnEnable();
+        }
+
+        void OnDisable()
+        {
+            Unsubscribe();
+            Timeline.Hide();
+            tutorialAlpha = 0f;
+            pendingShow = false;
+            Apply();
+        }
+
+        void OnDestroy()
+        {
+            if (runtimeTuning != null) Destroy(runtimeTuning);
+        }
+
+        /// <summary>늦게 켜졌거나 다시 켜졌을 때: 이미 게임플레이가 시작됐으면 시작 처리를 (처음이면) 한다. 다시 켜짐은 이전 목표를 다시 띄우지 않는다.</summary>
+        void SyncOnEnable()
+        {
+            recallGuard.Arm(); // 켜지기 전부터 눌려 있던 T는 쓰지 않는다
+            if (director != null && director.HasGameplayStarted) OnGameplayStarted();
+            Apply();
+        }
+
+        void Subscribe()
+        {
+            Unsubscribe();
+            if (director == null) return;
+            subscribedDirector = director;
+            director.GameplayStarted += OnGameplayStarted;
+            director.RestartStarted += OnRestartStarted;
+            SubscribeGate(director.InputGate);
+            SubscribeProgress(director.Progress);
+        }
+
+        void Unsubscribe()
+        {
+            if (subscribedDirector != null)
+            {
+                subscribedDirector.GameplayStarted -= OnGameplayStarted;
+                subscribedDirector.RestartStarted -= OnRestartStarted;
+            }
+            subscribedDirector = null;
+            SubscribeGate(null);
+            SubscribeProgress(null);
+        }
+
+        void SubscribeGate(GameplayInputGate gate)
+        {
+            if (subscribedGate == gate) return;
+            if (subscribedGate != null)
+            {
+                subscribedGate.BlockStarted -= OnBlockStarted;
+                subscribedGate.Released -= OnReleased;
+            }
+            subscribedGate = gate;
+            if (gate != null)
+            {
+                gate.BlockStarted += OnBlockStarted;
+                gate.Released += OnReleased;
+            }
+        }
+
+        void SubscribeProgress(Chapter0MeadowProgress progress)
+        {
+            if (subscribedProgress == progress) return;
+            if (subscribedProgress != null) subscribedProgress.ObjectiveChanged -= OnObjectiveChanged;
+            subscribedProgress = progress;
+            if (progress != null) progress.ObjectiveChanged += OnObjectiveChanged;
+        }
+
+        void OnGameplayStarted()
+        {
+            if (gameplaySeen) return;
+            gameplaySeen = true;
+            var progress = director != null ? director.Progress : null;
+            if (progress == null) return;
+            if (progress.CurrentObjectiveId == Chapter0ObjectiveIds.None)
+                progress.SetObjective(Chapter0ObjectiveIds.ChaseRabbit); // ObjectiveChanged → 보류 표시
+            else
+                pendingShow = true; // 이미 목표가 있으면(늦게 켜짐 등) 시작 안내로 한 번 보인다
+        }
+
+        void OnObjectiveChanged(string id)
+        {
+            if (string.IsNullOrEmpty(id))
+            {
+                pendingShow = false;
+                Timeline.Hide();
+                Apply();
+                return;
+            }
+            if (!gameplaySeen) return; // 게임플레이 시작 전 설정은 시작 때 한 번 보인다
+            pendingShow = true; // 표시 가능하면 이번(또는 다음) Update에서, 아니면 제한이 풀린 뒤 최신 목표로
+            if (EvaluateCanShow()) ShowPending();
+        }
+
+        void OnBlockStarted()
+        {
+            recallGuard.Arm();
+            HideNow();
+        }
+
+        void OnReleased() => recallGuard.Arm();
+
+        void OnRestartStarted()
+        {
+            pendingShow = false;
+            recallGuard.Arm();
+            HideNow();
+        }
+
+        void HideNow()
+        {
+            Timeline.Hide();
+            tutorialAlpha = 0f;
+            Apply();
+        }
+
+        bool EvaluateCanShow()
+        {
+            if (director == null || !director.isActiveAndEnabled) return false;
+            if (!director.HasGameplayStarted || director.IsRestarting || director.IsLoadRequested) return false;
+            if (hud != null && !hud.isActiveAndEnabled) return false;
+            var gate = Gate;
+            if (gate != null && gate.IsBlocked) return false; // 파괴된 소유자 정리로 Released가 여기서 날 수 있다(OnReleased는 가드만 건다)
+            return true;
+        }
+
+        void Update()
+        {
+            if (director != null)
+            {
+                // 디렉터가 게이트·진행 상태를 바꿨으면 구독을 옮긴다(재시작은 씬을 새로 만들므로 보통은 같다).
+                if (subscribedDirector != director) Subscribe();
+                SubscribeGate(director.InputGate);
+                SubscribeProgress(director.Progress);
+            }
+
+            float dt = Time.unscaledDeltaTime;
+            if (!EvaluateCanShow())
+            {
+                recallGuard.Arm();
+                if (Timeline.IsShowing || tutorialAlpha > 0f) HideNow();
+                return;
+            }
+
+            if (pendingShow) ShowPending();
+            else if (ConsumeRecall()) ShowCurrent();
+            else Timeline.Tick(dt);
+
+            var progress = director.Progress;
+            bool done = progress == null || progress.MoveTutorialDone;
+            if (!done) tutorialAlpha = 1f;
+            else if (tutorialAlpha > 0f)
+            {
+                float fade = Tuning.tutorialFadeOutSeconds;
+                tutorialAlpha = fade <= 0f ? 0f : Mathf.Max(0f, tutorialAlpha - dt / fade);
+            }
+            Apply();
+        }
+
+        void ShowPending()
+        {
+            pendingShow = false;
+            ShowCurrent();
+        }
+
+        void ShowCurrent()
+        {
+            var progress = director != null ? director.Progress : null;
+            var id = progress != null ? progress.CurrentObjectiveId : Chapter0ObjectiveIds.None;
+            if (string.IsNullOrEmpty(id)) { Timeline.Hide(); Apply(); return; }
+            if (objectiveView != null) objectiveView.SetText(Chapter0ObjectiveTexts.Get(id));
+            Timeline.Show();
+            Apply();
+        }
+
+        /// <summary>
+        /// 이번 프레임에 유효한 T 입력이 있는지. 누른 프레임에만 한 번(누르고 있어도 반복 없음), 같은 프레임 두 번 소비 없음.
+        /// 제한·비표시 상태를 지나 누르고 있던 입력과 해제 프레임의 입력은 무시한다.
+        /// </summary>
+        bool ConsumeRecall()
+        {
+            if (showObjective == null) return false;
+            bool accepted = recallGuard.Filter(showObjective.IsPressed(), showObjective.WasPressedThisFrame());
+            if (!accepted) return false;
+            var gate = Gate;
+            if (gate != null && gate.LastReleaseFrame == Time.frameCount) return false;
+            if (lastRecallFrame == Time.frameCount) return false;
+            lastRecallFrame = Time.frameCount;
+            var progress = director != null ? director.Progress : null;
+            return progress != null && !string.IsNullOrEmpty(progress.CurrentObjectiveId);
+        }
+
+        void ApplyHidden()
+        {
+            timeline ??= CreateTimeline();
+            timeline.Hide();
+            tutorialAlpha = 0f;
+            Apply();
+        }
+
+        void Apply()
+        {
+            if (objectiveView != null) objectiveView.SetAlpha(Timeline.Alpha);
+            if (tutorialView != null) tutorialView.SetAlpha(tutorialAlpha);
+        }
+    }
+}

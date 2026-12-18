@@ -1,3 +1,7 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
 namespace AlicesLastHope.GameFlow
 {
     /// <summary>
@@ -16,20 +20,82 @@ namespace AlicesLastHope.GameFlow
         /// <summary>현재 목표 식별자(표시 문구 아님, <see cref="Chapter0ObjectiveIds"/>). 처음은 없음.</summary>
         public string CurrentObjectiveId { get; private set; } = Chapter0ObjectiveIds.None;
 
-        public void MarkMoveTutorialDone() => MoveTutorialDone = true;
+        /// <summary>
+        /// 현재 목표가 실제로 바뀌었을 때만 발생한다(같은 값 다시 설정은 무시, 4단계). 인자는 새 목표 식별자.
+        /// UI는 이 알림으로 새 목표를 표시한다. 구독자 예외는 다른 구독자와 상태 변경에 영향을 주지 않는다.
+        /// </summary>
+        public event Action<string> ObjectiveChanged;
+        /// <summary>이동 튜토리얼이 처음 완료될 때 한 번만 발생한다(4단계).</summary>
+        public event Action MoveTutorialCompleted;
+
+        public void MarkMoveTutorialDone()
+        {
+            if (MoveTutorialDone) return;
+            MoveTutorialDone = true;
+            Raise(MoveTutorialCompleted);
+        }
+
         public void MarkForestLineDone() => ForestLineDone = true;
         public void MarkRabbitHoleEntered() => RabbitHoleEntered = true;
-        public void SetObjective(string objectiveId) => CurrentObjectiveId = objectiveId ?? Chapter0ObjectiveIds.None;
+
+        public void SetObjective(string objectiveId)
+        {
+            var id = objectiveId ?? Chapter0ObjectiveIds.None;
+            if (id == CurrentObjectiveId) return;
+            CurrentObjectiveId = id;
+            var handlers = ObjectiveChanged;
+            if (handlers == null) return;
+            foreach (var d in handlers.GetInvocationList())
+            {
+                try { ((Action<string>)d)(id); }
+                catch (Exception e) { Debug.LogException(e); }
+            }
+        }
+
+        static void Raise(Action handlers)
+        {
+            if (handlers == null) return;
+            foreach (var d in handlers.GetInvocationList())
+            {
+                try { ((Action)d)(); }
+                catch (Exception e) { Debug.LogException(e); }
+            }
+        }
 
         public override string ToString() =>
             $"moveTutorial={MoveTutorialDone} forestLine={ForestLineDone} rabbitHole={RabbitHoleEntered} objective={(string.IsNullOrEmpty(CurrentObjectiveId) ? "-" : CurrentObjectiveId)}";
     }
 
-    /// <summary>챕터 0 목표 식별자. 표시 문구는 목표 UI 단계(4단계)에서 데이터로 둔다.</summary>
+    /// <summary>챕터 0 목표 식별자. 표시 문구는 <see cref="Chapter0ObjectiveTexts"/>에 따로 둔다(식별자와 문구 분리).</summary>
     public static class Chapter0ObjectiveIds
     {
         public const string None = "";
-        /// <summary>"목표: 토끼를 쫒아가자"(원문 그대로, Q-049).</summary>
+        /// <summary>"목표: 토끼를 쫓아가자"(맞춤법 수정 승인 DD-047).</summary>
         public const string ChaseRabbit = "c0.chase_rabbit";
+    }
+
+    /// <summary>
+    /// 목표 식별자 → 화면 표시 문구(4단계). 퀘스트 시스템 없이 고정 표로 둔다. 문구 변경은 이 표만 고친다.
+    /// 표에 없는 식별자(개발 도구의 시험 목표 등)는 식별자를 그대로 보여 준다.
+    /// </summary>
+    public static class Chapter0ObjectiveTexts
+    {
+        /// <summary>목표 표시 아래 안내 문구(UI 디자이너 시안).</summary>
+        public const string RecallHint = "T키로 목표 다시 확인";
+
+        static readonly Dictionary<string, string> texts = new()
+        {
+            { Chapter0ObjectiveIds.ChaseRabbit, "목표: 토끼를 쫓아가자" },
+        };
+
+        /// <summary>표에 있는지.</summary>
+        public static bool IsKnown(string id) => !string.IsNullOrEmpty(id) && texts.ContainsKey(id);
+
+        /// <summary>표시 문구. 목표 없음이면 빈 문자열, 표에 없으면 식별자 그대로.</summary>
+        public static string Get(string id)
+        {
+            if (string.IsNullOrEmpty(id)) return string.Empty;
+            return texts.TryGetValue(id, out var text) ? text : id;
+        }
     }
 }

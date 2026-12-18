@@ -145,6 +145,7 @@ namespace AlicesLastHope.Tests.PlayMode
             director.Progress.MarkForestLineDone();
             director.Progress.MarkRabbitHoleEntered();
             director.Progress.SetObjective(Chapter0ObjectiveIds.ChaseRabbit);
+            var oldProgress = director.Progress;
             var oldDirector = director;
             var oldGate = gate;
             gate.Block(new object()); // 이전 씬에 남아 있던 다른 시스템의 제한
@@ -164,7 +165,11 @@ namespace AlicesLastHope.Tests.PlayMode
             Assert.That(director, Is.Not.Null);
             var p = director.Progress;
             Assert.That(p.MoveTutorialDone || p.ForestLineDone || p.RabbitHoleEntered, Is.False, "all stage progress reset");
-            Assert.That(p.CurrentObjectiveId, Is.EqualTo(Chapter0ObjectiveIds.None));
+            Assert.That(p, Is.Not.SameAs(oldProgress), "new scene owns a fresh progress object");
+            // 4단계(DD-056): 재시작 직후 진행 상태는 목표 없음이고, 새 씬에서 게임플레이가 시작되면 표시 조정기가 첫 목표를 다시 설정한다.
+            Assert.That(p.CurrentObjectiveId,
+                Is.EqualTo(director.HasGameplayStarted ? Chapter0ObjectiveIds.ChaseRabbit : Chapter0ObjectiveIds.None),
+                "objective reset; only the new scene's gameplay start may set the first objective again");
             Assert.That(GameSessionState.OpeningSeen, Is.True, "opening flag kept across restart (DD-038)");
             Assert.That(director.IsRestarting, Is.False);
             Assert.That(gate.IsBlocked, Is.False, "new scene starts unblocked");

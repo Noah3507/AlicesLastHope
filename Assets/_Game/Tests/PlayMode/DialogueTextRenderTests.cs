@@ -73,6 +73,53 @@ namespace AlicesLastHope.Tests.PlayMode
             return rows;
         }
 
+        /// <summary>
+        /// 4단계 목표·튜토리얼 HUD 문구(실제 데이터: 목표 문구 표, 다시 확인 안내, 프리팹의 튜토리얼 문구 데이터)를
+        /// 각 TMP의 실제 역할 글꼴(UiTextRole: 제목=Bold, 본문=Regular)과 같은 원본으로 렌더링해 누락 글리프가 없는지 확인한다(교차 검수 N-1).
+        /// </summary>
+        [UnityTest]
+        public IEnumerator ObjectiveHudTexts_RenderWithoutMissingGlyphs()
+        {
+            var hud = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Game/Prefabs/UI/GameHud.prefab");
+            Assert.That(hud, Is.Not.Null);
+            var objective = hud.GetComponentInChildren<ObjectiveView>(true);
+            var tutorial = hud.GetComponentInChildren<MovementTutorialView>(true);
+            Assert.That(objective, Is.Not.Null);
+            Assert.That(tutorial, Is.Not.Null);
+
+            var cases = new List<(string what, UiTextRole.Role role, string text)>
+            {
+                ("objective title", objective.TitleLabel.GetComponent<UiTextRole>().role, AlicesLastHope.GameFlow.Chapter0ObjectiveTexts.Get(AlicesLastHope.GameFlow.Chapter0ObjectiveIds.ChaseRabbit)),
+                ("recall hint", objective.HintLabel.GetComponent<UiTextRole>().role, AlicesLastHope.GameFlow.Chapter0ObjectiveTexts.RecallHint),
+            };
+            var tutorialRoles = tutorial.GetComponentsInChildren<UiTextRole>(true).Select(r => r.role).Distinct().ToArray();
+            Assert.That(tutorialRoles.Length, Is.EqualTo(1), "tutorial labels share one text role");
+            Assert.That(tutorial.LabelTexts.Count, Is.EqualTo(5));
+            foreach (var label in tutorial.LabelTexts) cases.Add(("tutorial label", tutorialRoles[0], label));
+
+            var canvasGo = new GameObject("HudRenderCanvas", typeof(Canvas));
+            temp.Add(canvasGo);
+            canvasGo.GetComponent<Canvas>().renderMode = RenderMode.ScreenSpaceOverlay;
+            var textGo = new GameObject("HudText", typeof(RectTransform));
+            textGo.transform.SetParent(canvasGo.transform, false);
+            var text = textGo.AddComponent<TextMeshProUGUI>();
+            text.richText = false;
+            ((RectTransform)textGo.transform).sizeDelta = new Vector2(1300f, 200f);
+            foreach (var (what, role, s) in cases)
+            {
+                Assert.That(s, Is.Not.Empty, what);
+                var font = role == UiTextRole.Role.Title ? title : body;
+                text.font = font;
+                text.text = s;
+                text.ForceMeshUpdate();
+                Assert.That(text.textInfo.characterCount, Is.EqualTo(DialogueText.CountCharacters(s)), what + " TMP character count");
+                Assert.That(font.HasCharacters(s, out uint[] missing, false, true), Is.True,
+                    what + " '" + s + "' missing: " + string.Join(",", (missing ?? new uint[0]).Select(u => "U+" + u.ToString("X4"))));
+                yield return null;
+            }
+            LogAssert.NoUnexpectedReceived(); // TMP 누락 글리프 경고 없음
+        }
+
         [UnityTest]
         public IEnumerator AllSpecLines_RenderWithoutMissingGlyphs_AndCountsMatch()
         {

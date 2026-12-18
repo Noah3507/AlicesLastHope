@@ -14,7 +14,7 @@ namespace AlicesLastHope.Editor
     /// 1. TMP Essential Resources(공식, ugui 패키지 동봉) 가져오기 — Examples &amp; Extras는 가져오지 않는다.
     /// 2. Noto Sans KR(Regular·Bold) 동적 SDF 폰트 에셋(2048 아틀라스, 다중 아틀라스, 빌드 전 동적 데이터 정리)과 UiFontSet.
     /// 3. DialogueTuning·FadeTuning 기본값 에셋(임시 값, Q-040·Q-066).
-    /// 4. GameHud 프리팹(DialogueView + ScreenFader, 임시 디자인).
+    /// 4. GameHud 프리팹(ObjectiveView + MovementTutorialView(4단계) + ScreenFader + DialogueView, 대사창은 임시 디자인).
     /// 5. 개발 검수용 대사 샘플(컷신 OP-01~04, 게임플레이 FR-01).
     /// 명령줄: -executeMethod AlicesLastHope.Editor.DialogueUiBuilder.BuildFromCommandLine
     /// </summary>
@@ -48,6 +48,7 @@ namespace AlicesLastHope.Editor
             ImportTmpEssentialResources();
             var fontSet = BuildFonts();
             BuildTuningAssets();
+            HudObjectiveUiBuilder.ConfigureSprites();
             BuildHudPrefab(fontSet);
             BuildDevSamples();
             AssetDatabase.SaveAssets();
@@ -147,6 +148,7 @@ namespace AlicesLastHope.Editor
             PlayerPrototypeBuilder.EnsureFolder("Assets/_Game/Data/UI");
             LoadOrCreate<DialogueTuning>(DialogueTuningPath);
             LoadOrCreate<FadeTuning>(FadeTuningPath);
+            HudObjectiveUiBuilder.EnsureTuning();
         }
 
         public static GameObject BuildHudPrefab(UiFontSet fontSet)
@@ -165,7 +167,10 @@ namespace AlicesLastHope.Editor
                 scaler.matchWidthOrHeight = 0.5f;
                 // GraphicRaycaster·EventSystem 없음: HUD는 입력을 받지 않는다.
 
-                // 이후 목표·튜토리얼·상호작용 뷰는 여기(ScreenFader 앞 형제)에 추가한다.
+                // 목표·튜토리얼(4단계)과 이후 상호작용 뷰는 여기(ScreenFader 앞 형제)에 추가한다: 암전 위로 보이지 않는다.
+                var objectiveView = HudObjectiveUiBuilder.BuildObjectiveView(root.transform, fontSet);
+                var tutorialView = HudObjectiveUiBuilder.BuildTutorialView(root.transform, fontSet);
+
                 var faderGo = CreateUiObject("ScreenFader", root.transform);
                 Stretch(faderGo.GetComponent<RectTransform>());
                 var black = faderGo.AddComponent<Image>();
@@ -254,6 +259,8 @@ namespace AlicesLastHope.Editor
                 PlayerPrototypeBuilder.SetRef(hud, "fontSet", fontSet);
                 PlayerPrototypeBuilder.SetRef(hud, "dialogueView", view);
                 PlayerPrototypeBuilder.SetRef(hud, "screenFader", fader);
+                PlayerPrototypeBuilder.SetRef(hud, "objectiveView", objectiveView);
+                PlayerPrototypeBuilder.SetRef(hud, "tutorialView", tutorialView);
 
                 var prefab = PrefabUtility.SaveAsPrefabAsset(root, HudPrefabPath, out bool ok);
                 if (!ok || prefab == null) throw new IOException("Failed to save " + HudPrefabPath);
