@@ -120,6 +120,48 @@ namespace AlicesLastHope.Tests.PlayMode
             LogAssert.NoUnexpectedReceived(); // TMP 누락 글리프 경고 없음
         }
 
+        /// <summary>
+        /// 5단계 상호작용 안내 문구(대상 문구 = Bold, 최초 상호작용 튜토리얼 = Regular)를 실제 역할 글꼴로 렌더링해 누락 글리프가 없는지 확인한다.
+        /// 예시·개발 검수 대상 문구와 토끼굴 추천 문구(확정 전)도 포함한다.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator InteractPromptTexts_RenderWithoutMissingGlyphs()
+        {
+            var hud = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Game/Prefabs/UI/GameHud.prefab");
+            Assert.That(hud, Is.Not.Null);
+            var view = hud.GetComponentInChildren<InteractPromptView>(true);
+            Assert.That(view, Is.Not.Null);
+            var promptRole = view.PromptLabel.GetComponent<UiTextRole>().role;
+            var tutorialRole = view.TutorialLabel.GetComponent<UiTextRole>().role;
+            var cases = new List<(string what, UiTextRole.Role role, string text)>
+            {
+                ("first-use tutorial", tutorialRole, AlicesLastHope.Interaction.InteractionTexts.FirstUseTutorial),
+            };
+            foreach (var s in new[] { "물체 조사하기", "문 조사하기", "아이템 획득하기", "토끼굴 들어가기", "왼쪽 상자 조사하기", "오른쪽 상자 조사하기", "벽 뒤 상자 조사하기", "방향 무관 대상 조사하기" })
+                cases.Add(("prompt", promptRole, s));
+
+            var canvasGo = new GameObject("PromptRenderCanvas", typeof(Canvas));
+            temp.Add(canvasGo);
+            canvasGo.GetComponent<Canvas>().renderMode = RenderMode.ScreenSpaceOverlay;
+            var textGo = new GameObject("PromptText", typeof(RectTransform));
+            textGo.transform.SetParent(canvasGo.transform, false);
+            var text = textGo.AddComponent<TextMeshProUGUI>();
+            text.richText = false;
+            ((RectTransform)textGo.transform).sizeDelta = new Vector2(1300f, 200f);
+            foreach (var (what, role, s) in cases)
+            {
+                var font = role == UiTextRole.Role.Title ? title : body;
+                text.font = font;
+                text.text = s;
+                text.ForceMeshUpdate();
+                Assert.That(text.textInfo.characterCount, Is.EqualTo(DialogueText.CountCharacters(s)), what + " TMP character count");
+                Assert.That(font.HasCharacters(s, out uint[] missing, false, true), Is.True,
+                    what + " '" + s + "' missing: " + string.Join(",", (missing ?? new uint[0]).Select(u => "U+" + u.ToString("X4"))));
+                yield return null;
+            }
+            LogAssert.NoUnexpectedReceived();
+        }
+
         [UnityTest]
         public IEnumerator AllSpecLines_RenderWithoutMissingGlyphs_AndCountsMatch()
         {

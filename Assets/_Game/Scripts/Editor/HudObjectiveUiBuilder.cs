@@ -26,9 +26,11 @@ namespace AlicesLastHope.Editor
         public const string KeySpacePath = SpriteRoot + "/Controls/UI_ActionKey_02.png";
         public const string MouseLookPath = SpriteRoot + "/Controls/UI_Mouse_02.png";
         public const string MouseWheelClickPath = SpriteRoot + "/Controls/UI_Mouse_04.png";
+        /// <summary>F 상호작용 키캡(5단계, 64×64).</summary>
+        public const string InteractKeyPath = SpriteRoot + "/Controls/UI_ActionKey_03.png";
         public static readonly string[] SpritePaths =
         {
-            ParchmentPath, KeyWPath, KeyAPath, KeySPath, KeyDPath, KeyShiftPath, KeySpacePath, MouseLookPath, MouseWheelClickPath,
+            ParchmentPath, KeyWPath, KeyAPath, KeySPath, KeyDPath, KeyShiftPath, KeySpacePath, MouseLookPath, MouseWheelClickPath, InteractKeyPath,
         };
         public const string TuningPath = "Assets/_Game/Data/UI/ObjectiveHudTuning.asset";
 
@@ -176,6 +178,74 @@ namespace AlicesLastHope.Editor
             PlayerPrototypeBuilder.SetRef(view, "hintText", hint);
             return view;
         }
+
+        /// <summary>
+        /// F키 상호작용 안내(5단계, UI 가이드 1920×1080): 키캡 왼쪽 위 (1020, 582) 54×54, 문구 23px Bold #FFF4D9 왼쪽 정렬(키캡 오른쪽, 중심 y 607, 가이드의 문구 중심 x 1174 부근),
+        /// 최초 상호작용 튜토리얼 18px(바로 아래, 키캡 왼쪽 끝에 맞춤), 반투명 검정 받침(임시 0.55, Q-075, 폭은 실행 중 문구 길이에 맞춤).
+        /// 화면 중앙 기준으로 배치해 화면 비율이 바뀌어도 중앙 약간 오른쪽·아래에 남는다. 문구는 실행 중에 채운다.
+        /// </summary>
+        public static InteractPromptView BuildInteractPromptView(Transform hudRoot, UiFontSet fontSet)
+        {
+            var root = CreateUi("InteractPromptView", hudRoot);
+            Stretch(root);
+            var group = root.gameObject.AddComponent<CanvasGroup>();
+            group.alpha = 0f;
+            group.interactable = false;
+            group.blocksRaycasts = false;
+
+            var backing = CreateUi("PromptBacking", root); // 이동 튜토리얼의 "Backing"과 이름이 겹치면 프리팹 재생성 때 fileID가 바뀐다
+            backing.anchorMin = backing.anchorMax = new Vector2(0.5f, 0.5f);
+            backing.pivot = new Vector2(0f, 1f);
+            backing.anchoredPosition = FromCenter(new Vector2(InteractBackingLeft, InteractBackingTop));
+            backing.sizeDelta = new Vector2(360f, 70f);
+            var backingImage = backing.gameObject.AddComponent<Image>();
+            backingImage.color = new Color(0f, 0f, 0f, InteractBackingAlpha);
+            backingImage.raycastTarget = false;
+
+            var key = CreateUi("Key_F", root);
+            key.anchorMin = key.anchorMax = new Vector2(0.5f, 0.5f);
+            key.pivot = new Vector2(0.5f, 0.5f);
+            key.sizeDelta = new Vector2(54f, 54f);
+            key.anchoredPosition = FromCenter(new Vector2(1020f + 27f, 582f + 27f));
+            var keyImage = key.gameObject.AddComponent<Image>();
+            keyImage.sprite = LoadSprite(InteractKeyPath);
+            keyImage.preserveAspect = true;
+            keyImage.raycastTarget = false;
+
+            var prompt = CreateText("Prompt", root, fontSet, UiTextRole.Role.Title, 23f, TutorialTextColor);
+            var promptRect = prompt.rectTransform;
+            promptRect.anchorMin = promptRect.anchorMax = new Vector2(0.5f, 0.5f);
+            promptRect.pivot = new Vector2(0f, 0.5f);
+            promptRect.sizeDelta = new Vector2(600f, 34f);
+            promptRect.anchoredPosition = FromCenter(new Vector2(InteractPromptLeft, 607f));
+            prompt.alignment = TextAlignmentOptions.MidlineLeft;
+
+            var tutorial = CreateText("Tutorial", root, fontSet, UiTextRole.Role.Body, 18f, TutorialTextColor);
+            var tutorialRect = tutorial.rectTransform;
+            tutorialRect.anchorMin = tutorialRect.anchorMax = new Vector2(0.5f, 0.5f);
+            tutorialRect.pivot = new Vector2(0f, 0.5f);
+            tutorialRect.sizeDelta = new Vector2(600f, 26f);
+            tutorialRect.anchoredPosition = FromCenter(new Vector2(1020f, 655f));
+            tutorial.alignment = TextAlignmentOptions.MidlineLeft;
+            tutorial.gameObject.SetActive(false);
+
+            var view = root.gameObject.AddComponent<InteractPromptView>();
+            PlayerPrototypeBuilder.SetRef(view, "group", group);
+            PlayerPrototypeBuilder.SetRef(view, "keyIcon", keyImage);
+            PlayerPrototypeBuilder.SetRef(view, "promptText", prompt);
+            PlayerPrototypeBuilder.SetRef(view, "tutorialText", tutorial);
+            PlayerPrototypeBuilder.SetRef(view, "backing", backing);
+            return view;
+        }
+
+        /// <summary>상호작용 문구 왼쪽 끝 x(키캡 오른쪽 1074 + 26px 간격, 1920×1080 왼쪽 위 기준).</summary>
+        public const float InteractPromptLeft = 1100f;
+        public const float InteractBackingLeft = 1008f;
+        public const float InteractBackingTop = 574f;
+        public const float InteractBackingAlpha = 0.55f;
+
+        /// <summary>1920×1080 왼쪽 위 기준 좌표를 화면 중앙 앵커 기준 anchoredPosition으로.</summary>
+        static Vector2 FromCenter(Vector2 topLeft) => new(topLeft.x - 960f, 540f - topLeft.y);
 
         /// <summary>
         /// 이동 튜토리얼: 왼쪽 아래 480×440 영역(시안 TutorialRoot). 위에서부터 휠 클릭(카메라 정면 복귀) · 마우스 이동(카메라 회전) · WASD(이동) · Shift(이동 중 달리기) · Space(점프).

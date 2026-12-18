@@ -1,5 +1,6 @@
 using AlicesLastHope.Dialogue;
 using AlicesLastHope.GameFlow;
+using AlicesLastHope.Interaction;
 using AlicesLastHope.Player;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -22,6 +23,8 @@ namespace AlicesLastHope.Dev
     /// 키 선택 이유: 기능 키 F1~F12가 모두 쓰이고 있어(F4 제외) 같은 재시작 계열 F5와 세션·진행 상태 계열 F9에 Shift를 더했다.
     /// Alt 조합은 OS·그래픽 드라이버 단축키와 겹칠 수 있어 쓰지 않는다. Shift가 눌려 있으면 Ctrl+F5·Ctrl+F9 기존 동작은 실행하지 않는다.
     /// 세션 변경은 디렉터가 실제 씬 로드 요청이 시작될 때만 적용하므로 거부·중복·실패·취소에서는 세션이 바뀌지 않는다.
+    /// 5단계 상호작용 검수: Ctrl+Shift+F10 검수 세트 생성(<see cref="DevInteractionTestSet"/>, 다시 누르면 지우고 다시 만듦). Shift가 눌려 있으면 Ctrl+F10 컷신 샘플은 실행하지 않는다
+    /// (같은 입력으로 두 기능이 함께 실행되지 않음). 오프닝·입력 제한·낙하 복구·재시작 중, 게임플레이 시작 전에는 생성을 거부한다.
     /// </summary>
     public sealed class DevChapter0Tools : MonoBehaviour
     {
@@ -29,6 +32,8 @@ namespace AlicesLastHope.Dev
         [SerializeField] FallRecovery recovery;
         [SerializeField] PlayerInputReader reader;
         [SerializeField] DialogueRunner dialogueRunner;
+        [Tooltip("상호작용 검수 세트(Ctrl+Shift+F10)와 진단 표시에 쓰는 플레이어 상호작용.")]
+        [SerializeField] PlayerInteractor interactor;
         [Tooltip("개발 검수용 컷신 샘플(C0-OP-01~04).")]
         [SerializeField] DialogueSequence cutsceneSample;
         [Tooltip("개발 검수용 게임플레이 샘플(C0-FR-01).")]
@@ -115,13 +120,35 @@ namespace AlicesLastHope.Dev
                 if (shift) Restart(Chapter0RestartSession.MarkOpeningSeen);
                 else MarkProgress();
             }
-            if (k.f10Key.wasPressedThisFrame) RequestSample(cutsceneSample);
+            if (k.f10Key.wasPressedThisFrame)
+            {
+                if (shift) SpawnInteractionTestSet();
+                else RequestSample(cutsceneSample);
+            }
             if (k.f11Key.wasPressedThisFrame) RequestSample(gameplaySample);
             if (k.f12Key.wasPressedThisFrame)
             {
                 delayedStart = !delayedStart;
                 lastAction = $"dialogue delayed start ({delayedStartSeconds:F0}s) -> {(delayedStart ? "ON" : "OFF")}";
             }
+        }
+
+        /// <summary>상호작용 검수 세트를 플레이어 앞에 만든다(이전 세트는 지움). 부적절한 상태에서는 거부하고 이유를 남긴다.</summary>
+        public bool SpawnInteractionTestSet()
+        {
+            string refuse =
+                !Debug.isDebugBuild ? "development builds only" :
+                interactor == null ? "no PlayerInteractor" :
+                director == null ? "no director" :
+                OpeningActive ? "opening running" :
+                !director.HasGameplayStarted ? "gameplay not started" :
+                director.IsRestarting || director.IsLoadRequested ? "restarting" :
+                Gate != null && Gate.IsBlocked ? "input blocked" :
+                recovery != null && recovery.IsRecovering ? "fall recovery running" : null;
+            if (refuse != null) { lastAction = $"interaction test set refused ({refuse})"; return false; }
+            var set = DevInteractionTestSet.Spawn(interactor.transform, interactor.ViewCamera, out string error);
+            lastAction = set != null ? "interaction test set spawned ahead (A..F)" : $"interaction test set failed ({error})";
+            return set != null;
         }
 
         void RequestSample(DialogueSequence sample)
@@ -176,6 +203,7 @@ namespace AlicesLastHope.Dev
             if (director == null) return;
             var p = director.Progress;
             p.MarkMoveTutorialDone();
+            p.MarkInteractTutorialDone();
             p.MarkForestLineDone();
             p.MarkRabbitHoleEntered();
             p.SetObjective("dev.test_objective");
@@ -243,10 +271,18 @@ namespace AlicesLastHope.Dev
                 text += $"Dialogue: {dialogueRunner.State}{(dialogueRunner.IsPlaying ? $" {dialogueRunner.CurrentMode} line {dialogueRunner.LineIndex} ({line?.id}) chars {dialogueRunner.VisibleCharacters}" : "")}" +
                         $"   advance suppressed: {(dialogueRunner.AdvanceSuppressed ? "YES" : "no")}   delayed start: {(delayedStart ? "ON" : "off")}{(pendingSample != null ? $" ({pendingTime - Time.unscaledTime:F1}s)" : "")}\n";
             }
+            if (interactor != null)
+            {
+                var shown = interactor.DisplayedTarget;
+                var set = DevInteractionTestSet.Current;
+                text += $"Interaction: prompt {(shown != null ? "\"" + shown.PromptText + "\"" : "-")}   last F: {interactor.LastResult}   success {interactor.SuccessCount}" +
+                        $"   F held-guard: {(interactor.PressSuppressed ? "YES" : "no")}\n" +
+                        (set != null ? $"Test set: {set.Describe()}\n" : "");
+            }
             text +=
                 $"Last dev action: {lastAction}\n" +
                 "Ctrl+F2/F3 block A/B · F5 restart · F6 fall off map · F7 high fall · F8 suspend recovery · F9 set progress\n" +
-                "Ctrl+F10 cutscene sample · F11 gameplay sample · F12 delayed start\n" +
+                "Ctrl+F10 cutscene sample · F11 gameplay sample · F12 delayed start · Ctrl+Shift+F10 interaction test set\n" +
                 "Ctrl+Shift+F5 new game restart (replay opening) · Ctrl+Shift+F9 mark opening seen + restart (skip opening)\n" +
                 "During the opening: Ctrl+F6/F7/F10/F11 are ignored";
             var size = style.CalcSize(new GUIContent(text));

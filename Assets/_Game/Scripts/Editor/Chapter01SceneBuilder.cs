@@ -202,6 +202,21 @@ namespace AlicesLastHope.Editor
             PlayerPrototypeBuilder.SetRef(endLine, "player", player.GetComponent<PlayerController>());
             log.AppendLine($"HUD objective/tutorial: Chapter0HudPresenter on GameFlow, MoveTutorialEndLine at {endMarker.position:F2} yaw {TutorialEndLineYaw:F0} (from {TutorialEndMarkerName})");
 
+            // 5-5. 공통 F키 상호작용(5단계): 이 씬의 플레이어 인스턴스에 PlayerInteractor를 붙인다(공용 Player.prefab은 그대로).
+            //      안내는 GameHud의 InteractPromptView, 챕터 상태 연결은 Chapter0HudPresenter(IInteractionContext, 필수). 이번 단계에서는 실제 상호작용 대상을 배치하지 않는다.
+            if (hud.InteractPromptView == null) throw new System.InvalidOperationException("GameHud prefab has no InteractPromptView; rebuild Dialogue UI assets");
+            var viewCam = rig.GetComponentInChildren<Camera>(true);
+            if (viewCam == null) throw new System.InvalidOperationException("Camera rig has no Camera");
+            var interactor = player.AddComponent<AlicesLastHope.Interaction.PlayerInteractor>();
+            PlayerPrototypeBuilder.SetRef(interactor, "inputGate", gate);
+            PlayerPrototypeBuilder.SetRef(interactor, "viewCamera", viewCam);
+            PlayerPrototypeBuilder.SetRef(interactor, "promptView", hud.InteractPromptView);
+            PlayerPrototypeBuilder.SetRef(interactor, "context", presenter);
+            var interactorSo = new SerializedObject(interactor);
+            interactorSo.FindProperty("requireContext").boolValue = true;
+            interactorSo.ApplyModifiedPropertiesWithoutUndo();
+            log.AppendLine($"Interaction: PlayerInteractor on Player (camera {viewCam.name}, context Chapter0HudPresenter, prompt InteractPromptView)");
+
             // 6. 개발용 도구(커서 잠금, 챕터 0 검수 키·진단 표시). 진단 도구는 Editor·Development Build에서만 동작한다.
             var dev = new GameObject("DevTools");
             dev.AddComponent<DevCursorLock>();
@@ -210,6 +225,7 @@ namespace AlicesLastHope.Editor
             PlayerPrototypeBuilder.SetRef(devFlow, "recovery", recovery);
             PlayerPrototypeBuilder.SetRef(devFlow, "reader", reader);
             PlayerPrototypeBuilder.SetRef(devFlow, "dialogueRunner", runner);
+            PlayerPrototypeBuilder.SetRef(devFlow, "interactor", interactor);
             PlayerPrototypeBuilder.SetRef(devFlow, "cutsceneSample", AssetDatabase.LoadAssetAtPath<AlicesLastHope.Dialogue.DialogueSequence>(DialogueUiBuilder.CutsceneSamplePath));
             PlayerPrototypeBuilder.SetRef(devFlow, "gameplaySample", AssetDatabase.LoadAssetAtPath<AlicesLastHope.Dialogue.DialogueSequence>(DialogueUiBuilder.GameplaySamplePath));
 

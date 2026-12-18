@@ -1,3 +1,4 @@
+using AlicesLastHope.Interaction;
 using AlicesLastHope.UI;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -14,9 +15,11 @@ namespace AlicesLastHope.GameFlow
     /// 현재 목표를 다시 3초 표시한다. 제한이 풀려도 이전 목표를 자동으로 다시 보이지 않는다. 제한 중에 바뀐 새 목표는 보류했다가(최신 하나) 풀린 뒤 보인다.
     /// 제한 중 T는 저장하지 않고, 제한을 지나 누르고 있던 T와 해제 프레임의 T는 무시한다(떼고 다시 눌러야 함).</para>
     /// <para>튜토리얼: 완료 전에는 자유 조작 중 항상 보이고, 완료되면 짧게 페이드 아웃한 뒤 다시 나오지 않는다. 재시작은 새 진행 상태로 처음부터.</para>
+    /// <para>공통 상호작용 연결(5단계, DD-062): <see cref="IInteractionContext"/>로 같은 자유 조작 조건을 <see cref="PlayerInteractor"/>에 알려 주고,
+    /// 최초 상호작용 튜토리얼 상태(<see cref="Chapter0MeadowProgress.InteractTutorialDone"/>)를 읽고 바꾼다. 목표·이동 튜토리얼 동작은 바뀌지 않는다.</para>
     /// </summary>
     [DisallowMultipleComponent]
-    public sealed class Chapter0HudPresenter : MonoBehaviour
+    public sealed class Chapter0HudPresenter : MonoBehaviour, IInteractionContext
     {
         public const string ShowObjectiveActionPath = "Player/ShowObjective";
 
@@ -49,6 +52,25 @@ namespace AlicesLastHope.GameFlow
         /// <summary>이번 프레임 기준 자유 조작(표시 가능) 상태인지.</summary>
         public bool CanShowHud => EvaluateCanShow();
         public float TutorialAlpha => tutorialAlpha;
+
+        /// <summary>상호작용 안내·입력 허용(5단계): 목표·튜토리얼과 같은 자유 조작 조건.</summary>
+        public bool CanInteract => isActiveAndEnabled && EvaluateCanShow();
+        /// <summary>최초 상호작용 성공 전이면 안내 아래 튜토리얼 문구를 보인다.</summary>
+        public bool ShowFirstUseTutorial
+        {
+            get
+            {
+                var progress = director != null ? director.Progress : null;
+                return progress != null && !progress.InteractTutorialDone;
+            }
+        }
+
+        /// <summary>대상이 수락한 상호작용 뒤 최초 튜토리얼을 완료한다(재시작 시 새 진행 상태로 초기화).</summary>
+        public void NotifyInteractionSucceeded(Interactable target)
+        {
+            var progress = director != null ? director.Progress : null;
+            progress?.MarkInteractTutorialDone();
+        }
         ObjectiveHudTuning Tuning => tuning != null ? tuning : runtimeTuning ??= ObjectiveHudTuning.CreateDefault();
         GameplayInputGate Gate => director != null ? director.InputGate : null;
 

@@ -50,14 +50,28 @@ namespace AlicesLastHope.Tests.EditMode
             Assert.That(asset.FindActionMap("UI", true).id.ToString(), Is.EqualTo("272f6d14-89ba-496f-b7ff-215263d3219f"));
             CollectionAssert.AreEqual(
                 new[] { "Move", "Look", "Attack", "Interact", "Crouch", "Jump", "Previous", "Next", "Sprint", "RecenterCamera", "SwitchTarget", "ShowObjective" },
-                player.actions.Select(a => a.name).ToArray(), "only Player/ShowObjective (T) is added in step 4; no F interaction yet (later steps)");
+                player.actions.Select(a => a.name).ToArray(), "only Player/ShowObjective (T) is added in step 4; step 5 reuses Player/Interact for F (no new action)");
             var jump = player.FindAction("Jump", true);
             Assert.That(jump.id.ToString(), Is.EqualTo("f1ba0d36-48eb-4cd5-b651-1c94a6531f70"));
             Assert.That(jump.bindings.Select(b => b.path), Does.Contain("<Keyboard>/space"));
+            // 5단계(DD-060): 기존 Player/Interact를 F 한 번 누름으로 바꿨다. E→F(같은 바인딩 ID), Hold 제거, Button·게임패드 north·ID 유지.
             var interact = player.FindAction("Interact", true);
-            Assert.That(interact.interactions, Does.Contain("Hold"));
-            Assert.That(interact.bindings.Select(b => b.path), Does.Contain("<Keyboard>/e"));
-            Assert.That(interact.bindings.Select(b => b.path), Has.None.EqualTo("<Keyboard>/f"));
+            Assert.That(interact.id.ToString(), Is.EqualTo("852140f2-7766-474d-8707-702459ba45f3"));
+            Assert.That(interact.type, Is.EqualTo(InputActionType.Button));
+            Assert.That(interact.expectedControlType, Is.EqualTo("Button"));
+            Assert.That(interact.interactions, Is.Empty, "no Hold: a single press interacts");
+            Assert.That(interact.bindings.Select(b => b.path), Does.Contain("<Keyboard>/f"));
+            Assert.That(interact.bindings.Select(b => b.path), Has.None.EqualTo("<Keyboard>/e"));
+            Assert.That(interact.bindings.All(b => string.IsNullOrEmpty(b.interactions)), Is.True, "no binding-level interactions");
+            var keyF = interact.bindings.Single(b => b.path == "<Keyboard>/f");
+            Assert.That(keyF.id.ToString(), Is.EqualTo("1c04ea5f-b012-41d1-a6f7-02e963b52893"), "keyboard binding keeps its ID");
+            Assert.That(keyF.groups, Is.EqualTo("Keyboard&Mouse"));
+            var north = interact.bindings.Single(b => b.path == "<Gamepad>/buttonNorth");
+            Assert.That(north.id.ToString(), Is.EqualTo("b3f66d0b-7751-423f-908b-a11c5bd95930"));
+            Assert.That(north.groups, Is.EqualTo("Gamepad"));
+            Assert.That(interact.bindings.Count, Is.EqualTo(2));
+            // F는 다른 Player 액션에 묶여 있지 않다(F 중복 없음).
+            Assert.That(player.actions.Where(a => a != interact).SelectMany(a => a.bindings).Select(b => b.path), Has.None.EqualTo("<Keyboard>/f"));
             CollectionAssert.AreEqual(new[] { "Keyboard&Mouse", "Gamepad", "Touch", "Joystick", "XR" }, asset.controlSchemes.Select(s => s.name).ToArray());
         }
 
