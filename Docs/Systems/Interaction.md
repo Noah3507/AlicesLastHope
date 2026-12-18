@@ -110,6 +110,10 @@
 - 토끼굴 대상은 `requireCameraAim = false`, `requireLineOfSight = false`, 반지름 3m, 높이 3m로 6단계에서 `RabbitHole_Spot`에 배치한다(T-08).
 - 방향 무관 정책은 개발 검수 세트의 F 대상으로 미리 확인한다.
 - 문구는 "토끼굴 들어가기"를 추천하며 확정 전이다(Q-077).
+- **6단계 실제 배치(2026-12-19, DD-069)**: 빌더가 `GameFlow/RabbitHoleInteraction`을 `RabbitHole_Spot` 위치에 만든다. 문구 "토끼굴 들어가기"(Q-077 임시), 반지름 3.0m, heightBelow 0.5 / heightAbove 2.5(실측 접근 지면 +0.19~+0.84m), 조준·가시선 조건 없음.
+- **처리기 등록과 활성 규칙**: 씬 저장값은 `interactable` 꺼짐이다(처리기 없는 대상은 요청을 수락하기 때문). `Chapter0RabbitHoleEntry`가 OnEnable에서 `RequestHandler = TryBegin`을 등록한 뒤 Idle이고 참조가 유효하며 로드 요청 중이 아닐 때만 켠다. OnDisable·OnDestroy는 대상을 끄고 자기 처리기를 해제한다.
+- **singleUse 대신 연출 제어**: `singleUse`는 끄고, 수락하면 연출이 대상을 끄며, 비정상 종료 복원 뒤 같은 씬에서 다시 켜 재시도를 허용한다(`ResetUsed()`는 운영 경로에 쓰지 않음). 진행 중 F 연타·길게 누르기는 대상 요청 1회로 끝난다(꺼진 대상 + 입력 제한).
+- 수락 뒤 처리(성공 이벤트, 최초 튜토리얼 완료, 안내 숨김)는 기존 `Interactable`·`PlayerInteractor`·`Chapter0HudPresenter`가 그대로 한다. 새 F 입력 처리기·HUD는 만들지 않았다.
 
 ## 개발 검수 세트(Ctrl+Shift+F10)
 

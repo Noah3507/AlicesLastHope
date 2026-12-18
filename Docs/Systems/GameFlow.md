@@ -417,3 +417,52 @@ Editor 실행(`BatchMode: 0`) 결과다. 사용자 직접 플레이 검수 전�
 | 초원 맵 밖 낙하 | 1.32초 뒤 안전 위치(스폰)로 복구 |
 | 재시작 | 0.04초. 로드 실패 시 입력 제한이 풀린다 |
 | Q-030 시작 위치 | (38.58, 2.05, -0.99), 방향 264.9도. 토끼굴 방향과 0.0도 차이, 토끼굴 72.7m, 마을 입구 18.6m. 가장 가까운 나무 "Spon tree" 6.2m(캐노피 13.8m), 해 고도 48.6도에서 앨리스가 그늘 안에 있다. 스폰은 바꾸지 않았다 |
+
+## 숲 진입·토끼굴 진입 (6단계, DD-068~DD-071)
+
+### 숲 진입 대사 (`Chapter0ForestEntryTrigger`, `GameFlow`)
+
+- 참조: 디렉터, 플레이어 루트, `Forest_DarkVolume`(같은 GameObject의 Collider를 Awake·Configure에서 모음), `DialogueRunner`, `Chapter0_Forest`(C0-FOREST), `Chapter0RabbitHoleEntry`. 값: `entryDistanceOffset` 0(Q-082), `retryDelaySeconds` 1.
+- Update(기본 실행 순서) 확인 순서: ① `ForestLineDone`이면 아무것도 하지 않음(거리도 재지 않음) → ② 최근접 거리 갱신(진단) → ③ 디렉터 활성·`HasGameplayStarted`, 재시작·로드 요청 아님, 게이트 제한 없음, 토끼굴 연출 실행 중 아님(`IsRunning`: Idle·Aborted만 허용) → ④ 대사 재생 중이면 대기 → ⑤ 재시도 대기 → ⑥ 거리 ≤ blendDistance + offset이면 `Play(forest, Gameplay)`.
+- 기록: Play true 또는 Play 안에서 종료 콜백이 오면 즉시 `MarkForestLineDone`. 거부면 기록 없이 1초 뒤 재시도(경고 1회).
+- 요청서의 "토끼굴 연출이 Idle" 조건은 `!IsRunning`으로 구현했다. Aborted(비활성화·파괴로 중단된 연출)는 소유권을 이미 모두 풀었으므로 숲 대사를 막지 않는다.
+- 같은 프레임 F 수락: `PlayerInteractor`(−90)가 먼저 실행돼 토끼굴 연출이 게이트를 잡으므로 숲 트리거는 시작하지 않는다. 숲 대사 중 F 수락은 그 대사를 즉시 Interrupt한다(DD-037).
+
+### 토끼굴 진입 연출 (`Chapter0RabbitHoleEntry`, `GameFlow`)
+
+상태: `Idle` → (F 수락) `Dialogue` 또는 수락 때 진행 중인 복구가 있으면 `WaitingInitialRecovery` → `Dialogue` → `WaitingBlackout` → `Holding` → `TransitionPending` → (씬 언로드로 `Aborted`). 비정상이면 어느 단계에서든 `Restoring` → `Idle`(Result `Abnormal`). 비활성화·파괴는 `Aborted`(다시 켜지면 `Idle`). 결과: `None`, `TransitionRequested`, `Abnormal`, `Aborted`.
+
+이벤트 순서(실제 코드):
+
+1. **F 수락(동기, `Interactable.RequestHandler = TryBegin`)**: 검사(Idle, 활성, 디렉터 활성·게임플레이 시작·재시작/로드 아님, 실행기·시퀀스·페이더·게이트 있음; `RabbitHoleEntered` 값으로는 거절하지 않음) → 세대 +1, `Dialogue`, 대상 끔 → `FallRecovery.Suspend(this)` → `GameplayInputGate.Block(this)` → 재검사 → 락온 해제 → 재검사 → 게임플레이 대사 재생 중이면 `Interrupt` → 재검사 → 코루틴 시작 → true. 이어서 `Interactable`이 성공 이벤트를 보내고 `PlayerInteractor`가 최초 상호작용 튜토리얼을 완료한다. 예외는 자기 소유권을 되돌리고 false(밖으로 던지지 않음).
+2. **다음 프레임**: 진행 중인 복구가 있으면 끝날 때까지 대기(복구 화면 보존).
+3. `LineStarted` 구독 → `Play(C0-RABBITHOLE, Cutscene)`. 성공이고 아직 끝나지 않았으며 그 시퀀스가 현재 컷신이면 `GateToken`을 자기 재생 식별자로 저장.
+4. **RH-02 시작**: 자기 재생·현재 세대·시퀀스·인덱스·줄 ID가 맞으면 한 번만 `FadeOut(1.0초)`(D-3). 매 프레임 `LineIndex`로 놓친 시작을 보조 확인한다. 외부 복구가 화면을 맡고 있으면 덮어쓰지 않는다.
+5. 대사 종료 이유가 Completed가 아니거나 RH-02 암전이 시작되지 않았으면 비정상.
+6. `WaitingBlackout`: 자기 암전 완료 대기(Completed이고 여전히 현재 요청, 페이더 활성이어야 함).
+7. `Holding`: unscaled 3.0초. 대사 정상 종료와 암전 완료가 모두 끝난 뒤부터 센다. 매 프레임 암전 유지·복구 없음 확인.
+8. `TransitionPending`: `director.RequestRabbitHoleTransition()`. false면 복원. true면 `Result = TransitionRequested`, 매 프레임 재시작·로드 중인지 확인하고, `IsLoadRequested`를 처음 본 프레임에 `MarkRabbitHoleEntered()` 한 번. 로드 전에 재시작이 끝나면(실패·취소) 복원. 게이트·복구 중지·암전은 씬이 바뀔 때까지 유지한다.
+9. 씬 언로드: `OnDisable`·`OnDestroy` → Abort가 조용히 정리.
+
+소유권:
+
+| 자원 | 획득 | 정상 진행 중 | 비정상 복원(Restoring) | 중단(Abort) |
+| --- | --- | --- | --- | --- |
+| 입력 제한(`GameplayInputGate`, 소유자 = 연출) | 수락 즉시 | 씬 전환까지 유지 | 마지막 외부 호출로 `Unblock(this)` | `Unblock(this)` |
+| 자동 복구 중지(`FallRecovery.Suspend`) | 수락 즉시 | 유지 | `Resume(this)`(입력 해제 직전) | `Resume(this)` |
+| 컷신 대사(자기 `GateToken`) | 다음 프레임 Play | 끝까지 재생 | 아직 자기 재생이면 `Interrupt` | 자기 재생이면 `Interrupt`(콜백은 세대로 무시) |
+| 암전(`Blackout` 핸들) | RH-02 시작 | 전환까지 유지 | 아직 현재 요청이면 `ReleaseIfCurrent(fadeInSeconds)` | `ReleaseIfCurrent(0)` |
+| 복원 페이드(`RestoreHandle`) | 복원 중 | — | 완료 대기, 취소인데 현재면 즉시 투명 | `ReleaseIfCurrent(0)` |
+| 토끼굴 대상 활성 | 처리기 등록 뒤 Idle에서 켬 | 수락 때 끔 | 같은 씬에서 유효하면 다시 켬(재시도) | 끔(처리기도 해제) |
+| 진행 기록 `RabbitHoleEntered` | 실제 로드 요청을 본 시점 1회 | — | 바꾸지 않음 | 바꾸지 않음 |
+
+다른 소유자의 입력 제한·복구 중지·대사·페이드는 해제하지 않는다. 비정상 복원·중단 뒤 같은 씬이면 새 F 요청으로 다시 시도할 수 있다(게이트 해제 가드로 누르고 있던 F는 무시).
+
+### 7단계 연결 지점 (`Chapter0Director.RequestRabbitHoleTransition`, DD-071)
+
+현재(6단계 임시 D-1): 이미 재시작 중이거나 로드를 요청했으면 true, 그 밖에는 `RequestRestart(Keep)` 결과. 7단계에서는 이 메서드 안을 거인의 방 로드로 바꾼다. 연출이 기대하는 계약은 그대로다: true = 스테이지를 떠나는 중이며 곧 `IsRestarting` 또는 `IsLoadRequested`가 참이다(로드 요청 시점에 진입 기록), false = 거절(연출이 화면·입력을 복원하고 재시도 허용). 로드 전에 떠나는 상태가 풀리면 연출은 실패로 보고 복원한다.
+
+### 개발 도구 (`DevChapter0Tools`, 새 키 없음)
+
+- 오프닝 보호(Ctrl+F6·F7 맵 밖 낙하, Ctrl+F10·F11 샘플 대사 무시, 대기 중인 지연 샘플 취소)를 토끼굴 연출 실행 중에도 같게 적용한다(진단 표시에 "rabbit hole sequence running"). 재시작 키(Ctrl+F5, Ctrl+Shift+F5, Ctrl+Shift+F9)는 허용한다.
+- Ctrl+F1 진단 표시에 숲(거리/경계/완료/시도/문제)과 토끼굴(상태/결과/문제) 두 줄을 추가했다.

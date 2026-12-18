@@ -300,3 +300,12 @@ ChatGPT와 일반 Claude 채팅에서 최신 수정 커밋을 각각 독립 검�
 | Q-067 연출과 진행 중 복구의 충돌 정책 | 3단계에서 A안 결정(DD-050), 7단계도 같은 규칙 |
 | Q-068 실제 음성 종료 후 1초 보장(PR #15 후속 N-3) | 실제 음성 연결 단계. 3단계는 질문 등록만 했고 런타임을 바꾸지 않았다 |
 | DD-043·DD-044 | 사용자 승인과 일치, 유지 |
+
+## 숲·토끼굴 대사 데이터 (챕터 0 6단계, DD-068·DD-070·DD-072)
+
+- `Assets/_Game/Data/Dialogue/Chapter0_Forest.asset`: sequenceId `C0-FOREST`, 기본 방식 Gameplay, 줄 `C0-FR-01`(앨리스, 자동, 안내 없음, 음성 없음). 표시 "어디로 도망간 거야…", 원문 `앨리스: 어디로 도망간거야…(자동)`.
+- `Assets/_Game/Data/Dialogue/Chapter0_RabbitHole.asset`: sequenceId `C0-RABBITHOLE`, 기본 방식 Cutscene, 줄 `C0-RH-01` "여기로 도망간 건가…?", `C0-RH-02` "어, 어어… 으아아아악!"(원문은 `originalText`에 그대로). RH-02 시작이 페이드 아웃 신호다(DD-070).
+- 생성: `Chapter0OpeningDataBuilder`가 오프닝과 함께 두 시퀀스를 만든다(메뉴·`BuildFromCommandLine`, 같은 경로·GUID를 갱신하는 멱등 빌드).
+- 오프닝 표시 문장 15줄을 사용자 승인 문구로 교정했다(DD-072, 전후 표는 [Chapter0_Spec 4.4](../Story/Chapter0_Spec.md)). 재생 시간은 글자 수에 따라 달라질 수 있다(타이핑 속도·자동 대기 규칙은 그대로).
+- **소유 식별**: 컷신 재생은 Play 직후의 `GateToken`(재생마다 새 객체)으로 자기 재생을 식별한다(토끼굴 연출, 오프닝과 같은 규칙). 게임플레이 재생은 토큰이 null이므로 숲 트리거는 종료 콜백과 `CurrentSequence`·`CurrentMode`로 식별하고, 완료 기록은 재생 수락 시점에 끝내 이후 식별이 필요 없게 했다.
+- 숲 대사(게임플레이) 중 토끼굴 F 수락은 `Interrupt`로 숲 대사를 즉시 끝낸다(음성 포함, DD-037). 토끼굴 대사(컷신) 중에는 진행 입력이 없고(자동 줄) 일반 HUD는 숨는다(DD-066). 대화창은 페이더 위에 그려져 비명이 검은 화면 위에 보이고, 대사가 끝나면 3초 동안 순수한 검은 화면이 된다.
