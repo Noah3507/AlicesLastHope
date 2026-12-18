@@ -25,6 +25,8 @@ namespace AlicesLastHope.Dev
     /// 세션 변경은 디렉터가 실제 씬 로드 요청이 시작될 때만 적용하므로 거부·중복·실패·취소에서는 세션이 바뀌지 않는다.
     /// 5단계 상호작용 검수: Ctrl+Shift+F10 검수 세트 생성(<see cref="DevInteractionTestSet"/>, 다시 누르면 지우고 다시 만듦). Shift가 눌려 있으면 Ctrl+F10 컷신 샘플은 실행하지 않는다
     /// (같은 입력으로 두 기능이 함께 실행되지 않음). 오프닝·입력 제한·낙하 복구·재시작 중, 게임플레이 시작 전에는 생성을 거부한다.
+    /// 6단계 토끼굴 연출 보호: 오프닝 보호(Ctrl+F6/F7·F10/F11 무시, 예약된 지연 샘플 버림)를 토끼굴 진입 연출이 진행 중일 때도 똑같이 적용한다.
+    /// Ctrl+F5·Ctrl+Shift+F5·Ctrl+Shift+F9 재시작은 허용한다. 새 개발 키는 추가하지 않았다. 진단 표시에 숲·토끼굴 줄을 더했다.
     /// </summary>
     public sealed class DevChapter0Tools : MonoBehaviour
     {
@@ -34,6 +36,8 @@ namespace AlicesLastHope.Dev
         [SerializeField] DialogueRunner dialogueRunner;
         [Tooltip("상호작용 검수 세트(Ctrl+Shift+F10)와 진단 표시에 쓰는 플레이어 상호작용.")]
         [SerializeField] PlayerInteractor interactor;
+        [Tooltip("숲 진입 대사 판정(진단 표시용).")]
+        [SerializeField] Chapter0ForestEntryTrigger forestTrigger;
         [Tooltip("개발 검수용 컷신 샘플(C0-OP-01~04).")]
         [SerializeField] DialogueSequence cutsceneSample;
         [Tooltip("개발 검수용 게임플레이 샘플(C0-FR-01).")]
@@ -85,13 +89,17 @@ namespace AlicesLastHope.Dev
 
         /// <summary>오프닝이 준비부터 종료 처리까지 진행 중인지(개발 기능 일부를 막는다).</summary>
         public bool OpeningActive => director != null && director.Opening != null && director.Opening.IsRunning;
+        /// <summary>토끼굴 진입 연출이 수락부터 종료 처리까지 진행 중인지(6단계, 오프닝과 같은 개발 기능을 막는다).</summary>
+        public bool RabbitHoleActive => director != null && director.RabbitHoleEntry != null && director.RabbitHoleEntry.IsRunning;
+        /// <summary>보호 대상 연출(오프닝·토끼굴)이 진행 중인지. 막힌 이유 문구.</summary>
+        string ProtectedReason => OpeningActive ? "opening running" : RabbitHoleActive ? "rabbit hole sequence running" : null;
 
         void Update()
         {
-            if (pendingSample != null && OpeningActive)
+            if (pendingSample != null && ProtectedReason != null)
             {
-                // 예약된 지연 샘플은 오프닝 대사를 교체하지 않고, 오프닝이 끝난 뒤 갑자기 실행되지도 않도록 버린다.
-                lastAction = $"{pendingSample.sequenceId} delayed start dropped (opening running)";
+                // 예약된 지연 샘플은 오프닝·토끼굴 대사를 교체하지 않고, 연출이 끝난 뒤 갑자기 실행되지도 않도록 버린다.
+                lastAction = $"{pendingSample.sequenceId} delayed start dropped ({ProtectedReason})";
                 pendingSample = null;
             }
             if (pendingSample != null && Time.unscaledTime >= pendingTime)
@@ -140,7 +148,7 @@ namespace AlicesLastHope.Dev
                 !Debug.isDebugBuild ? "development builds only" :
                 interactor == null ? "no PlayerInteractor" :
                 director == null ? "no director" :
-                OpeningActive ? "opening running" :
+                ProtectedReason != null ? ProtectedReason :
                 !director.HasGameplayStarted ? "gameplay not started" :
                 director.IsRestarting || director.IsLoadRequested ? "restarting" :
                 Gate != null && Gate.IsBlocked ? "input blocked" :
@@ -153,7 +161,7 @@ namespace AlicesLastHope.Dev
 
         void RequestSample(DialogueSequence sample)
         {
-            if (OpeningActive) { lastAction = "dialogue sample ignored (opening running)"; return; }
+            if (ProtectedReason != null) { lastAction = $"dialogue sample ignored ({ProtectedReason})"; return; }
             if (sample == null || dialogueRunner == null) { lastAction = "dialogue sample not configured"; return; }
             if (!delayedStart) { PlaySample(sample); return; }
             pendingSample = sample;
@@ -164,7 +172,7 @@ namespace AlicesLastHope.Dev
         void PlaySample(DialogueSequence sample)
         {
             if (dialogueRunner == null || sample == null) return;
-            if (OpeningActive) { lastAction = $"{sample.sequenceId} ignored (opening running)"; return; }
+            if (ProtectedReason != null) { lastAction = $"{sample.sequenceId} ignored ({ProtectedReason})"; return; }
             bool ok = dialogueRunner.Play(sample, sample.defaultMode, reason => lastAction = $"{sample.sequenceId} ended: {reason}");
             lastAction = ok ? $"{sample.sequenceId} playing ({sample.defaultMode})" : $"{sample.sequenceId} rejected: {dialogueRunner.LastError}";
         }
@@ -213,7 +221,7 @@ namespace AlicesLastHope.Dev
         /// <summary>플레이어를 맵 밖 허공(아래에 아무 콜라이더도 없는 곳)으로 옮겨 떨어뜨린다. height = 현재 높이에서 더할 높이.</summary>
         void DropOffMap(float height)
         {
-            if (OpeningActive) { lastAction = "fall off map ignored (opening running: auto recovery is suspended)"; return; }
+            if (ProtectedReason != null) { lastAction = $"fall off map ignored ({ProtectedReason}: auto recovery is suspended)"; return; }
             if (recovery == null || recovery.Player == null) return;
             var player = recovery.Player;
             Vector3 origin = player.transform.position;
@@ -241,6 +249,22 @@ namespace AlicesLastHope.Dev
             return $"Start mode: {director.StartMode}   Opening: {state}   GameplayStarted: {director.HasGameplayStarted}{(director.IsGameplayStartPending ? " (pending)" : "")}\n";
         }
 
+        string ForestAndRabbitHoleLines()
+        {
+            string text = "";
+            if (forestTrigger != null)
+            {
+                bool done = forestTrigger.IsDone;
+                string dist = float.IsInfinity(forestTrigger.CurrentDistance) ? "-" : forestTrigger.CurrentDistance.ToString("F1");
+                text += $"Forest line: distance {dist} m / threshold {forestTrigger.EntryThreshold:F1} m   done: {done}   attempts {forestTrigger.PlayAttempts}" +
+                        $"{(forestTrigger.LastIssue != null ? "   issue: " + forestTrigger.LastIssue : "")}\n";
+            }
+            var rabbit = director != null ? director.RabbitHoleEntry : null;
+            if (rabbit != null)
+                text += $"Rabbit hole: {rabbit.State}   result {rabbit.Result}{(rabbit.LastIssue != null ? "   issue: " + rabbit.LastIssue : "")}\n";
+            return text;
+        }
+
         void OnGUI()
         {
             if (!showOverlay) return;
@@ -253,6 +277,7 @@ namespace AlicesLastHope.Dev
                 $"Jump suppressed until Space released: {(reader != null && reader.JumpSuppressed ? "YES" : "no")}\n" +
                 $"OpeningSeen (session): {GameSessionState.OpeningSeen}   Restarting: {(director != null && director.IsRestarting)}\n" +
                 OpeningLine() +
+                ForestAndRabbitHoleLines() +
                 $"Progress: {(progress != null ? progress.ToString() : "-")}\n";
             if (recovery != null)
             {
@@ -284,7 +309,7 @@ namespace AlicesLastHope.Dev
                 "Ctrl+F2/F3 block A/B · F5 restart · F6 fall off map · F7 high fall · F8 suspend recovery · F9 set progress\n" +
                 "Ctrl+F10 cutscene sample · F11 gameplay sample · F12 delayed start · Ctrl+Shift+F10 interaction test set\n" +
                 "Ctrl+Shift+F5 new game restart (replay opening) · Ctrl+Shift+F9 mark opening seen + restart (skip opening)\n" +
-                "During the opening: Ctrl+F6/F7/F10/F11 are ignored";
+                "During the opening and the rabbit hole sequence: Ctrl+F6/F7/F10/F11 are ignored";
             var size = style.CalcSize(new GUIContent(text));
             // 대사창(화면 아래 가운데)을 가리지 않도록 왼쪽 위에 그린다.
             GUI.Box(new Rect(10f, 10f, size.x + 8f, size.y), text, style);

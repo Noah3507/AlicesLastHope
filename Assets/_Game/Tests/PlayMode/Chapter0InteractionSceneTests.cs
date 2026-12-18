@@ -260,7 +260,10 @@ namespace AlicesLastHope.Tests.PlayMode
             yield return LoadToFreeControl();
             var scene = SceneManager.GetActiveScene();
             Assert.That(AllInScene<PlayerInteractor>(scene).Count, Is.EqualTo(1));
-            Assert.That(AllInScene<Interactable>(scene), Is.Empty, "no interaction target is placed in the meadow in step 5 (rabbit hole later)");
+            // 6단계: 토끼굴 대상 하나만 배치된다(GameFlow/RabbitHoleInteraction). 그 밖의 상호작용 대상은 없다.
+            var placed = AllInScene<Interactable>(scene);
+            Assert.That(placed.Count, Is.EqualTo(1), "only the rabbit hole target is placed in the meadow (step 6)");
+            Assert.That(placed[0].name, Is.EqualTo("RabbitHoleInteraction"));
             Assert.That(AllInScene<DevInteractionTestSet>(scene), Is.Empty, "dev set is runtime-only");
             Assert.That(AllInScene<InteractPromptView>(scene).Count, Is.EqualTo(1));
             Assert.That(interactor.PromptView, Is.SameAs(view));
@@ -565,7 +568,10 @@ namespace AlicesLastHope.Tests.PlayMode
             Assert.That(runner.IsPlaying, Is.False, "Ctrl+Shift+F10 does not start the cutscene sample");
             var set = DevInteractionTestSet.Current;
             Assert.That(set.Entries.Count, Is.EqualTo(6));
-            Assert.That(Interactable.Active.Count, Is.EqualTo(6));
+            // 6단계: 씬에 실제 토끼굴 대상(GameFlow/RabbitHoleInteraction) 하나가 함께 활성이다(검수 세트 6 + 토끼굴 1).
+            Assert.That(Interactable.Active.Count(t => t.transform.IsChildOf(set.transform)), Is.EqualTo(6));
+            Assert.That(Interactable.Active.Where(t => !t.transform.IsChildOf(set.transform)).Select(t => t.name).ToArray(),
+                Is.EqualTo(new[] { "RabbitHoleInteraction" }), "only the scene rabbit hole target besides the test set");
             Assert.That(set.Entries.Select(e => e.target.PromptText).Distinct().Count(), Is.EqualTo(6), "distinct text per target");
             Assert.That(set.Find("A_SingleUse").target.SingleUse, Is.True);
             Assert.That(set.Find("B_Door").target.SingleUse, Is.False);
@@ -590,7 +596,8 @@ namespace AlicesLastHope.Tests.PlayMode
             yield return null; // 이전 세트 Destroy 반영
             Assert.That(set == null, Is.True, "repeat press replaces the old set");
             Assert.That(Object.FindObjectsByType<DevInteractionTestSet>(FindObjectsSortMode.None).Length, Is.EqualTo(1));
-            Assert.That(Interactable.Active.Count, Is.EqualTo(6), "no duplicate targets");
+            Assert.That(Interactable.Active.Count(t => t.name != "RabbitHoleInteraction"), Is.EqualTo(6), "no duplicate targets");
+            Assert.That(Interactable.Active.Count, Is.EqualTo(7), "test set 6 + scene rabbit hole target 1");
 
             yield return Tap(Key.LeftCtrl, Key.F2); // 개발 입력 제한 A
             Assert.That(gate.IsBlocked, Is.True);
