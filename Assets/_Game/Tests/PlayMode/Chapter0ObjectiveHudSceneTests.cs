@@ -310,8 +310,16 @@ namespace AlicesLastHope.Tests.PlayMode
                 var so = new SerializedObject(mb);
                 var it = so.GetIterator();
                 while (it.NextVisible(true))
-                    if (it.propertyType == SerializedPropertyType.ObjectReference && it.name != "m_Script")
-                        Assert.That(it.objectReferenceValue, Is.Not.Null, $"{mb.GetType().Name}.{it.name}");
+                {
+                    if (it.propertyType != SerializedPropertyType.ObjectReference || it.name == "m_Script") continue;
+                    // 스테이지 알림 표시(7-2, DD-077)는 거인의 방 전용 선택 참조다. 초원에는 알림이 없으므로 비어 있어야 한다.
+                    if (mb == presenter && it.name == "noticeView")
+                    {
+                        Assert.That(it.objectReferenceValue, Is.Null, "meadow has no stage notice view (Giant Room only)");
+                        continue;
+                    }
+                    Assert.That(it.objectReferenceValue, Is.Not.Null, $"{mb.GetType().Name}.{it.name}");
+                }
             }
         }
 

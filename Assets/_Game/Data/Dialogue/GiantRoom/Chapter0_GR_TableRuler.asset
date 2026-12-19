@@ -1,0 +1,29 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d2195e44fd3c26f43b9a431cb974bbfd, type: 3}
+  m_Name: Chapter0_GR_TableRuler
+  m_EditorClassIdentifier: AlicesLastHope.Runtime::AlicesLastHope.Dialogue.DialogueSequence
+  sequenceId: C0-GR-TABLE-RULER
+  defaultMode: 1
+  developmentOnly: 0
+  lines:
+  - id: C0-GR-TABLE-RULER-01
+    speakerDisplayName: "\uC568\uB9AC\uC2A4"
+    originalText: "\uC568\uB9AC\uC2A4: \uC544\uAE4C \uCC59\uAE34 \uC790\uB85C \uAC74\uB110
+      \uC218 \uC788\uC744 \uAC83 \uAC19\uC544. (\uC790\uB3D9)"
+    displayText: "\uC544\uAE4C \uCC59\uAE34 \uC790\uB85C \uAC74\uB110 \uC218 \uC788\uC744
+      \uAC83 \uAC19\uC544."
+    mode: 1
+    voiceClip: {fileID: 0}
+    showAdvanceHint: 0
+    directionNote: "\uBD84\uAE30 \uD569\uB958: \uC6D0\uD615 \uD0C1\uC790 \uC55E(\uC790
+      \uC788\uC74C) \uB300\uC0AC + \uC0C1\uD638\uC791\uC6A9 \uD0A4 \uD45C\uC2DC"

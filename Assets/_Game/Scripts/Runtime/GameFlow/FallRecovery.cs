@@ -91,6 +91,13 @@ namespace AlicesLastHope.GameFlow
         }
 
         public void SetHazards(params Transform[] centers) => hazardCenters = centers ?? Array.Empty<Transform>();
+
+        /// <summary>추가 위험 판정(7-2: 침수 뒤 물속). true인 위치는 안전 위치로 기록하지 않고 복구 위치로도 쓰지 않는다.</summary>
+        public Func<Vector3, bool> HazardPredicate { get; set; }
+
+        /// <summary>대체 스폰(안전 위치를 못 쓸 때의 복구 위치)을 바꾼다(7-2: 침수 뒤 바닥 스폰이 물속이 된다).</summary>
+        public void SetSpawnPoint(Transform spawn) => spawnPoint = spawn;
+        public Transform SpawnPoint => spawnPoint;
         public void SetTransition(IFallRecoveryTransition value) => transition = value;
         public IFallRecoveryTransition Transition => transition;
 
@@ -301,6 +308,11 @@ namespace AlicesLastHope.GameFlow
 
         bool InHazard(Vector3 feet)
         {
+            if (HazardPredicate != null)
+            {
+                try { if (HazardPredicate(feet)) return true; }
+                catch (Exception e) { Debug.LogException(e, this); }
+            }
             float r = Settings.hazardExcludeRadius;
             if (r <= 0f || hazardCenters == null) return false;
             for (int i = 0; i < hazardCenters.Length; i++)

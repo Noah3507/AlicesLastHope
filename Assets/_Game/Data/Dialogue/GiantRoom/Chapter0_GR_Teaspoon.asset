@@ -1,0 +1,39 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d2195e44fd3c26f43b9a431cb974bbfd, type: 3}
+  m_Name: Chapter0_GR_Teaspoon
+  m_EditorClassIdentifier: AlicesLastHope.Runtime::AlicesLastHope.Dialogue.DialogueSequence
+  sequenceId: C0-GR-TEASPOON
+  defaultMode: 0
+  developmentOnly: 0
+  lines:
+  - id: C0-GR-TEASPOON-01
+    speakerDisplayName: "\uC568\uB9AC\uC2A4"
+    originalText: "\uC568\uB9AC\uC2A4: \uC774\uAC78\uB85C \uB178\uB97C \uC800\uC5B4\uC11C
+      \uB098\uAC08 \uC218 \uC788\uC744 \uAC83 \uAC19\uC544\u2026. (\uC790\uB3D9)"
+    displayText: "\uC774\uAC78\uB85C \uB178\uB97C \uC800\uC5B4\uC11C \uB098\uAC08
+      \uC218 \uC788\uC744 \uAC83 \uAC19\uC544\u2026"
+    mode: 1
+    voiceClip: {fileID: 0}
+    showAdvanceHint: 0
+    directionNote: "\uD2F0\uC2A4\uD47C F"
+  - id: C0-GR-TEASPOON-02
+    speakerDisplayName: "\uC568\uB9AC\uC2A4"
+    originalText: "\uC568\uB9AC\uC2A4: \uB5A0\uB0B4\uB824\uAC00\uAE30 \uC804\uC5D0
+      \uC5BC\uB978 \uCC59\uAE30\uC790 (\uC790\uB3D9)"
+    displayText: "\uB5A0\uB0B4\uB824\uAC00\uAE30 \uC804\uC5D0 \uC5BC\uB978 \uCC59\uAE30\uC790."
+    mode: 1
+    voiceClip: {fileID: 0}
+    showAdvanceHint: 0
+    directionNote: "\uC774\uD6C4 '\uBB34\uAE30: \uD2F0\uC2A4\uD47C\uC744 \uD68D\uB4DD\uD558\uC600\uC2B5\uB2C8\uB2E4.'
+      3\uCD08. \uB4F1\uC5D0 \uBA54\uACE0 \uACF5\uACA9 \uC2DC \uC190\uC5D0 \uC18C\uD658(\uC804\uD22C
+      \uB2E8\uACC4)"

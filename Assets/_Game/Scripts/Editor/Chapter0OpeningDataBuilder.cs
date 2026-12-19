@@ -24,6 +24,8 @@ namespace AlicesLastHope.Editor
         public const string RabbitHoleSequenceId = "C0-RABBITHOLE";
         /// <summary>토끼굴 연출의 페이드 아웃 시작 줄(비명, T-10).</summary>
         public const string RabbitHoleFadeStartLineId = "C0-RH-02";
+        public const string GiantRoomArrivalPath = DialogueUiBuilder.DialogueDataFolder + "/Chapter0_GiantRoomArrival.asset";
+        public const string GiantRoomArrivalSequenceId = "C0-GR-ARRIVAL";
 
         [MenuItem("Tools/AlicesLastHope/Build Chapter 0 Opening Dialogue")]
         public static void BuildMenu()
@@ -31,8 +33,9 @@ namespace AlicesLastHope.Editor
             Build();
             BuildForest();
             BuildRabbitHole();
+            BuildGiantRoomArrival();
             AssetDatabase.SaveAssets();
-            Debug.Log("[Chapter0OpeningDataBuilder] Built " + OpeningPath + ", " + ForestPath + ", " + RabbitHolePath);
+            Debug.Log("[Chapter0OpeningDataBuilder] Built " + OpeningPath + ", " + ForestPath + ", " + RabbitHolePath + ", " + GiantRoomArrivalPath);
         }
 
         public static void BuildFromCommandLine()
@@ -58,7 +61,10 @@ namespace AlicesLastHope.Editor
         /// <summary>토끼굴 진입 대사(C0-RABBITHOLE, 컷신 방식 2줄, DD-034·T-10). 같은 에셋을 갱신한다.</summary>
         public static DialogueSequence BuildRabbitHole() => BuildSequence(RabbitHolePath, RabbitHoleSequenceId, DialoguePlayMode.Cutscene, CreateRabbitHoleLines());
 
-        static DialogueSequence BuildSequence(string path, string id, DialoguePlayMode mode, List<DialogueLine> lines)
+        /// <summary>거인의 방 도착 대사(C0-GR-ARRIVAL, 컷신 방식 3줄 자동, 7단계 U-12). 같은 에셋을 갱신한다.</summary>
+        public static DialogueSequence BuildGiantRoomArrival() => BuildSequence(GiantRoomArrivalPath, GiantRoomArrivalSequenceId, DialoguePlayMode.Cutscene, CreateGiantRoomArrivalLines());
+
+        internal static DialogueSequence BuildSequence(string path, string id, DialoguePlayMode mode, List<DialogueLine> lines)
         {
             PlayerPrototypeBuilder.EnsureFolder(DialogueUiBuilder.DialogueDataFolder);
             var sequence = AssetDatabase.LoadAssetAtPath<DialogueSequence>(path);
@@ -92,6 +98,20 @@ namespace AlicesLastHope.Editor
                     "여기로 도망간 건가…?", DialogueAdvanceMode.Auto, false, ""),
                 Line(RabbitHoleFadeStartLineId, "앨리스", "앨리스: 어어….으아아ㅏㅏㅏㅏㅏ악! (자동)",
                     "어, 어어… 으아아아악!", DialogueAdvanceMode.Auto, false, ""),
+        };
+
+        /// <summary>
+        /// 거인의 방 도착 3줄(명세 3.1 원문, 표시는 1장 승인 문장 DD-072). 자동·안내 없음·음성 없음.
+        /// 1인칭 눈뜨기·두리번 연출은 아직 없어 연출 메모에만 둔다(임시: 암전에서 페이드 인 뒤 대사, U-12).
+        /// </summary>
+        static List<DialogueLine> CreateGiantRoomArrivalLines() => new()
+        {
+                Line("C0-GR-01", "앨리스", "앨리스: 으으….여긴 어디지? 난 분명 그 녀석을 쫓아왔는데? (자동)",
+                    "으으… 여긴 어디지? 난 분명 그 녀석을 쫓아왔는데?", DialogueAdvanceMode.Auto, false, "푹신한 쿠션 위에 안착하는 사운드 → 1인칭 시점 눈을 뜨는 연출(임시: 페이드 인)"),
+                Line("C0-GR-02", "앨리스", "앨리스: 여기는 왜 이렇게… 방이 크지…? 내가 작아진건가…?(자동)",
+                    "여기는 왜 이렇게… 방이 크지…? 내가 작아진 건가…?", DialogueAdvanceMode.Auto, false, "1인칭 시점으로 앨리스가 두리번 거린다"),
+                Line("C0-GR-03", "앨리스", "앨리스: 우선 이 방을 나가자.(자동)",
+                    "우선 이 방을 나가자.", DialogueAdvanceMode.Auto, false, ""),
         };
 
         /// <summary>19줄. 안내(showAdvanceHint)는 OP-01~04만, 자동은 OP-03·09·10만, 음성은 아직 없다(실제 음성 연결은 이후 단계).</summary>
@@ -137,7 +157,7 @@ namespace AlicesLastHope.Editor
                     "어? 안 돼! 어디 가?", DialogueAdvanceMode.Manual, false, ""),
         };
 
-        static DialogueLine Line(string id, string speaker, string original, string display, DialogueAdvanceMode mode, bool hint, string direction) => new()
+        internal static DialogueLine Line(string id, string speaker, string original, string display, DialogueAdvanceMode mode, bool hint, string direction) => new()
         {
             id = id,
             speakerDisplayName = speaker,

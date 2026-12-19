@@ -135,7 +135,7 @@ namespace AlicesLastHope.Editor
             return created;
         }
 
-        static Sprite LoadSprite(string path)
+        internal static Sprite LoadSprite(string path)
         {
             var sprite = AssetDatabase.LoadAssetAtPath<Sprite>(path);
             if (sprite == null) throw new FileNotFoundException("Sprite not imported", path);
@@ -351,7 +351,7 @@ namespace AlicesLastHope.Editor
             return label;
         }
 
-        static void PlaceCentered(RectTransform rect, Vector2 offsetFromTopCenter, Vector2 size)
+        internal static void PlaceCentered(RectTransform rect, Vector2 offsetFromTopCenter, Vector2 size)
         {
             rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 1f);
             rect.pivot = new Vector2(0.5f, 0.5f);
@@ -359,7 +359,7 @@ namespace AlicesLastHope.Editor
             rect.anchoredPosition = offsetFromTopCenter;
         }
 
-        static RectTransform CreateUi(string name, Transform parent)
+        internal static RectTransform CreateUi(string name, Transform parent)
         {
             var go = new GameObject(name, typeof(RectTransform));
             go.layer = LayerMask.NameToLayer("UI");
@@ -367,7 +367,7 @@ namespace AlicesLastHope.Editor
             return (RectTransform)go.transform;
         }
 
-        static void Stretch(RectTransform rect)
+        internal static void Stretch(RectTransform rect)
         {
             rect.anchorMin = Vector2.zero;
             rect.anchorMax = Vector2.one;
@@ -375,7 +375,7 @@ namespace AlicesLastHope.Editor
             rect.offsetMax = Vector2.zero;
         }
 
-        static TextMeshProUGUI CreateText(string name, Transform parent, UiFontSet fontSet, UiTextRole.Role role, float size, Color color)
+        internal static TextMeshProUGUI CreateText(string name, Transform parent, UiFontSet fontSet, UiTextRole.Role role, float size, Color color)
         {
             var go = CreateUi(name, parent).gameObject;
             var text = go.AddComponent<TextMeshProUGUI>();

@@ -1,0 +1,28 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d2195e44fd3c26f43b9a431cb974bbfd, type: 3}
+  m_Name: Chapter0_GR_DespairCry
+  m_EditorClassIdentifier: AlicesLastHope.Runtime::AlicesLastHope.Dialogue.DialogueSequence
+  sequenceId: C0-GR-DESPAIR-CRY
+  defaultMode: 0
+  developmentOnly: 0
+  lines:
+  - id: C0-GR-DESPAIR-CRY-01
+    speakerDisplayName: "\uC568\uB9AC\uC2A4"
+    originalText: "\uC568\uB9AC\uC2A4: \uC5B4\uB5A1\uD574\u2026. (\uC5C9\uC5C9 \uC6B0\uB294
+      \uC18C\uB9AC)(\uC790\uB3D9)"
+    displayText: "\uC5B4\uB5A1\uD574\u2026"
+    mode: 1
+    voiceClip: {fileID: 0}
+    showAdvanceHint: 0
+    directionNote: "(\uC5C9\uC5C9 \uC6B0\uB294 \uC18C\uB9AC) \uB208\uC774 \uAC10\uAE30\uB294
+      \uC5F0\uCD9C\uACFC \uB3D9\uC2DC\uC5D0 \uC644\uC804 \uC554\uC804"

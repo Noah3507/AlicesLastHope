@@ -13,15 +13,28 @@ namespace AlicesLastHope.GameFlow
         /// <summary>이번 실행에서 오프닝을 끝까지 봤는지. 오프닝 단계(3단계)에서 <see cref="MarkOpeningSeen"/>로 켠다.</summary>
         public static bool OpeningSeen { get; private set; }
 
+        /// <summary>
+        /// 이번 실행에서 거인의 방 도착 연출(GR-01~03)을 끝까지 봤는지(7단계). 같은 거인의 방 스테이지를 다시 시작하면 도착 연출을 생략한다.
+        /// 다음 스테이지 재진입·저장 정책은 미결(7단계 문서)이며 여기서는 세션 범위만 다룬다.
+        /// </summary>
+        public static bool GiantRoomArrivalSeen { get; private set; }
+
+        /// <summary>거인의 방 탈출을 마쳤는지(7-2, 티컵 탈출 확정 시점). 다음 스테이지가 없어 임시 완료 화면만 이 값을 본다(U-9). 새 게임에서 초기화.</summary>
+        public static bool GiantRoomCompleted { get; private set; }
+
         /// <summary>현재 세션 번호. 새 게임마다 1씩 오른다(진단용).</summary>
         public static int SessionSerial { get; private set; }
 
         public static void MarkOpeningSeen() => OpeningSeen = true;
+        public static void MarkGiantRoomArrivalSeen() => GiantRoomArrivalSeen = true;
+        public static void MarkGiantRoomCompleted() => GiantRoomCompleted = true;
 
         /// <summary>앱을 끄지 않고 새 게임을 시작할 때 세션 상태를 처음으로 돌린다.</summary>
         public static void StartNewGame()
         {
             OpeningSeen = false;
+            GiantRoomArrivalSeen = false;
+            GiantRoomCompleted = false;
             SessionSerial++;
         }
 
@@ -32,6 +45,8 @@ namespace AlicesLastHope.GameFlow
         static void ResetOnLaunch()
         {
             OpeningSeen = false;
+            GiantRoomArrivalSeen = false;
+            GiantRoomCompleted = false;
             SessionSerial = 0;
         }
     }

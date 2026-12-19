@@ -1,0 +1,32 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d2195e44fd3c26f43b9a431cb974bbfd, type: 3}
+  m_Name: Chapter0_GR_DoorBig
+  m_EditorClassIdentifier: AlicesLastHope.Runtime::AlicesLastHope.Dialogue.DialogueSequence
+  sequenceId: C0-GR-DOOR-BIG
+  defaultMode: 0
+  developmentOnly: 0
+  lines:
+  - id: C0-GR-DOOR-BIG-01
+    speakerDisplayName: "\uC568\uB9AC\uC2A4"
+    originalText: "\uC568\uB9AC\uC2A4: \uBB38\uACE0\uB9AC\uAC00 \uC800 \uC704\uC5D0
+      \uC788\uC796\uC544? \uC190\uC774 \uB2FF\uC9C8 \uC54A\uC544\u2026. \uB0B4 \uD0A4\uAC00
+      \uAC70\uC778\uCC98\uB7FC \uCEF8\uB2E4\uBA74 \uC88B\uC558\uC744\uD150\uB370..
+      (\uC790\uB3D9)"
+    displayText: "\uBB38\uACE0\uB9AC\uAC00 \uC800 \uC704\uC5D0 \uC788\uC796\uC544?
+      \uC190\uC774 \uB2FF\uC9C8 \uC54A\uC544\u2026 \uB0B4 \uD0A4\uAC00 \uAC70\uC778\uCC98\uB7FC
+      \uCEF8\uB2E4\uBA74 \uC88B\uC558\uC744 \uD150\uB370\u2026"
+    mode: 1
+    voiceClip: {fileID: 0}
+    showAdvanceHint: 0
+    directionNote: "\uC870\uC791 \uC911\uC9C0, \uD070 \uBB38 \uC870\uC0AC(F). \uB300\uC0AC
+      \uC885\uB8CC \uD6C4 \uC870\uC791 \uBCF5\uAD6C"

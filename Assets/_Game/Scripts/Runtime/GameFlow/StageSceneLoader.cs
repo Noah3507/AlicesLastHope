@@ -4,19 +4,20 @@ using UnityEngine.SceneManagement;
 namespace AlicesLastHope.GameFlow
 {
     /// <summary>
-    /// 스테이지 씬을 경로로 불러온다(DD-042). Build Settings에 등록된 씬만 불러오므로 Editor·PlayMode 테스트·Windows 빌드가 같은 경로를 쓴다.
-    /// 이름이 같은 씬이 여러 개여도 경로로 찾으므로 잘못 불러오지 않는다. 범용 씬 관리 프레임워크가 아니다.
+    /// 스테이지 씬 로드(7단계). Build Settings에 등록된 경로만 Single로 비동기 로드한다.
+    /// 7-2: 로드 중에는 백그라운드 로딩 우선순위를 높이고(완료 시 원래 값으로 복원) 오래 걸리면 작은 "불러오는 중…" 안내를 띄운다
+    /// (<see cref="StageLoadingIndicator"/>). 화면은 호출 측 암전이 맡는다.
     /// </summary>
     public static class StageSceneLoader
     {
-        /// <summary>경로가 Build Settings에 등록돼 있는지.</summary>
+        /// <summary>로드 중 백그라운드 로딩 우선순위 [임시 7-2]. 측정: 거인의 방 로드 BelowNormal 7.6~10.6초 → High 6.5~6.7초(에디터).</summary>
+        public static ThreadPriority LoadPriority { get; set; } = ThreadPriority.High;
+        /// <summary>로드가 이 시간(실시간 초) 이상 걸리면 "불러오는 중…"을 띄운다 [임시 7-2]. 음수면 띄우지 않는다.</summary>
+        public static float LoadingNoticeDelay { get; set; } = 1f;
+
         public static bool IsRegistered(string scenePath) =>
             !string.IsNullOrEmpty(scenePath) && SceneUtility.GetBuildIndexByScenePath(scenePath) >= 0;
 
-        /// <summary>
-        /// 씬을 Single 모드로 비동기 로드한다. 등록되지 않았거나 로드를 시작하지 못하면 오류를 남기고 null을 돌려준다
-        /// (호출한 쪽이 입력 제한 등을 되돌려야 한다).
-        /// </summary>
         public static AsyncOperation LoadSingle(string scenePath)
         {
             if (!IsRegistered(scenePath))
@@ -24,8 +25,17 @@ namespace AlicesLastHope.GameFlow
                 Debug.LogError($"[StageSceneLoader] Scene is not in Build Settings: '{scenePath}'");
                 return null;
             }
+            var previous = Application.backgroundLoadingPriority;
+            Application.backgroundLoadingPriority = LoadPriority;
             AsyncOperation op = SceneManager.LoadSceneAsync(scenePath, LoadSceneMode.Single);
-            if (op == null) Debug.LogError($"[StageSceneLoader] Failed to start loading '{scenePath}'");
+            if (op == null)
+            {
+                Application.backgroundLoadingPriority = previous;
+                Debug.LogError($"[StageSceneLoader] Failed to start loading '{scenePath}'");
+                return null;
+            }
+            op.completed += _ => Application.backgroundLoadingPriority = previous;
+            if (LoadingNoticeDelay >= 0f) StageLoadingIndicator.Track(op, LoadingNoticeDelay);
             return op;
         }
     }

@@ -1,3 +1,4 @@
+using AlicesLastHope.GameFlow;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -15,7 +16,8 @@ namespace AlicesLastHope.Dev
         {
             var keyboard = Keyboard.current;
             var mouse = Mouse.current;
-            if (keyboard != null && keyboard.escapeKey.wasPressedThisFrame) Unlock();
+            // 인벤토리 등 게임 UI가 ESC를 쓰는 동안(닫은 그 프레임 포함)은 커서를 풀지 않는다(7-2, 실행 순서 무관).
+            if (keyboard != null && keyboard.escapeKey.wasPressedThisFrame) { if (EscapeKeyClaim.IsFreeThisFrame) Unlock(); }
             else if (Cursor.lockState != CursorLockMode.Locked && Application.isFocused &&
                      mouse != null && mouse.leftButton.wasPressedThisFrame) Lock();
         }

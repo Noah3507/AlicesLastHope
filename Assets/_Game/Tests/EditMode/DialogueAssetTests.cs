@@ -49,8 +49,16 @@ namespace AlicesLastHope.Tests.EditMode
             Assert.That(player.id.ToString(), Is.EqualTo("df70fa95-8a34-4494-b137-73ab6b9c7d37"));
             Assert.That(asset.FindActionMap("UI", true).id.ToString(), Is.EqualTo("272f6d14-89ba-496f-b7ff-215263d3219f"));
             CollectionAssert.AreEqual(
-                new[] { "Move", "Look", "Attack", "Interact", "Crouch", "Jump", "Previous", "Next", "Sprint", "RecenterCamera", "SwitchTarget", "ShowObjective" },
-                player.actions.Select(a => a.name).ToArray(), "only Player/ShowObjective (T) is added in step 4; step 5 reuses Player/Interact for F (no new action)");
+                new[] { "Move", "Look", "Attack", "Interact", "Crouch", "Jump", "Previous", "Next", "Sprint", "RecenterCamera", "SwitchTarget", "ShowObjective", "Inventory" },
+                player.actions.Select(a => a.name).ToArray(),
+                "only Player/ShowObjective (T) is added in step 4; step 5 reuses Player/Interact for F (no new action); step 7-2 appends Player/Inventory (I)");
+            // 7-2: 인벤토리 I(새 액션 ID). I는 다른 Player 액션에 묶여 있지 않다.
+            var inventory = player.FindAction("Inventory", true);
+            Assert.That(inventory.id.ToString(), Is.EqualTo("4d2a9c71-6b3e-4f58-9a1d-c7e05b8f2a63"));
+            Assert.That(inventory.type, Is.EqualTo(InputActionType.Button));
+            Assert.That(inventory.bindings.Select(b => b.path).ToArray(), Is.EqualTo(new[] { "<Keyboard>/i" }));
+            Assert.That(inventory.bindings[0].groups, Is.EqualTo("Keyboard&Mouse"));
+            Assert.That(player.actions.Where(a => a != inventory).SelectMany(a => a.bindings).Select(b => b.path), Has.None.EqualTo("<Keyboard>/i"));
             var jump = player.FindAction("Jump", true);
             Assert.That(jump.id.ToString(), Is.EqualTo("f1ba0d36-48eb-4cd5-b651-1c94a6531f70"));
             Assert.That(jump.bindings.Select(b => b.path), Does.Contain("<Keyboard>/space"));
