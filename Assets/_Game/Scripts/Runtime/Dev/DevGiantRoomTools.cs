@@ -30,6 +30,31 @@ namespace AlicesLastHope.Dev
         [SerializeField] PlayerCameraController playerCamera;
         [Tooltip("J, K, L 순서의 검수 출발 지점.")]
         [SerializeField] List<Spot> spots = new();
+        [Tooltip("7-2 단계 이동·진단 표시 대상.")]
+        [SerializeField] GiantRoomFlow flow;
+
+        /// <summary>
+        /// 7-2 단계 이동 키(Ctrl+Shift+). WASD·Shift·Space·F·T·I·Esc·1/2·E·C·Enter와 겹치지 않는다.
+        /// U 두 문 직후, G 탁자 앞, H 자(줍기·튜토리얼 직전), B 다리 놓기 직전, N 절망 직전(다리 건너편), M 쿠키, P 물약(침수), Y 티스푼, X 티컵.
+        /// Z 처음부터(같은 세션 재시작). Q 진단 표시.
+        /// </summary>
+        public static readonly (Key key, GiantRoomFlow.DevStage stage)[] StageKeys =
+        {
+            (Key.U, GiantRoomFlow.DevStage.Doors),
+            (Key.G, GiantRoomFlow.DevStage.Table),
+            (Key.H, GiantRoomFlow.DevStage.Ruler),
+            (Key.B, GiantRoomFlow.DevStage.Bridge),
+            (Key.N, GiantRoomFlow.DevStage.Despair),
+            (Key.M, GiantRoomFlow.DevStage.Cookie),
+            (Key.P, GiantRoomFlow.DevStage.Flood),
+            (Key.Y, GiantRoomFlow.DevStage.Teaspoon),
+            (Key.X, GiantRoomFlow.DevStage.Teacup),
+        };
+
+        bool showDiagnostics;
+        public bool ShowDiagnostics { get => showDiagnostics; set => showDiagnostics = value; }
+        public GiantRoomFlow Flow => flow;
+        public string LastAction => lastAction;
 
         GUIStyle style;
         string lastAction = "-";
@@ -58,14 +83,45 @@ namespace AlicesLastHope.Dev
             if (k.jKey.wasPressedThisFrame) GoTo(0);
             if (k.kKey.wasPressedThisFrame) GoTo(1);
             if (k.lKey.wasPressedThisFrame) GoTo(2);
+            foreach (var (key, stage) in StageKeys)
+                if (k[key].wasPressedThisFrame) JumpToStage(stage);
+            if (k.zKey.wasPressedThisFrame && director != null) Note(director.RequestRestart() ? "restart (same session)" : "restart refused");
+            if (k.qKey.wasPressedThisFrame) showDiagnostics = !showDiagnostics;
+        }
+
+        /// <summary>
+        /// 진행을 단계 직전까지 실제 확정 메서드로 앞당기고(되돌리지 않음) 단계 출발 위치 근처의 설 수 있는 곳으로 옮긴다(검수용).
+        /// 연출 실행 중·입력 제한 중·재시작 중에는 무시한다.
+        /// </summary>
+        public bool JumpToStage(GiantRoomFlow.DevStage stage)
+        {
+            if (flow == null || player == null) { Note("stage jump ignored (no flow)"); return false; }
+            if (director != null && (director.IsRestarting || director.InputGate != null && director.InputGate.IsBlocked))
+            {
+                Note("stage jump ignored (input blocked or restarting)");
+                return false;
+            }
+            if (!flow.DevAdvanceTo(stage)) { Note("stage jump refused (" + stage + ")"); return false; }
+            if (flow.TryGetDevStageAnchor(stage, out var anchor) && flow.TryFindStandSpot(anchor, 0.8f, 3.2f, out var feet))
+            {
+                Vector3 d = anchor - feet;
+                d.y = 0f;
+                float yaw = d.sqrMagnitude > 1e-4f ? Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg : player.FacingYaw;
+                player.Teleport(feet + Vector3.up * 0.05f, yaw);
+                if (playerCamera != null) playerCamera.SnapBehind(yaw);
+                Note("DEV stage " + stage + " (progress advanced by commit methods; " + flow.Progress.DeriveObjective() + ")");
+            }
+            else Note("DEV stage " + stage + " progress advanced, but no stand spot found near the marker");
+            return true;
         }
 
         /// <summary>검수용 경로 개방(가역). 진행 상태는 바꾸지 않는다.</summary>
         public void SetDoorPathOpen(bool open)
         {
             if (view == null) return;
-            var c = view.Current;
-            view.Apply(new GiantRoomViewState(c.Flooded, c.BridgePlaced, open));
+            // 닫을 때는 실제 진행 상태에서 다시 계산한다(개방 중 진행이 바뀌었을 수 있다).
+            var c = flow != null ? flow.Progress.ToViewState() : view.Current;
+            view.Apply(open ? c.WithDoorPathOpen(true) : c);
             DoorPathForcedOpen = open;
             Note(open ? "DEV door path walls OFF (review only, not puzzle completion)" : "door path walls restored");
         }
@@ -93,6 +149,18 @@ namespace AlicesLastHope.Dev
 
         void OnGUI()
         {
+            if (showDiagnostics && flow != null)
+            {
+                style ??= new GUIStyle(GUI.skin.label) { fontSize = 16, normal = { textColor = Color.yellow } };
+                var c = flow.Cutscenes;
+                var inv = flow.PlayerInventory;
+                string diag = "[GR] " + flow.Progress + "\n" +
+                              "cutscene=" + (c != null ? (c.CurrentId ?? "-") + " step=" + c.CurrentStepLabel + " last=" + c.LastId + "/" + c.LastResult + (c.LastIssue != null ? " issue=" + c.LastIssue : "") : "-") + "\n" +
+                              "inventory=" + (inv != null ? (inv.IsUnlocked ? "unlocked " : "locked ") + inv.Count + " item(s)" : "-") +
+                              " open=" + (flow.InventoryController != null && flow.InventoryController.IsOpen) + " lastLine=" + (flow.LastGameplayLine ?? "-") +
+                              (player != null ? " pos=" + player.transform.position.ToString("F1") : "");
+                GUI.Label(new Rect(12f, 120f, 1400f, 90f), diag, style);
+            }
             if (!DoorPathForcedOpen && Time.unscaledTime - lastActionTime > 4f) return;
             style ??= new GUIStyle(GUI.skin.label) { fontSize = 16, normal = { textColor = Color.yellow } };
             string text = (DoorPathForcedOpen ? "DEV: 문 경로 투명벽 해제 중 (검수용, Ctrl+Shift+O로 복원)\n" : "") +

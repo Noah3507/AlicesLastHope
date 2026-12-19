@@ -38,6 +38,8 @@ namespace AlicesLastHope.GameFlow
         [SerializeField] DialogueRunner dialogueRunner;
         [Tooltip("게임플레이 시작 때 목표가 없으면 설정할 첫 목표 식별자(Chapter0ObjectiveIds). 초원 ChaseRabbit, 거인의 방 GiantRoomOpenDoor(7단계).")]
         [SerializeField] string initialObjectiveId = Chapter0ObjectiveIds.ChaseRabbit;
+        [Tooltip("짧은 안내 문구 채널(7-2 거인의 방). 없으면 ShowNotice는 아무것도 하지 않는다.")]
+        [SerializeField] StageNoticeView noticeView;
 
         ObjectiveDisplayTimeline timeline;
         ObjectiveHudTuning runtimeTuning;
@@ -85,6 +87,19 @@ namespace AlicesLastHope.GameFlow
 
         /// <summary>게임플레이 대사 판정에 쓸 실행기를 바꾼다(테스트·수동 구성용, 빌더는 직렬화 참조로 연결).</summary>
         public void SetDialogueRunner(DialogueRunner runner) => dialogueRunner = runner;
+        public StageNoticeView NoticeView => noticeView;
+        public void SetNoticeView(StageNoticeView view) => noticeView = view;
+
+        /// <summary>
+        /// 짧은 안내 문구(목표 양피지 형식, 화면 중앙 상단)를 seconds초 보인다(7-2). 요청한 연출(owner)이 소유하고, 컷신 대사·암전 중에는 숨는다.
+        /// 채널이 없으면 false.
+        /// </summary>
+        public bool ShowNotice(object owner, string text, float seconds)
+        {
+            if (noticeView == null) return false;
+            noticeView.ShowNotice(owner, text, seconds);
+            return true;
+        }
 
         /// <summary>대상이 수락한 상호작용 뒤 최초 튜토리얼을 완료한다(재시작 시 새 진행 상태로 초기화).</summary>
         public void NotifyInteractionSucceeded(Interactable target)

@@ -247,6 +247,22 @@ namespace AlicesLastHope.GameFlow
             return BeginLeave(scenePath, Chapter0RestartSession.Keep);
         }
 
+        /// <summary>
+        /// 다른 스테이지 씬을 새 게임 세션으로 불러온다(7-2 임시 완료 화면 → 초원 새 게임, U-9). 세션 초기화는 로드가 실제로 시작될 때만 적용한다.
+        /// 경로가 비었거나 Build Settings에 없거나 이미 떠나는 중이면 false.
+        /// </summary>
+        public bool RequestNewGame(string scenePath)
+        {
+            if (IsRestarting) return false;
+            if (string.IsNullOrEmpty(scenePath) || !StageSceneLoader.IsRegistered(scenePath))
+            {
+                LastRestartError = string.IsNullOrEmpty(scenePath) ? "No new game scene path" : $"Scene is not in Build Settings: '{scenePath}'";
+                Debug.LogError("[Chapter0Director] New game load refused: " + LastRestartError, this);
+                return false;
+            }
+            return BeginLeave(scenePath, Chapter0RestartSession.NewGame);
+        }
+
         bool BeginLeave(string targetPath, Chapter0RestartSession session)
         {
             if (IsRestarting) return false;

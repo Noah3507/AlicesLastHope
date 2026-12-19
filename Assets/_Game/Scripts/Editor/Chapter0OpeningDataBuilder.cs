@@ -64,7 +64,7 @@ namespace AlicesLastHope.Editor
         /// <summary>거인의 방 도착 대사(C0-GR-ARRIVAL, 컷신 방식 3줄 자동, 7단계 U-12). 같은 에셋을 갱신한다.</summary>
         public static DialogueSequence BuildGiantRoomArrival() => BuildSequence(GiantRoomArrivalPath, GiantRoomArrivalSequenceId, DialoguePlayMode.Cutscene, CreateGiantRoomArrivalLines());
 
-        static DialogueSequence BuildSequence(string path, string id, DialoguePlayMode mode, List<DialogueLine> lines)
+        internal static DialogueSequence BuildSequence(string path, string id, DialoguePlayMode mode, List<DialogueLine> lines)
         {
             PlayerPrototypeBuilder.EnsureFolder(DialogueUiBuilder.DialogueDataFolder);
             var sequence = AssetDatabase.LoadAssetAtPath<DialogueSequence>(path);
@@ -157,7 +157,7 @@ namespace AlicesLastHope.Editor
                     "어? 안 돼! 어디 가?", DialogueAdvanceMode.Manual, false, ""),
         };
 
-        static DialogueLine Line(string id, string speaker, string original, string display, DialogueAdvanceMode mode, bool hint, string direction) => new()
+        internal static DialogueLine Line(string id, string speaker, string original, string display, DialogueAdvanceMode mode, bool hint, string direction) => new()
         {
             id = id,
             speakerDisplayName = speaker,

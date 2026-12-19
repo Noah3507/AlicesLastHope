@@ -147,6 +147,9 @@ namespace AlicesLastHope.Editor
             doorWalls.gameObject.SetActive(true);
             log.AppendLine($"GiantRoomState saved flooded=False bridgePlaced=False; {DoorPathWallsPath} on ({doorWalls.GetComponentsInChildren<Collider>(true).Length} colliders, layer {doorWalls.GetComponentsInChildren<Collider>(true).Select(c => c.gameObject.layer).DefaultIfEmpty(-1).First()})");
 
+            // 3-1. 원본 아트 국소 보정(7-2): 장롱 아래쪽 손잡이 두 조각이 문 앞에 떠 있는 결함. 파생 메시를 이 씬 인스턴스에만 연결한다.
+            GiantRoomArtFixes.ApplyWardrobeKnobFix(scene, log);
+
             // 4. 플레이어·카메라 리그: 맵 마커 PlayerSpawn(쿠션 앞, 문 쪽을 봄).
             var spawn = FindByPath(scene, SpawnMarkerPath);
             if (spawn == null) throw new System.InvalidOperationException("Missing " + SpawnMarkerPath);
@@ -253,6 +256,24 @@ namespace AlicesLastHope.Editor
             PlayerPrototypeBuilder.SetRef(view, "doorPathWalls", doorWalls.gameObject);
             log.AppendLine("GameFlow: Chapter0Director, FallRecovery(+Fade), Chapter0Opening(arrival), Chapter0HudPresenter(first objective " + Chapter0ObjectiveIds.GiantRoomOpenDoor + "), PlayerInteractor, GiantRoomView");
 
+            // 5-2. 7-2 상호작용·퍼즐·탈출: 대상·구역·HUD(별도 캔버스)·인벤토리·연출 실행기·GiantRoomFlow.
+            var roomFlow = GiantRoomInteractionBuilder.Build(new GiantRoomInteractionBuilder.Context
+            {
+                scene = scene,
+                flowRoot = flow,
+                director = director,
+                recovery = recovery,
+                runner = runner,
+                hud = hud,
+                presenter = presenter,
+                view = view,
+                mapState = mapState,
+                player = player.GetComponent<PlayerController>(),
+                playerCamera = camController,
+                fadeTuning = fadeTuning,
+                lockOn = player.GetComponent<AlicesLastHope.LockOn.PlayerLockOn>(),
+            }, log);
+
             // 6. 개발 도구(Editor·Development Build 전용).
             var dev = new GameObject("DevTools");
             dev.AddComponent<DevCursorLock>();
@@ -269,6 +290,7 @@ namespace AlicesLastHope.Editor
             PlayerPrototypeBuilder.SetRef(devRoom, "director", director);
             PlayerPrototypeBuilder.SetRef(devRoom, "player", player.GetComponent<PlayerController>());
             PlayerPrototypeBuilder.SetRef(devRoom, "playerCamera", camController);
+            PlayerPrototypeBuilder.SetRef(devRoom, "flow", roomFlow);
             WriteSpots(new SerializedObject(devRoom), "spots", ReviewSpots, log, "Review spot");
 
             var bench = dev.AddComponent<DevPerfBenchmark>();
@@ -401,7 +423,7 @@ namespace AlicesLastHope.Editor
             return null;
         }
 
-        static Transform FindByPath(UnityEngine.SceneManagement.Scene scene, string path)
+        internal static Transform FindByPath(UnityEngine.SceneManagement.Scene scene, string path)
         {
             var parts = path.Split('/');
             var root = scene.GetRootGameObjects().FirstOrDefault(r => r.name == parts[0]);

@@ -19,17 +19,22 @@ namespace AlicesLastHope.GameFlow
         /// </summary>
         public static bool GiantRoomArrivalSeen { get; private set; }
 
+        /// <summary>거인의 방 탈출을 마쳤는지(7-2, 티컵 탈출 확정 시점). 다음 스테이지가 없어 임시 완료 화면만 이 값을 본다(U-9). 새 게임에서 초기화.</summary>
+        public static bool GiantRoomCompleted { get; private set; }
+
         /// <summary>현재 세션 번호. 새 게임마다 1씩 오른다(진단용).</summary>
         public static int SessionSerial { get; private set; }
 
         public static void MarkOpeningSeen() => OpeningSeen = true;
         public static void MarkGiantRoomArrivalSeen() => GiantRoomArrivalSeen = true;
+        public static void MarkGiantRoomCompleted() => GiantRoomCompleted = true;
 
         /// <summary>앱을 끄지 않고 새 게임을 시작할 때 세션 상태를 처음으로 돌린다.</summary>
         public static void StartNewGame()
         {
             OpeningSeen = false;
             GiantRoomArrivalSeen = false;
+            GiantRoomCompleted = false;
             SessionSerial++;
         }
 
@@ -41,6 +46,7 @@ namespace AlicesLastHope.GameFlow
         {
             OpeningSeen = false;
             GiantRoomArrivalSeen = false;
+            GiantRoomCompleted = false;
             SessionSerial = 0;
         }
     }

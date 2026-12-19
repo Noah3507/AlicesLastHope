@@ -77,6 +77,15 @@ namespace AlicesLastHope.GameFlow
         public const string ChaseRabbit = "c0.chase_rabbit";
         /// <summary>거인의 방 첫 목표 "목표: 문을 열어 밖으로 나가자"(7단계, Chapter0_Spec 8장 원문).</summary>
         public const string GiantRoomOpenDoor = "c0.gr.open_door";
+        // 7-2 거인의 방 목표(GiantRoomProgress.DeriveObjective). 문구는 최신 기획 + Appendix A 표기 교정(U-3, U-13).
+        public const string GiantRoomFindWay = "c0.gr.find_way";
+        public const string GiantRoomFindBridge = "c0.gr.find_bridge";
+        public const string GiantRoomTakeRuler = "c0.gr.take_ruler";
+        public const string GiantRoomReturnToTable = "c0.gr.return_to_table";
+        public const string GiantRoomFindCrossing = "c0.gr.find_crossing";
+        public const string GiantRoomEat = "c0.gr.eat";
+        public const string GiantRoomDrink = "c0.gr.drink";
+        public const string GiantRoomGetOut = "c0.gr.get_out";
     }
 
     /// <summary>
@@ -92,6 +101,14 @@ namespace AlicesLastHope.GameFlow
         {
             { Chapter0ObjectiveIds.ChaseRabbit, "목표: 토끼를 쫓아가자" },
             { Chapter0ObjectiveIds.GiantRoomOpenDoor, "목표: 문을 열어 밖으로 나가자" },
+            { Chapter0ObjectiveIds.GiantRoomFindWay, "목표: 문을 열 방법을 찾아보자" },
+            { Chapter0ObjectiveIds.GiantRoomFindBridge, "목표: 다리로 쓸 만한 물체를 찾자" },
+            { Chapter0ObjectiveIds.GiantRoomTakeRuler, "목표: 접이식 자를 챙기자" },
+            { Chapter0ObjectiveIds.GiantRoomReturnToTable, "목표: 다시 탁자 앞으로 돌아가자" },
+            { Chapter0ObjectiveIds.GiantRoomFindCrossing, "목표: 자를 이용해 건널 수 있는 곳을 찾자" },
+            { Chapter0ObjectiveIds.GiantRoomEat, "목표: 배를 채우자" },
+            { Chapter0ObjectiveIds.GiantRoomDrink, "목표: 음료수를 마시자" },
+            { Chapter0ObjectiveIds.GiantRoomGetOut, "목표: 문 밖으로 나갈 방법을 찾아보자" },
         };
 
         /// <summary>표에 있는지.</summary>

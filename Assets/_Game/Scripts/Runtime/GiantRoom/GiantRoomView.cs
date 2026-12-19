@@ -12,18 +12,34 @@ namespace AlicesLastHope.GiantRoom
         public readonly bool BridgePlaced;
         /// <summary>초기 문 경로 투명벽(InvisibleWalls_DoorPath)을 열었는지(두 문 조사 완료).</summary>
         public readonly bool DoorPathOpen;
+        /// <summary>책상 위 접이식 자를 챙겼는지(7-2, 자 숨김).</summary>
+        public readonly bool RulerTaken;
+        /// <summary>쿠키를 먹었는지(7-2, 쿠키 하나 숨김).</summary>
+        public readonly bool CookieEaten;
+        /// <summary>침수 후 티스푼을 챙겼는지(7-2, 떠 있는 티스푼 숨김).</summary>
+        public readonly bool TeaspoonTaken;
 
         public GiantRoomViewState(bool flooded, bool bridgePlaced, bool doorPathOpen)
+            : this(flooded, bridgePlaced, doorPathOpen, false, false, false) { }
+
+        public GiantRoomViewState(bool flooded, bool bridgePlaced, bool doorPathOpen, bool rulerTaken, bool cookieEaten, bool teaspoonTaken)
         {
             Flooded = flooded;
             BridgePlaced = bridgePlaced;
             DoorPathOpen = doorPathOpen;
+            RulerTaken = rulerTaken;
+            CookieEaten = cookieEaten;
+            TeaspoonTaken = teaspoonTaken;
         }
+
+        /// <summary>문 경로 벽 상태만 바꾼 사본(개발 도구).</summary>
+        public GiantRoomViewState WithDoorPathOpen(bool open) => new(Flooded, BridgePlaced, open, RulerTaken, CookieEaten, TeaspoonTaken);
 
         /// <summary>게임 시작 상태: 침수 전, 다리 없음, 초기 경로 벽 켬(사용자 결정 2026-12-19).</summary>
         public static GiantRoomViewState Initial => new(false, false, false);
 
-        public override string ToString() => $"flooded={Flooded} bridge={BridgePlaced} doorPathOpen={DoorPathOpen}";
+        public override string ToString() =>
+            $"flooded={Flooded} bridge={BridgePlaced} doorPathOpen={DoorPathOpen} ruler={RulerTaken} cookie={CookieEaten} teaspoon={TeaspoonTaken}";
     }
 
     /// <summary>
@@ -41,9 +57,18 @@ namespace AlicesLastHope.GiantRoom
         [SerializeField] GiantRoomState state;
         [Tooltip("초기 문 경로 투명벽 그룹(GiantRoom/DryState/InvisibleWalls_DoorPath). 맵 상태 스크립트가 다루지 않는다.")]
         [SerializeField] GameObject doorPathWalls;
+        [Tooltip("책상 위 접이식 자(Bridge_BeforePlacement/ENV_Ruler_01). 획득하면 숨긴다(7-2).")]
+        [SerializeField] GameObject fieldRuler;
+        [Tooltip("먹는 쿠키(DryState/EatMe_ChocoCookie_01).")]
+        [SerializeField] GameObject cookie;
+        [Tooltip("획득하는 티스푼(FloodedState/ENV_Teaspoon_02_Red_Flooded).")]
+        [SerializeField] GameObject floodedTeaspoon;
 
         public GiantRoomState MapState => state;
         public GameObject DoorPathWalls => doorPathWalls;
+        public GameObject FieldRuler => fieldRuler;
+        public GameObject Cookie => cookie;
+        public GameObject FloodedTeaspoon => floodedTeaspoon;
         /// <summary>마지막으로 적용한 상태.</summary>
         public GiantRoomViewState Current { get; private set; } = GiantRoomViewState.Initial;
         public int ApplyCount { get; private set; }
@@ -52,6 +77,13 @@ namespace AlicesLastHope.GiantRoom
         {
             state = mapState;
             doorPathWalls = walls;
+        }
+
+        internal void ConfigureItems(GameObject ruler, GameObject eatenCookie, GameObject teaspoon)
+        {
+            fieldRuler = ruler;
+            cookie = eatenCookie;
+            floodedTeaspoon = teaspoon;
         }
 
         void Awake() => Apply(GiantRoomViewState.Initial);
@@ -65,6 +97,10 @@ namespace AlicesLastHope.GiantRoom
             else Debug.LogWarning("[GiantRoomView] No GiantRoomState assigned; flood/bridge state not applied.", this);
             // 침수 뒤에는 DryState 전체가 꺼지므로 벽도 함께 사라진다. 침수 전에는 두 문 조사 여부만 본다.
             if (doorPathWalls != null) doorPathWalls.SetActive(!view.DoorPathOpen);
+            // 획득·먹기로 사라지는 물체(부모 상태 그룹이 꺼져 있어도 자기 활성 값만 정한다).
+            if (fieldRuler != null) fieldRuler.SetActive(!view.RulerTaken);
+            if (cookie != null) cookie.SetActive(!view.CookieEaten);
+            if (floodedTeaspoon != null) floodedTeaspoon.SetActive(!view.TeaspoonTaken);
         }
     }
 }
