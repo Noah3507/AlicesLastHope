@@ -17,7 +17,7 @@ namespace AlicesLastHope.GameFlow
     /// F 안내 아래 최초 상호작용 튜토리얼 줄만 숨긴다. 입력 제한을 걸지 않고 표시 가능 조건(<see cref="CanShowHud"/>, <see cref="CanInteract"/>)도 바꾸지 않는다.
     /// 완료 상태는 바꾸지 않으며(대사 중 종료선 통과·첫 성공은 정상 완료), 대사가 끝나면(정상 종료·중단·교체 뒤 종료) 아직 완료하지 않은 튜토리얼만 다시 보인다.
     /// 매 프레임 실행기 상태를 읽으므로 이벤트 순서와 무관하다.</para>
-    /// <para>목표: 게임플레이가 시작되면 목표가 없을 때만 ChaseRabbit을 설정하고 3초 표시한다. T(Player/ShowObjective)는 자유 조작 중에만
+    /// <para>목표: 게임플레이가 시작되면 목표가 없을 때만 첫 목표(직렬화 값, 초원 ChaseRabbit)를 설정하고 3초 표시한다. T(Player/ShowObjective)는 자유 조작 중에만
     /// 현재 목표를 다시 3초 표시한다. 제한이 풀려도 이전 목표를 자동으로 다시 보이지 않는다. 제한 중에 바뀐 새 목표는 보류했다가(최신 하나) 풀린 뒤 보인다.
     /// 제한 중 T는 저장하지 않고, 제한을 지나 누르고 있던 T와 해제 프레임의 T는 무시한다(떼고 다시 눌러야 함).</para>
     /// <para>튜토리얼: 완료 전에는 자유 조작 중 항상 보이고, 완료되면 짧게 페이드 아웃한 뒤 다시 나오지 않는다. 재시작은 새 진행 상태로 처음부터.</para>
@@ -36,6 +36,8 @@ namespace AlicesLastHope.GameFlow
         [SerializeField] ObjectiveHudTuning tuning;
         [Tooltip("게임플레이 대사 중 설명 튜토리얼을 숨기는 데 쓰는 대사 실행기. 없으면 숨기지 않는다(기존 동작).")]
         [SerializeField] DialogueRunner dialogueRunner;
+        [Tooltip("게임플레이 시작 때 목표가 없으면 설정할 첫 목표 식별자(Chapter0ObjectiveIds). 초원 ChaseRabbit, 거인의 방 GiantRoomOpenDoor(7단계).")]
+        [SerializeField] string initialObjectiveId = Chapter0ObjectiveIds.ChaseRabbit;
 
         ObjectiveDisplayTimeline timeline;
         ObjectiveHudTuning runtimeTuning;
@@ -61,6 +63,9 @@ namespace AlicesLastHope.GameFlow
         public bool CanShowHud => EvaluateCanShow();
         public float TutorialAlpha => tutorialAlpha;
         public DialogueRunner DialogueRunner => dialogueRunner;
+        public string InitialObjectiveId => initialObjectiveId;
+        /// <summary>첫 목표를 바꾼다(테스트·수동 구성용, 빌더는 직렬화 값으로 연결). 게임플레이 시작 전에 불러야 한다.</summary>
+        public void SetInitialObjective(string objectiveId) => initialObjectiveId = objectiveId;
 
         /// <summary>이동 가능한 게임플레이 대사가 지금 실제로 진행 중인지(모드만이 아니라 재생 중인지도 본다).</summary>
         public bool IsGameplayDialogueActive =>
@@ -200,7 +205,7 @@ namespace AlicesLastHope.GameFlow
             var progress = director != null ? director.Progress : null;
             if (progress == null) return;
             if (progress.CurrentObjectiveId == Chapter0ObjectiveIds.None)
-                progress.SetObjective(Chapter0ObjectiveIds.ChaseRabbit); // ObjectiveChanged → 보류 표시
+                progress.SetObjective(initialObjectiveId); // ObjectiveChanged → 보류 표시(초원 ChaseRabbit, 거인의 방 GiantRoomOpenDoor)
             else
                 pendingShow = true; // 이미 목표가 있으면(늦게 켜짐 등) 시작 안내로 한 번 보인다
         }

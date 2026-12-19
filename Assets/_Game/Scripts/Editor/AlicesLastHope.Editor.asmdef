@@ -7,7 +7,8 @@
         "Unity.Cinemachine",
         "UnityEngine.UI",
         "Unity.TextMeshPro",
-        "Unity.TextMeshPro.Editor"
+        "Unity.TextMeshPro.Editor",
+        "AliceArt.Runtime"
     ],
     "includePlatforms": [
         "Editor"

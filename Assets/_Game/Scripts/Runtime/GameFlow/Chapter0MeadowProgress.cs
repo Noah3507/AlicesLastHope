@@ -75,6 +75,8 @@ namespace AlicesLastHope.GameFlow
         public const string None = "";
         /// <summary>"목표: 토끼를 쫓아가자"(맞춤법 수정 승인 DD-047).</summary>
         public const string ChaseRabbit = "c0.chase_rabbit";
+        /// <summary>거인의 방 첫 목표 "목표: 문을 열어 밖으로 나가자"(7단계, Chapter0_Spec 8장 원문).</summary>
+        public const string GiantRoomOpenDoor = "c0.gr.open_door";
     }
 
     /// <summary>
@@ -89,6 +91,7 @@ namespace AlicesLastHope.GameFlow
         static readonly Dictionary<string, string> texts = new()
         {
             { Chapter0ObjectiveIds.ChaseRabbit, "목표: 토끼를 쫓아가자" },
+            { Chapter0ObjectiveIds.GiantRoomOpenDoor, "목표: 문을 열어 밖으로 나가자" },
         };
 
         /// <summary>표에 있는지.</summary>

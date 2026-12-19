@@ -77,6 +77,12 @@ namespace AlicesLastHope.GameFlow
         [SerializeField] PlayerController player;
         [Tooltip("준비 때 기존 락온을 해제한다.")]
         [SerializeField] PlayerLockOn lockOn;
+        [Tooltip("켜면 준비된 암전에서 먼저 페이드 인한 뒤 컷신 대사를 재생하고, 대사가 끝나면 게임플레이를 시작한다(7단계 거인의 방 도착, U-12 임시 연출). 끄면 기존 오프닝(대사 뒤 페이드 인).")]
+        [SerializeField] bool fadeInBeforeDialogue;
+        [Tooltip("시작(Begin) 직후 재생할 효과음(착지음 연결 지점). 비우면 무시한다.")]
+        [SerializeField] AudioClip landingClip;
+        [Tooltip("효과음 재생용 2D AudioSource. 비우면 효과음을 재생하지 않는다.")]
+        [SerializeField] AudioSource sfxSource;
 
         FadeTuning runtimeTuning;
         int generation; // 준비·종료·중단마다 바뀐다. 오래된 루틴·콜백은 이 값으로 무시한다
@@ -86,6 +92,7 @@ namespace AlicesLastHope.GameFlow
         FadeHandle blackout; // 자기 암전 요청
         FadeHandle fadeIn;   // 자기 페이드 인 요청
         object dialogueToken; // 자기 대사 재생의 컷신 토큰(식별용)
+        string fadeIssue;     // FadeInPhase 결과(null = 정상)
         bool dialogueEnded;
         DialogueEndReason dialogueEndReason;
 
@@ -102,6 +109,13 @@ namespace AlicesLastHope.GameFlow
         /// <summary>자기 페이드 인 요청(진단·테스트용). 없으면 null.</summary>
         public FadeHandle FadeInHandle => fadeIn;
         public DialogueSequence Sequence => sequence;
+        public bool FadeInBeforeDialogue => fadeInBeforeDialogue;
+
+        /// <summary>도착 연출: 페이드 인 전에 완전 암전으로 유지하는 프레임 수 [임시, Q-085].</summary>
+        public const int ArrivalBlackHoldFrames = 2;
+        public AudioClip LandingClip => landingClip;
+        /// <summary>Begin에서 착지 효과음 재생을 시작했는지(진단·테스트용).</summary>
+        public bool LandingClipPlayed { get; private set; }
         public DialogueRunner Runner => dialogueRunner;
         public ScreenFader Fader => fader;
         public FadeTuning Tuning => fadeTuning != null ? fadeTuning : runtimeTuning != null ? runtimeTuning : (runtimeTuning = FadeTuning.CreateDefault());
@@ -123,6 +137,14 @@ namespace AlicesLastHope.GameFlow
             playerCamera = cameraController;
             player = playerController;
             lockOn = playerLockOn;
+        }
+
+        /// <summary>도착 연출 설정(7단계, 테스트·수동 구성용. 빌더는 직렬화 값으로 연결).</summary>
+        internal void ConfigureArrival(bool fadeInFirst, AudioClip landing, AudioSource source)
+        {
+            fadeInBeforeDialogue = fadeInFirst;
+            landingClip = landing;
+            sfxSource = source;
         }
 
         /// <summary>
@@ -180,6 +202,7 @@ namespace AlicesLastHope.GameFlow
             if (State != Chapter0OpeningState.Prepared || !isActiveAndEnabled) return false;
             onFinished = finished;
             routine = StartCoroutine(Run(generation));
+            PlayLandingClip();
             return true;
         }
 
@@ -198,6 +221,13 @@ namespace AlicesLastHope.GameFlow
             }
             blackout = handle;
             return true;
+        }
+
+        void PlayLandingClip()
+        {
+            if (landingClip == null || sfxSource == null) return;
+            try { sfxSource.PlayOneShot(landingClip); LandingClipPlayed = true; }
+            catch (Exception e) { Debug.LogException(e, this); } // 효과음 실패는 연출 진행을 막지 않는다
         }
 
         bool BlackoutIsCurrent => fader != null && blackout != null && fader.Current == blackout;
@@ -225,6 +255,25 @@ namespace AlicesLastHope.GameFlow
                     yield break;
                 }
                 LastIssue = null;
+            }
+
+            // 2-1. 도착 연출(fadeInBeforeDialogue): 대사 전에 게임 화면으로 페이드 인한다. 실패하면 대사 없이 Abnormal.
+            if (fadeInBeforeDialogue)
+            {
+                // 씬 로드 직후 첫 프레임은 unscaledDeltaTime이 커서(로드 지연) 페이드가 한 번에 건너뛸 수 있다.
+                // 완전 암전 프레임을 보여 준 뒤 시작한다 [임시, Q-085: 착지 사운드 길이에 맞춘 암전 유지 시간 미정].
+                for (int i = 0; i < ArrivalBlackHoldFrames; i++)
+                {
+                    yield return null;
+                    if (gen != generation) yield break;
+                }
+                yield return FadeInPhase(gen);
+                if (gen != generation) yield break;
+                if (fadeIssue != null)
+                {
+                    Finish(gen, Chapter0OpeningResult.Abnormal, fadeIssue);
+                    yield break;
+                }
             }
 
             // 3. 대사.
@@ -271,7 +320,24 @@ namespace AlicesLastHope.GameFlow
                 if (gen != generation) yield break;
             }
 
-            // 5. 등 뒤 시점으로 맞추고, 자기 암전이 아직 화면을 맡고 있을 때만 페이드 인한다.
+            // 5. 기존 오프닝: 대사 뒤 페이드 인(도착 연출은 이미 2-1에서 했다).
+            if (!fadeInBeforeDialogue)
+            {
+                yield return FadeInPhase(gen);
+                if (gen != generation) yield break;
+                issue ??= fadeIssue;
+            }
+
+            Finish(gen, issue == null ? Chapter0OpeningResult.Completed : Chapter0OpeningResult.Abnormal, issue);
+        }
+
+        /// <summary>
+        /// 등 뒤 시점으로 맞추고, 자기 암전이 아직 화면을 맡고 있을 때만 페이드 인한다. 결과는 fadeIssue(정상 null).
+        /// 세대가 바뀌면(중단) 그냥 끝나므로 호출한 쪽이 세대를 다시 확인한다.
+        /// </summary>
+        IEnumerator FadeInPhase(int gen)
+        {
+            fadeIssue = null;
             State = Chapter0OpeningState.FadingIn;
             if (playerCamera != null && player != null) playerCamera.SnapBehind(player.FacingYaw);
             if (BlackoutIsCurrent)
@@ -285,7 +351,7 @@ namespace AlicesLastHope.GameFlow
                 if (fadeIn.Status == FadeStatus.Replaced)
                 {
                     // 다른 소유자(예: 낙하 복구)가 화면을 맡았다. 그 화면은 건드리지 않고, 진행 중인 복구라면 끝나기를 기다린다.
-                    issue ??= "fade-in was replaced by another screen owner";
+                    fadeIssue = "fade-in was replaced by another screen owner";
                     if (RecoveryInProgress)
                     {
                         State = Chapter0OpeningState.WaitingRecovery;
@@ -295,17 +361,15 @@ namespace AlicesLastHope.GameFlow
                 }
                 else if (fadeIn.Status == FadeStatus.Cancelled)
                 {
-                    issue ??= "fade-in was cancelled";
+                    fadeIssue = "fade-in was cancelled";
                     if (fader != null) fader.ReleaseIfCurrent(fadeIn); // 자기 요청이 아직 현재면 화면을 투명하게(검은 화면이 남지 않게)
                 }
             }
             else
             {
                 // 자기 암전을 잃었다(다른 요청이 화면을 맡음). 다른 소유자의 화면은 덮어쓰지 않는다.
-                issue ??= fader == null ? "no ScreenFader assigned" : "blackout ownership was lost before the fade-in";
+                fadeIssue = fader == null ? "no ScreenFader assigned" : "blackout ownership was lost before the fade-in";
             }
-
-            Finish(gen, issue == null ? Chapter0OpeningResult.Completed : Chapter0OpeningResult.Abnormal, issue);
         }
 
         void OnDialogueEnded(int gen, DialogueEndReason reason)

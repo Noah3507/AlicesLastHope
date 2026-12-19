@@ -13,6 +13,18 @@ namespace AlicesLastHope.GameFlow
         Opening = 1,
     }
 
+    /// <summary>
+    /// 스테이지 도입 연출(<see cref="Chapter0Opening"/>)을 재생할지 정하는 세션 기록(7단계).
+    /// 초원은 오프닝 시청 기록, 거인의 방은 도착 연출 시청 기록을 본다. 정상 완료(Completed)만 기록한다.
+    /// </summary>
+    public enum Chapter0IntroPolicy
+    {
+        /// <summary>초원: <see cref="GameSessionState.OpeningSeen"/>(기존 동작).</summary>
+        OpeningOncePerSession = 0,
+        /// <summary>거인의 방: <see cref="GameSessionState.GiantRoomArrivalSeen"/>. 같은 스테이지 재시작에서는 생략한다.</summary>
+        ArrivalOncePerSession = 1,
+    }
+
     /// <summary>재시작과 함께 적용할 세션 변경(개발 도구·이후 타이틀 메뉴용). 실제 씬 로드 요청이 시작될 때만 적용한다.</summary>
     public enum Chapter0RestartSession
     {
@@ -52,6 +64,12 @@ namespace AlicesLastHope.GameFlow
         [SerializeField] Chapter0Opening opening;
         [Tooltip("토끼굴 진입 연출(6단계). 진단·개발 도구가 상태를 읽는다.")]
         [SerializeField] Chapter0RabbitHoleEntry rabbitHoleEntry;
+        [Tooltip("도입 연출 재생 기준(7단계). 초원 OpeningOncePerSession, 거인의 방 ArrivalOncePerSession.")]
+        [SerializeField] Chapter0IntroPolicy introPolicy = Chapter0IntroPolicy.OpeningOncePerSession;
+        [Tooltip("켜면 이동·F 최초 튜토리얼을 이미 끝낸 상태로 시작한다(거인의 방). 초원은 끔.")]
+        [SerializeField] bool startWithTutorialsDone;
+        [Tooltip("토끼굴 진입 뒤 불러올 다음 스테이지 씬 경로(Build Settings 등록 필수). 비었거나 미등록이면 전환 요청을 거절한다.")]
+        [SerializeField] string nextStageScenePath;
 
         /// <summary>현재 초원 진행 상태. 씬마다 새로 만든다.</summary>
         public Chapter0MeadowProgress Progress { get; private set; } = new();
@@ -79,6 +97,16 @@ namespace AlicesLastHope.GameFlow
         public event Action GameplayStarted;
 
         public string ScenePath => string.IsNullOrEmpty(ScenePathOverride) ? gameObject.scene.path : ScenePathOverride;
+        public Chapter0IntroPolicy IntroPolicy => introPolicy;
+        public bool StartWithTutorialsDone => startWithTutorialsDone;
+        public string NextStageScenePath => nextStageScenePath;
+        /// <summary>현재(또는 마지막) 떠나기 요청이 불러오는 씬 경로(진단용). 같은 스테이지 재시작이면 <see cref="ScenePath"/>.</summary>
+        public string LeaveTargetPath { get; private set; }
+        /// <summary>이번 세션에서 이 스테이지의 도입 연출을 이미 봤는지(<see cref="IntroPolicy"/> 기준).</summary>
+        public bool IntroSeen => introPolicy == Chapter0IntroPolicy.ArrivalOncePerSession ? GameSessionState.GiantRoomArrivalSeen : GameSessionState.OpeningSeen;
+
+        /// <summary>테스트 전용: 씬 로드 시작을 대신한다(로드 실패 경로 재현). null이면 <see cref="StageSceneLoader.LoadSingle"/>.</summary>
+        internal Func<string, AsyncOperation> SceneLoaderForTests { get; set; }
 
         Coroutine restartRoutine;
         Coroutine directRoutine;
@@ -90,23 +118,36 @@ namespace AlicesLastHope.GameFlow
 
         public void SetInputGate(GameplayInputGate gate) => inputGate = gate;
         public void SetRabbitHoleEntry(Chapter0RabbitHoleEntry entry) => rabbitHoleEntry = entry;
+        public void SetNextStageScenePath(string scenePath) => nextStageScenePath = scenePath;
+
+        /// <summary>테스트·수동 구성용(빌더는 직렬화 값으로 연결): 도입 정책·튜토리얼 완료 시작·도입 연출. Awake 전에(비활성 오브젝트에서) 불러야 한다.</summary>
+        internal void ConfigureStage(Chapter0IntroPolicy policy, bool tutorialsDone, Chapter0Opening intro)
+        {
+            introPolicy = policy;
+            startWithTutorialsDone = tutorialsDone;
+            opening = intro;
+        }
 
         /// <summary>
-        /// 토끼굴 진입 연출이 암전 유지까지 마친 뒤 다음 장소로의 전환을 요청한다(<see cref="Chapter0RabbitHoleEntry"/>).
-        /// 임시(6단계, D-1): 7단계에서 거인의 방 로드로 교체한다. 지금은 같은 초원 스테이지를 세션 유지(<see cref="Chapter0RestartSession.Keep"/>)로
-        /// 다시 시작한다(정상 오프닝을 본 세션은 오프닝 생략, 비정상 오프닝 세션의 시청 기록은 바꾸지 않음, DD-055).
-        /// 이미 재시작 중이거나 로드를 요청했으면 true("이미 스테이지를 떠나는 중", 중복 로드 없음). 그 밖에는 RequestRestart의 결과.
+        /// 토끼굴 진입 연출이 암전 유지까지 마친 뒤 다음 장소(거인의 방, 7단계)로의 전환을 요청한다(<see cref="Chapter0RabbitHoleEntry"/>).
+        /// 이미 재시작 중이거나 로드를 요청했으면 true("이미 스테이지를 떠나는 중", 중복 로드 없음). 그 밖에는 <see cref="RequestLoad"/>의 결과
+        /// (true = 떠나는 중, false = 거절). 세션 기록은 바꾸지 않는다(세션 유지).
         /// </summary>
         public bool RequestRabbitHoleTransition()
         {
             if (IsRestarting || IsLoadRequested) return true;
-            Debug.Log("[Chapter0Director] Rabbit hole transition requested. TEMPORARY (step 6, D-1): restarting the meadow stage; step 7 replaces this with the Giant's Room load.", this);
-            return RequestRestart(Chapter0RestartSession.Keep);
+            return RequestLoad(nextStageScenePath);
         }
 
         void Awake()
         {
-            if (!GameSessionState.OpeningSeen && opening != null)
+            if (startWithTutorialsDone)
+            {
+                // 이전 스테이지에서 이동·F 튜토리얼을 이미 마쳤다(거인의 방). 구독자가 생기기 전이라 화면에는 아무것도 나오지 않는다.
+                Progress.MarkMoveTutorialDone();
+                Progress.MarkInteractTutorialDone();
+            }
+            if (!IntroSeen && opening != null)
             {
                 // 이 Prepare 도중 처리기가 오프닝을 끈 경우(Idle → Aborted)도 오프닝 경로로 둔다: Start에서 Begin이 실패하고
                 // Aborted 계약대로 게임플레이를 시작하지 않는다. 그 밖의 거부(비활성 등)는 기존처럼 Direct.
@@ -117,8 +158,8 @@ namespace AlicesLastHope.GameFlow
                     return;
                 }
             }
-            if (!GameSessionState.OpeningSeen)
-                Debug.LogWarning("[Chapter0Director] Opening not seen but no usable Chapter0Opening; starting directly.", this);
+            if (!IntroSeen)
+                Debug.LogWarning("[Chapter0Director] Intro (" + introPolicy + ") not seen but no usable Chapter0Opening; starting directly.", this);
             StartMode = Chapter0StartMode.Direct;
         }
 
@@ -162,7 +203,11 @@ namespace AlicesLastHope.GameFlow
         {
             if (!startReady || HasGameplayStarted) return;
             if (!isActiveAndEnabled || IsRestarting || IsLoadRequested) return; // 보류(재시작 실패·취소, 다시 켜짐에서 재시도)
-            if (markSeenOnStart) GameSessionState.MarkOpeningSeen();
+            if (markSeenOnStart)
+            {
+                if (introPolicy == Chapter0IntroPolicy.ArrivalOncePerSession) GameSessionState.MarkGiantRoomArrivalSeen();
+                else GameSessionState.MarkOpeningSeen();
+            }
             HasGameplayStarted = true;
             var handlers = GameplayStarted;
             if (handlers == null) return;
@@ -174,7 +219,7 @@ namespace AlicesLastHope.GameFlow
         }
 
         /// <summary>
-        /// 스테이지를 처음부터 다시 시작한다: 입력 제한 → 같은 씬을 경로로 다시 로드.
+        /// 스테이지를 처음부터 다시 시작한다: 입력 제한 → 같은 씬을 경로로 다시 로드(<see cref="RequestLoad"/>와 같은 경로).
         /// 오프닝 시청 여부(세션)는 유지되고, 진행 상태·안전 위치·낙하 복구 상태는 새 씬과 함께 새로 만들어진다.
         /// 이미 재시작 중이거나(로드 요청 뒤 포함) 디렉터가 비활성이면 false.
         /// </summary>
@@ -184,7 +229,25 @@ namespace AlicesLastHope.GameFlow
         /// 세션 변경과 함께 재시작한다. 세션 변경은 씬 로드 요청이 실제로 시작될 때만 적용하므로 거부·중복 요청·로드 실패·로드 요청 전 취소에서는
         /// 세션 상태가 바뀌지 않는다.
         /// </summary>
-        public bool RequestRestart(Chapter0RestartSession session)
+        public bool RequestRestart(Chapter0RestartSession session) => BeginLeave(ScenePath, session);
+
+        /// <summary>
+        /// 다른 스테이지 씬을 불러온다(7단계: 초원 → 거인의 방). 재시작과 같은 입력 제한·코루틴·실패(Fail)·비활성화 취소 경로를 쓰고 대상 경로만 다르다.
+        /// 세션 기록은 바꾸지 않는다. 경로가 비었거나 Build Settings에 없으면 아무것도 바꾸지 않고 false(거절). 이미 떠나는 중이거나 비활성이면 false.
+        /// </summary>
+        public bool RequestLoad(string scenePath)
+        {
+            if (IsRestarting) return false;
+            if (string.IsNullOrEmpty(scenePath) || !StageSceneLoader.IsRegistered(scenePath))
+            {
+                LastRestartError = string.IsNullOrEmpty(scenePath) ? "No next stage scene path" : $"Scene is not in Build Settings: '{scenePath}'";
+                Debug.LogError("[Chapter0Director] Stage load refused: " + LastRestartError, this);
+                return false;
+            }
+            return BeginLeave(scenePath, Chapter0RestartSession.Keep);
+        }
+
+        bool BeginLeave(string targetPath, Chapter0RestartSession session)
         {
             if (IsRestarting) return false;
             if (!isActiveAndEnabled)
@@ -194,6 +257,7 @@ namespace AlicesLastHope.GameFlow
                 return false;
             }
             IsRestarting = true;
+            LeaveTargetPath = targetPath;
             restartSession = session;
             LastRestartError = null;
             if (inputGate != null) inputGate.Block(this);
@@ -209,11 +273,12 @@ namespace AlicesLastHope.GameFlow
 
             AsyncOperation op = null;
             string error = null;
-            try { op = StageSceneLoader.LoadSingle(ScenePath); }
+            string target = LeaveTargetPath;
+            try { op = SceneLoaderForTests != null ? SceneLoaderForTests(target) : StageSceneLoader.LoadSingle(target); }
             catch (Exception e) { error = e.Message; }
             if (op == null)
             {
-                Fail(error ?? $"Could not load '{ScenePath}'");
+                Fail(error ?? $"Could not load '{target}'");
                 yield break;
             }
             pendingLoad = op;
