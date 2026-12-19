@@ -1,0 +1,40 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d2195e44fd3c26f43b9a431cb974bbfd, type: 3}
+  m_Name: Chapter0_GR_Cookie
+  m_EditorClassIdentifier: AlicesLastHope.Runtime::AlicesLastHope.Dialogue.DialogueSequence
+  sequenceId: C0-GR-COOKIE
+  defaultMode: 0
+  developmentOnly: 0
+  lines:
+  - id: C0-GR-COOKIE-01
+    speakerDisplayName: "\uC568\uB9AC\uC2A4"
+    originalText: "\uC568\uB9AC\uC2A4: \uB0E0\uB0E0\u2026\uADF8\uB798\uB3C4 \uB9DB\uC788\uB124. 
+      (\uC790\uB3D9)"
+    displayText: "\uB0E0\uB0E0\u2026 \uADF8\uB798\uB3C4 \uB9DB\uC788\uB124."
+    mode: 1
+    voiceClip: {fileID: 0}
+    showAdvanceHint: 0
+    directionNote: "\uCFE0\uD0A4\uB97C \uC8FC\uC6CC \uBA39\uB294 \uBAA8\uC158 \uB4A4(U-4:
+      \uC6D0\uBB38\uC5D0\uC11C\uB294 \uCFE0\uD0A4 \uC0C1\uD638\uC791\uC6A9 \uC55E
+      \uC704\uCE58)"
+  - id: C0-GR-COOKIE-02
+    speakerDisplayName: "\uC568\uB9AC\uC2A4"
+    originalText: "\uC568\uB9AC\uC2A4: \uC73D,,, \uBC30\uBD88\uB7EC,,, \uBAA9\uB3C4
+      \uB108\uBB34 \uB9D0\uB77C,,, (\uC790\uB3D9)"
+    displayText: "\uC73D\u2026 \uBC30\uBD88\uB7EC\u2026 \uBAA9\uB3C4 \uB108\uBB34
+      \uB9D0\uB77C\u2026"
+    mode: 1
+    voiceClip: {fileID: 0}
+    showAdvanceHint: 0
+    directionNote: "\uC774\uD6C4 \uBAA9\uD45C '\uC74C\uB8CC\uC218\uB97C \uB9C8\uC2DC\uC790'
+      3\uCD08"

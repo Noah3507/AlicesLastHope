@@ -1,0 +1,28 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d2195e44fd3c26f43b9a431cb974bbfd, type: 3}
+  m_Name: Chapter0_GR_DeskKey
+  m_EditorClassIdentifier: AlicesLastHope.Runtime::AlicesLastHope.Dialogue.DialogueSequence
+  sequenceId: C0-GR-DESK-KEY
+  defaultMode: 1
+  developmentOnly: 0
+  lines:
+  - id: C0-GR-DESK-KEY-01
+    speakerDisplayName: "\uC568\uB9AC\uC2A4"
+    originalText: "\uC568\uB9AC\uC2A4: \uC5F4\uC1E0 \uAC19\uC740\uAC8C \uC5EC\uAE30\uC5D0
+      \uC788\uC73C\uB824\uB098\u2026 (\uC790\uB3D9)"
+    displayText: "\uC5F4\uC1E0 \uAC19\uC740 \uAC8C \uC5EC\uAE30\uC5D0 \uC788\uC73C\uB824\uB098\u2026"
+    mode: 1
+    voiceClip: {fileID: 0}
+    showAdvanceHint: 0
+    directionNote: "\uBD84\uAE30 2\xB73: \uD0C1\uC790 \uC804 \uC791\uC5C5\uCC45\uC0C1
+      \uBAA9\uD45C \uC9C0\uC810"

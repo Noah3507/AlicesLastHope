@@ -1,0 +1,30 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d2195e44fd3c26f43b9a431cb974bbfd, type: 3}
+  m_Name: Chapter0_GR_Teacup
+  m_EditorClassIdentifier: AlicesLastHope.Runtime::AlicesLastHope.Dialogue.DialogueSequence
+  sequenceId: C0-GR-TEACUP
+  defaultMode: 0
+  developmentOnly: 0
+  lines:
+  - id: C0-GR-TEACUP-01
+    speakerDisplayName: "\uC568\uB9AC\uC2A4"
+    originalText: "\uC568\uB9AC\uC2A4: \uC774\uAC78 \uD0C0\uACE0 \uB098\uAC00\uBA74
+      \uB420 \uAC83 \uAC19\uC544! \uB2E4\uD589\uC774\uC57C! \uB098\uAC08 \uBC29\uBC95\uC744
+      \uCC3E\uB2E4\uB2C8! (\uC790\uB3D9)"
+    displayText: "\uC774\uAC78 \uD0C0\uACE0 \uB098\uAC00\uBA74 \uB420 \uAC83 \uAC19\uC544!
+      \uB2E4\uD589\uC774\uC57C! \uB098\uAC08 \uBC29\uBC95\uC744 \uCC3E\uB2E4\uB2C8!"
+    mode: 1
+    voiceClip: {fileID: 0}
+    showAdvanceHint: 0
+    directionNote: "\uD2F0\uCEF5 F \u2192 \uCEF5\uC5D0 \uC62C\uB77C\uD0C0 \uD2F0\uC2A4\uD47C\uC73C\uB85C
+      \uB178\uB97C \uC800\uC5B4 \uB300\uBB38\uC73C\uB85C(U-8 \uC790\uB3D9 \uC774\uB3D9)"

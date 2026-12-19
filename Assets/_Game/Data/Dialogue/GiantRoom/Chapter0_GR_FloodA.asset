@@ -1,0 +1,29 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d2195e44fd3c26f43b9a431cb974bbfd, type: 3}
+  m_Name: Chapter0_GR_FloodA
+  m_EditorClassIdentifier: AlicesLastHope.Runtime::AlicesLastHope.Dialogue.DialogueSequence
+  sequenceId: C0-GR-FLOOD-A
+  defaultMode: 0
+  developmentOnly: 0
+  lines:
+  - id: C0-GR-FLOOD-A-01
+    speakerDisplayName: "\uC568\uB9AC\uC2A4"
+    originalText: "\uC568\uB9AC\uC2A4: \uB0B4 \uB208\uC774 \uC65C \uC774\uB7EC\uC9C0??
+      \uB108\uBB34 \uB530\uAC00\uC6CC!! \uC73C\uC559!! (\uC790\uB3D9)"
+    displayText: "\uB0B4 \uB208\uC774 \uC65C \uC774\uB7EC\uC9C0? \uB108\uBB34 \uB530\uAC00\uC6CC!
+      \uC73C\uC559!"
+    mode: 1
+    voiceClip: {fileID: 0}
+    showAdvanceHint: 0
+    directionNote: "3\uC778\uCE6D\uC73C\uB85C \uB208\uC744 \uBE44\uBE44\uB294 \uC568\uB9AC\uC2A4(\uC5F0\uCD9C
+      \uC790\uB9AC) \u2192 \uAC11\uC791\uC2A4\uB7EC\uC6B4 \uC554\uC804"
