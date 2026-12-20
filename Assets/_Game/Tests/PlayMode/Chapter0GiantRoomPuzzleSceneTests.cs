@@ -488,6 +488,10 @@ namespace AlicesLastHope.Tests.PlayMode
             var t = flow.InteractionTargets;
             var cc = player.GetComponent<CharacterController>();
             var size = (player.transform.localScale, cc.height, cc.radius, cc.center, cc.stepOffset);
+            // Step 8: 정식 앨리스 무기(티스푼)는 획득 전후·티컵·완료 화면에서 항상 숨김, 티컵 탑승 중 달리는 자세가 남지 않음
+            var weaponVisual = player.GetComponentInChildren<PlayerWeaponVisual>();
+            var animator = player.GetComponentInChildren<PlayerAnimatorBridge>().Animator;
+            Assert.That(weaponVisual.Renderers[0].forceRenderingOff, Is.True, "teaspoon hidden before pickup");
 
             yield return AssertBlocked(t.cookie, "cookie before despair");
             // 다리 건너편 → 절망 연출(대사 → 암전 3초 → 대사)
@@ -536,12 +540,26 @@ namespace AlicesLastHope.Tests.PlayMode
             yield return WaitUntil(() => flow.Notices.NoticeText == GiantRoomFlow.TeaspoonNotice, 20f, "teaspoon notice");
             Assert.That(flow.PlayerInventory.Has(flow.TeaspoonItem), Is.True);
             Assert.That(flow.PlayerInventory.FirstOfKind(ItemKind.Weapon), Is.EqualTo(flow.TeaspoonItem), "weapon hookup point");
+            Assert.That(weaponVisual.HasWeaponItem, Is.True);
+            Assert.That(weaponVisual.Renderers[0].forceRenderingOff, Is.True, "teaspoon model hidden after pickup (Step 8 policy)");
             yield return WaitIdle("teaspoon");
 
             // 티컵 → 자동 이동 → 대사 → 흰 화면/암전 → 완료 화면 → Enter → 초원 새 게임
             Vector3 cupStart = flow.Teacup.position;
             yield return PressF(t.teacup);
-            yield return WaitUntil(() => flow.TeacupRideCompleted, 60f, "teacup ride");
+            float rideMaxSpeed = 0f;
+            bool rideJumpOrFall = false, rideWeaponShown = false;
+            yield return WaitUntil(() => flow.TeacupRideCompleted, 60f, "teacup ride", () =>
+            {
+                if (!player.ManualSimulation) return;
+                rideMaxSpeed = Mathf.Max(rideMaxSpeed, animator.GetFloat(PlayerAnimatorBridge.SpeedId));
+                var info = animator.GetCurrentAnimatorStateInfo(0);
+                if (!info.IsName("Locomotion") && !info.IsName("Land")) rideJumpOrFall = true;
+                if (!weaponVisual.Renderers[0].forceRenderingOff) rideWeaponShown = true;
+            });
+            Assert.That(rideMaxSpeed, Is.LessThan(0.3f), "standing pose while riding the teacup (no running animation left over)");
+            Assert.That(rideJumpOrFall, Is.False, "no jump/fall pose while riding");
+            Assert.That(rideWeaponShown, Is.False);
             Assert.That(flow.TeacupRideDistance, Is.GreaterThan(20f), "cup actually travelled");
             Assert.That(Vector3.Distance(flow.Teacup.position, cupStart), Is.GreaterThan(20f));
             Assert.That(Vector3.Distance(new Vector3(flow.Teacup.position.x, 0, flow.Teacup.position.z), new Vector3(flow.MainDoor.position.x, 0, flow.MainDoor.position.z)), Is.LessThan(0.5f), "reached the main door");
@@ -550,11 +568,19 @@ namespace AlicesLastHope.Tests.PlayMode
             Assert.That(flow.Progress.Escaped && GameSessionState.GiantRoomCompleted, Is.True);
             Assert.That(director.Progress.CurrentObjectiveId, Is.EqualTo(Chapter0ObjectiveIds.None));
             Assert.That((player.transform.localScale, cc.height, cc.radius, cc.center, cc.stepOffset), Is.EqualTo(size), "Alice size unchanged after the ride");
+            Assert.That(weaponVisual.Renderers[0].forceRenderingOff, Is.True, "hidden on the completion screen");
             yield return Frames(10);
             yield return Tap(Key.Enter);
             yield return WaitUntil(() => meadowLoads > 0, 120f, "meadow new game");
             Assert.That(GameSessionState.OpeningSeen, Is.False, "new game from the meadow (opening plays again)");
             Assert.That(GameSessionState.GiantRoomCompleted, Is.False);
+            yield return Frames(5);
+            var newWeapon = UnityEngine.Object.FindAnyObjectByType<PlayerWeaponVisual>();
+            Assert.That(newWeapon, Is.Not.Null);
+            Assert.That(newWeapon.Renderers[0].forceRenderingOff, Is.True, "hidden after new game");
+            Assert.That(newWeapon.HasWeaponItem, Is.False, "new game has no teaspoon");
+            var newAnimator = newWeapon.GetComponent<PlayerAnimatorBridge>().Animator;
+            Assert.That(newAnimator.GetCurrentAnimatorStateInfo(0).IsName("Locomotion"), "fresh animator state after new game");
         }
 
         // ------------------------------------------------------------------ 7-3: 확정 뒤 실패·절망 재시도
