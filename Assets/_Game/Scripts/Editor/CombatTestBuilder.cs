@@ -5,6 +5,7 @@ using AlicesLastHope.GameFlow;
 using AlicesLastHope.Inventory;
 using AlicesLastHope.LockOn;
 using AlicesLastHope.Player;
+using AlicesLastHope.UI;
 using AlicesLastHope.PlayerCamera;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -45,6 +46,13 @@ namespace AlicesLastHope.Editor
             log.AppendLine(PlayerPrototypeBuilder.ApplyAliceModel());
             log.AppendLine(Build(true));
             Debug.Log("[CombatTestBuilder]\n" + log);
+        }
+
+        /// <summary>명령줄(Step 12): HUD 스프라이트 가져오기 설정 → 씬 덮어쓰기. 플레이어 프리팹은 건드리지 않는다.</summary>
+        public static void BuildSceneOnlyFromCommandLine()
+        {
+            CombatHudBuilder.ConfigureSprites();
+            Debug.Log("[CombatTestBuilder]\n" + Build(true));
         }
 
         public static string Build(bool overwrite)
@@ -108,6 +116,16 @@ namespace AlicesLastHope.Editor
             var starter = dev.AddComponent<DevCombatStartItems>();
             starter.Configure(inventory, teaspoon);
             EditorUtility.SetDirty(starter);
+
+            // Step 12: 마력숲과 같은 체력 HUD(공용 빌더). 전투 정책(로컬 해금)에 따라 보인다. 대사·암전 장치가 없어 그 숨김 검사는 하지 않는다.
+            var fontSet = AssetDatabase.LoadAssetAtPath<UiFontSet>(DialogueUiBuilder.FontSetPath);
+            if (fontSet != null && File.Exists(CombatHudBuilder.RoseNormalPath))
+            {
+                var hudCanvas = GiantRoomInteractionBuilder.Canvas("CombatHud", GiantRoomInteractionBuilder.StageHudSortingOrder);
+                CombatHudBuilder.BuildHpHud(hudCanvas.transform, fontSet, player.GetComponent<PlayerHealth>(), null, null);
+                log.AppendLine("combat HUD: CombatHud canvas (order 99) + rose HP HUD");
+            }
+            else log.AppendLine("combat HUD skipped (font set or HP sprites missing)");
 
             // Step 10 아기 인형 구역(프리팹이 있을 때만).
             var babyPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(BabyDollBuilder.PrefabPath);
