@@ -17,7 +17,8 @@ namespace AlicesLastHope.Editor
     /// </summary>
     public static class PlayerPrototypeBuilder
     {
-        public const string ModelPath = "Assets/ThirdParty/Quaternius/UniversalAnimationLibrary/UAL1_Standard.fbx";
+        /// <summary>시각 모델(Step 8 정식 앨리스, Generic). 이전 임시 모델 Quaternius UAL1_Standard는 에셋만 남아 있고 쓰지 않는다.</summary>
+        public const string ModelPath = AliceCharacterImport.ModelPath;
         public const string MovementTuningPath = "Assets/_Game/Data/Player/PlayerMovementTuning.asset";
         public const string CameraTuningPath = "Assets/_Game/Data/Player/PlayerCameraTuning.asset";
         public const string BalancedPresetPath = "Assets/_Game/Data/Player/Presets/PlayerMovementTuning_Balanced.asset";
@@ -39,18 +40,6 @@ namespace AlicesLastHope.Editor
         /// 캡슐 높이는 이동 튜닝 데이터(`PlayerMovementTuning.height`)가 정하며 같은 값이어야 한다(PlayerAssetTests).
         /// </summary>
         public const float VisualHeight = 1.65f;
-
-        // 원본 클립을 Root Motion 버전 GLB에서 측정한 원본 스케일(키 약 1.83m)의 루트 이동 속도 m/s.
-        // Walk_Loop 1.3m/1.333s, Jog_Fwd_Loop 5.0m/0.933s, Sprint_Loop 5.5m/0.667s.
-        const float WalkClipSpeedAtSourceScale = 0.975f;
-        const float JogClipSpeedAtSourceScale = 5.357f;
-        const float SprintClipSpeedAtSourceScale = 8.25f;
-
-        static readonly (string name, bool loop)[] Clips =
-        {
-            ("Idle_Loop", true), ("Walk_Loop", true), ("Jog_Fwd_Loop", true), ("Sprint_Loop", true),
-            ("Jump_Start", false), ("Jump_Loop", true), ("Jump_Land", false),
-        };
 
         [MenuItem("AlicesLastHope/Dev/Player Prototype/Build Missing Assets")]
         public static void BuildMissing() => BuildAll(false);
@@ -74,6 +63,7 @@ namespace AlicesLastHope.Editor
             EnsureComparisonPresets(log);
             var defaultMovement = AssetDatabase.LoadAssetAtPath<PlayerMovementTuning>(DefaultMovementTuningPath) ?? movement;
             var controller = BuildAnimatorController(overwrite, log);
+            BuildWalkCompareController(overwrite, log);
             var player = BuildPlayerPrefab(overwrite, defaultMovement, cameraTuning, controller, log);
             var rig = BuildCameraRigPrefab(overwrite, cameraTuning, log);
             BuildTestScene(overwrite, player, rig, log);
@@ -85,45 +75,8 @@ namespace AlicesLastHope.Editor
 
         // ---------------------------------------------------------------- Model import
 
-        /// <summary>Humanoid 아바타와 사용할 클립만 가져오도록 FBX 임포트 설정을 맞춘다. 클립은 제자리(in-place)로 굽는다.</summary>
-        public static void ConfigureModelImport(System.Text.StringBuilder log)
-        {
-            var importer = (ModelImporter)AssetImporter.GetAtPath(ModelPath);
-            if (importer == null) { log.AppendLine("Model not found: " + ModelPath); return; }
-
-            importer.animationType = ModelImporterAnimationType.Human;
-            importer.avatarSetup = ModelImporterAvatarSetup.CreateFromThisModel;
-            importer.importAnimation = true;
-
-            var defaults = importer.defaultClipAnimations;
-            var clips = new List<ModelImporterClipAnimation>();
-            foreach (var (name, loop) in Clips)
-            {
-                var source = System.Array.Find(defaults, c => c.takeName.EndsWith("|" + name) || c.takeName == name);
-                if (source == null) { log.AppendLine("Clip missing in FBX: " + name); continue; }
-                source.name = name;
-                source.loopTime = loop;
-                source.loopPose = false;
-                source.lockRootRotation = true;
-                source.keepOriginalOrientation = true;
-                source.lockRootHeightY = true;
-                source.keepOriginalPositionY = false;
-                source.heightFromFeet = true;
-                source.lockRootPositionXZ = true;
-                source.keepOriginalPositionXZ = true;
-                clips.Add(source);
-            }
-            importer.clipAnimations = clips.ToArray();
-            importer.SaveAndReimport();
-            log.AppendLine($"Model import: Humanoid, {clips.Count} clips");
-        }
-
-        static AnimationClip LoadClip(string name)
-        {
-            foreach (var o in AssetDatabase.LoadAllAssetsAtPath(ModelPath))
-                if (o is AnimationClip c && c.name == name) return c;
-            return null;
-        }
+        /// <summary>정식 앨리스 모델·애니메이션·재질 임포트 설정(Step 8, Generic). 원본 FBX·PNG는 바꾸지 않는다.</summary>
+        public static void ConfigureModelImport(System.Text.StringBuilder log) => log.Append(AliceCharacterImport.Configure());
 
         // ---------------------------------------------------------------- Data
 
@@ -302,18 +255,98 @@ namespace AlicesLastHope.Editor
         // ---------------------------------------------------------------- Animator
 
         /// <summary>
-        /// 시각 모델 스케일에서 클립 원래 이동 속도. Blend Tree가 실제 이동 속도에 맞춰 재생 속도를 조정하는 데 쓴다.
+        /// 시각 모델 스케일. 앨리스 모델은 원본이 1.65m라 약 1.0이다. 무기(티스푼) 렌더러는 키 계산에서 뺀다.
         /// </summary>
         public static float VisualScale => VisualHeight / SourceModelHeight();
 
-        public static AnimatorController BuildAnimatorController(bool overwrite, System.Text.StringBuilder log)
-        {
-            var existing = AssetDatabase.LoadAssetAtPath<AnimatorController>(ControllerPath);
-            if (existing != null && !overwrite) { log.AppendLine("Kept " + ControllerPath); return existing; }
-            EnsureFolder(Path.GetDirectoryName(ControllerPath));
-            if (existing != null) AssetDatabase.DeleteAsset(ControllerPath);
+        /// <summary>Step 8 걷기 비교용 B안 컨트롤러(개발 검수 전용, DevLocomotionCompare). 게임 기본은 <see cref="ControllerPath"/>(A안).</summary>
+        public const string WalkCompareControllerPath = "Assets/_Game/Animation/Player/Dev/PlayerLocomotion_WalkB.controller";
 
-            var ac = AnimatorController.CreateAnimatorControllerAtPath(ControllerPath);
+        public static AnimatorController BuildAnimatorController(bool overwrite, System.Text.StringBuilder log)
+            => BuildController(ControllerPath, false, overwrite, log);
+
+        public static AnimatorController BuildWalkCompareController(bool overwrite, System.Text.StringBuilder log)
+            => BuildController(WalkCompareControllerPath, true, overwrite, log);
+
+        /// <summary>
+        /// 컨트롤러를 임시 경로에 새로 만들고, 기존 것과 구성(파라미터·상태·클립·Blend Tree·전이)이 같으면 버린다(반복 실행해도 변경 없음).
+        /// 다르면 기존 파일 내용만 바꿔 GUID를 유지한다(프리팹 참조 보존).
+        /// </summary>
+        static AnimatorController BuildController(string path, bool walkB, bool overwrite, System.Text.StringBuilder log)
+        {
+            var existing = AssetDatabase.LoadAssetAtPath<AnimatorController>(path);
+            if (existing != null && !overwrite) { log.AppendLine("Kept " + path); return existing; }
+            string dir = Path.GetDirectoryName(path).Replace('\\', '/');
+            EnsureFolder(dir);
+            string tmp = dir + "/__build_" + Path.GetFileName(path);
+            AssetDatabase.DeleteAsset(tmp);
+            var ac = AnimatorController.CreateAnimatorControllerAtPath(tmp);
+            string summary = Populate(ac, walkB);
+            EditorUtility.SetDirty(ac);
+            AssetDatabase.SaveAssets();
+            if (existing != null && ControllerSignature(existing) == ControllerSignature(ac))
+            {
+                AssetDatabase.DeleteAsset(tmp);
+                log.AppendLine($"Controller already current: {path}");
+                return existing;
+            }
+            if (existing == null)
+            {
+                AssetDatabase.MoveAsset(tmp, path);
+                log.AppendLine($"Built {path} ({summary})");
+            }
+            else
+            {
+                File.Copy(tmp, path, true);
+                AssetDatabase.DeleteAsset(tmp);
+                AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate);
+                log.AppendLine($"Updated {path} in place, GUID kept ({summary})");
+            }
+            return AssetDatabase.LoadAssetAtPath<AnimatorController>(path);
+        }
+
+        // 앨리스 클립 원래 이동 속도 m/s(적용 명세 3장 권장 이동 속도, 원본 1.65m 기준). 클립 자체는 제자리다.
+        const float WalkClipSpeed = 1.2f;
+        const float RunClipSpeed = 2.8f;
+        /// <summary>달리기 재생 배속 초기 상한(사용자 승인 초기 적용안, 절대 제한 아님). 6m/s에서 발이 약간 미끄러질 수 있다(사용자 검수에서 조정).</summary>
+        public const float RunPlaybackCap = 1.6f;
+        /// <summary>B안: 3.5m/s에서 Walk_F 재생 배속(요청서 10.4 비교안).</summary>
+        public const float WalkBPlayback = 1.8f;
+        /// <summary>도약 순간 수평 속력이 이 값 이상이면 달리며 점프(Jump_Run), 아니면 제자리 점프(Jump). 도약 뒤 입력 변화로 바뀌지 않는다.</summary>
+        public const float JumpRunMinSpeed = 1.0f;
+        // 점프 클립 프레임(적용 명세 5장, 60fps): 발이 떨어짐 → 꼭대기 → 착지. 공중 구간을 물리 체공 시간에 맞춰 재생한다.
+        const float JumpTakeoffFrame = 41f, JumpLandFrame = 71f, JumpFrames = 106f, JumpToFallFrame = 64f;
+        const float JumpRunTakeoffFrame = 8f, JumpRunLandFrame = 46f, JumpRunFrames = 73f, JumpRunToFallFrame = 40f;
+        /// <summary>착지 표현 시간 초(요청서 11.6 권장 0.3~0.45초): 이 시간 뒤 0.15초 동안 Locomotion으로 섞는다. 이동 입력이 있으면 바로 넘어간다.</summary>
+        public const float LandHoldSeconds = 0.3f;
+        /// <summary>걸어서 떨어질 때 떨어지기 자세로 바꾸는 수직 속도 m/s(지상은 0). 자유 낙하 약 0.09초 뒤. 순간 이동·작은 단차의 짧은 공중을 무시한다.</summary>
+        public const float FallPoseVerticalSpeed = -1.5f;
+
+        static PlayerMovementTuning DefaultTuning(out bool temporary)
+        {
+            var asset = AssetDatabase.LoadAssetAtPath<PlayerMovementTuning>(DefaultMovementTuningPath);
+            temporary = asset == null;
+            return asset != null ? asset : ScriptableObject.CreateInstance<PlayerMovementTuning>();
+        }
+
+        /// <summary>
+        /// 점프 상태 재생 배속: 클립 공중 구간(도약→착지 프레임)을 물리 체공 시간에 맞춘다(제자리 약 0.71, 달리며 약 0.91).
+        /// 게임 기본 튜닝(<see cref="DefaultMovementTuningPath"/>, Player.prefab이 참조)의 jumpAirTime으로 굽는다. 조작감 튜닝(DD-019)으로
+        /// jumpAirTime을 바꾸면 Apply Alice Model을 다시 실행해야 한다(테스트가 프리팹 튜닝과 배속 일치를 확인). 개발용 프리셋 전환기는 배속을 바꾸지 않는다.
+        /// </summary>
+        public static (float stand, float run) JumpPlaybackSpeeds()
+        {
+            var t = DefaultTuning(out bool temp);
+            try
+            {
+                return ((JumpLandFrame - JumpTakeoffFrame) / 60f / t.jumpAirTime,
+                        (JumpRunLandFrame - JumpRunTakeoffFrame) / 60f / t.jumpAirTime);
+            }
+            finally { if (temp) Object.DestroyImmediate(t); }
+        }
+
+        static string Populate(AnimatorController ac, bool walkB)
+        {
             ac.AddParameter("Speed", AnimatorControllerParameterType.Float);
             ac.AddParameter(new AnimatorControllerParameter { name = "Grounded", type = AnimatorControllerParameterType.Bool, defaultBool = true });
             ac.AddParameter("VerticalSpeed", AnimatorControllerParameterType.Float);
@@ -324,37 +357,52 @@ namespace AlicesLastHope.Editor
 
             var tree = new BlendTree { name = "Locomotion", blendParameter = "Speed", blendType = BlendTreeType.Simple1D, useAutomaticThresholds = false, hideFlags = HideFlags.HideInHierarchy };
             AssetDatabase.AddObjectToAsset(tree, ac);
-            var blend = LocomotionBlend(scale);
-            string[] clips = { "Idle_Loop", "Walk_Loop", "Jog_Fwd_Loop", "Sprint_Loop" };
-            var children = new ChildMotion[clips.Length];
-            for (int i = 0; i < clips.Length; i++)
-                children[i] = new ChildMotion { motion = LoadClip(clips[i]), threshold = blend[i].threshold, timeScale = blend[i].timeScale };
+            var blend = LocomotionBlend(scale, walkB);
+            var children = new ChildMotion[blend.Length];
+            for (int i = 0; i < blend.Length; i++)
+                children[i] = new ChildMotion { motion = AliceCharacterImport.LoadClip(blend[i].clip), threshold = blend[i].threshold, timeScale = blend[i].timeScale };
             tree.children = children;
-            float walkNative = WalkClipSpeedAtSourceScale * scale, jogNative = JogClipSpeedAtSourceScale * scale, sprintNative = SprintClipSpeedAtSourceScale * scale;
 
+            var (standSpeed, runSpeed) = JumpPlaybackSpeeds();
             var locomotion = sm.AddState("Locomotion", new Vector3(300, 100));
             locomotion.motion = tree;
-            var jumpStart = sm.AddState("JumpStart", new Vector3(300, -50));
-            jumpStart.motion = LoadClip("Jump_Start");
+            var jumpStart = sm.AddState("JumpStart", new Vector3(300, -80));
+            jumpStart.motion = AliceCharacterImport.LoadInPlaceJump("ALC_Jump");
+            jumpStart.speed = standSpeed;
+            var jumpRun = sm.AddState("JumpRun", new Vector3(300, -170));
+            jumpRun.motion = AliceCharacterImport.LoadInPlaceJump("ALC_Jump_Run");
+            jumpRun.speed = runSpeed;
             var airborne = sm.AddState("Airborne", new Vector3(600, 0));
-            airborne.motion = LoadClip("Jump_Loop");
+            airborne.motion = AliceCharacterImport.LoadClip("ALC_Fall");
             var land = sm.AddState("Land", new Vector3(600, 150));
-            land.motion = LoadClip("Jump_Land");
+            land.motion = AliceCharacterImport.LoadClip("ALC_Land");
             sm.defaultState = locomotion;
 
+            // 점프 입력 즉시 도약 프레임부터 재생한다(준비 동작을 기다리지 않음). 도약 순간 속력으로 한 번만 고른다.
             var anyJump = sm.AddAnyStateTransition(jumpStart);
             anyJump.AddCondition(AnimatorConditionMode.If, 0, "Jump");
+            anyJump.AddCondition(AnimatorConditionMode.Less, JumpRunMinSpeed, "Speed");
             Setup(anyJump, 0.05f, false);
+            anyJump.offset = JumpTakeoffFrame / JumpFrames;
             anyJump.canTransitionToSelf = false;
+            var anyJumpRun = sm.AddAnyStateTransition(jumpRun);
+            anyJumpRun.AddCondition(AnimatorConditionMode.If, 0, "Jump");
+            anyJumpRun.AddCondition(AnimatorConditionMode.Greater, JumpRunMinSpeed - 0.0001f, "Speed");
+            Setup(anyJumpRun, 0.08f, false);
+            anyJumpRun.offset = JumpRunTakeoffFrame / JumpRunFrames;
+            anyJumpRun.canTransitionToSelf = false;
 
-            var startToAir = jumpStart.AddTransition(airborne);
-            Setup(startToAir, 0.15f, true, 0.3f);
+            // 꼭대기를 지나 내려오는 중에도 공중이면 떨어지기 반복으로 넘어간다(물리 낙하가 체공 시간보다 길 때).
+            Setup(jumpStart.AddTransition(airborne), 0.2f, true, JumpToFallFrame / JumpFrames);
+            Setup(jumpRun.AddTransition(airborne), 0.2f, true, JumpRunToFallFrame / JumpRunFrames);
 
+            // 걸어서 떨어질 때: 받침이 없고 실제로 떨어지는 중일 때만(순간 이동 직후·작은 단차에서 짧게 공중 자세가 튀지 않게).
             var locoToAir = locomotion.AddTransition(airborne);
             locoToAir.AddCondition(AnimatorConditionMode.IfNot, 0, "Grounded");
+            locoToAir.AddCondition(AnimatorConditionMode.Less, FallPoseVerticalSpeed, "VerticalSpeed");
             Setup(locoToAir, 0.15f, false);
 
-            foreach (var from in new[] { airborne, jumpStart })
+            foreach (var from in new[] { airborne, jumpStart, jumpRun })
             {
                 var toLand = from.AddTransition(land);
                 toLand.AddCondition(AnimatorConditionMode.If, 0, "Grounded");
@@ -362,42 +410,69 @@ namespace AlicesLastHope.Editor
                 Setup(toLand, 0.05f, false);
                 var toMove = from.AddTransition(locomotion);
                 toMove.AddCondition(AnimatorConditionMode.If, 0, "Grounded");
-                toMove.AddCondition(AnimatorConditionMode.Greater, 0.5f, "Speed");
+                toMove.AddCondition(AnimatorConditionMode.Greater, 0.4999f, "Speed");
                 Setup(toMove, 0.15f, false);
             }
 
+            float landLength = land.motion != null ? ((AnimationClip)land.motion).length : 1.2f;
             var landDone = land.AddTransition(locomotion);
-            Setup(landDone, 0.2f, true, 0.45f);
+            Setup(landDone, 0.15f, true, LandHoldSeconds / landLength);
             var landMove = land.AddTransition(locomotion);
-            landMove.AddCondition(AnimatorConditionMode.Greater, 0.5f, "Speed");
+            landMove.AddCondition(AnimatorConditionMode.Greater, 0.4999f, "Speed");
             Setup(landMove, 0.1f, false);
             var landFall = land.AddTransition(airborne);
             landFall.AddCondition(AnimatorConditionMode.IfNot, 0, "Grounded");
+            landFall.AddCondition(AnimatorConditionMode.Less, FallPoseVerticalSpeed, "VerticalSpeed");
             Setup(landFall, 0.1f, false);
 
-            EditorUtility.SetDirty(ac);
-            log.AppendLine($"Built {ControllerPath} (visual scale {scale:F3}, walk/jog/sprint native {walkNative:F2}/{jogNative:F2}/{sprintNative:F2} m/s)");
-            return ac;
+            var sb = new System.Text.StringBuilder(walkB ? "walk B: " : "walk A: ");
+            foreach (var b in blend) sb.Append($"{b.clip}@{b.threshold:F2}m/s x{b.timeScale:F2} ");
+            sb.Append($"| jump x{standSpeed:F2} from f{JumpTakeoffFrame}, jump run x{runSpeed:F2} from f{JumpRunTakeoffFrame}, visual scale {scale:F4}");
+            return sb.ToString();
         }
 
         /// <summary>
-        /// Locomotion Blend Tree의 Idle/Walk/Jog/Sprint 임계값과 재생 속도. 시각 모델 스케일이 바뀌면 클립 보폭이 바뀌므로 발이 미끄러지지 않게 다시 계산한다.
-        /// 게임의 걷기(3.5m/s)는 원본 Jog 클립을 재생 속도로 맞춰 쓴다. Walk_Loop는 원래 속도가 0.75m/s 수준이라 너무 느리다.
+        /// Locomotion Blend Tree(실제 수평 속력 Speed 기준). 물리 속도(걷기 3.5, 달리기 6)는 바꾸지 않고 임계값·재생 배속으로 맞춘다(요청서 10.3 사용자 승인 초기 적용안).
+        /// A(기본): 0 Idle / 1.2 Walk_F x1 / 3.5 Run_F x1.25 / 6 Run_F x1.6(상한). B(비교): 3.5에서 Walk_F x1.8.
         /// </summary>
-        static (float threshold, float timeScale)[] LocomotionBlend(float scale)
+        static (string clip, float threshold, float timeScale)[] LocomotionBlend(float scale, bool walkB = false)
         {
-            var movement = ScriptableObject.CreateInstance<PlayerMovementTuning>();
+            var t = DefaultTuning(out bool temp);
             try
             {
+                float walkNative = WalkClipSpeed * scale, runNative = RunClipSpeed * scale;
+                var walk = walkB ? ("ALC_Walk_F", t.walkSpeed, WalkBPlayback) : ("ALC_Run_F", t.walkSpeed, t.walkSpeed / runNative);
                 return new[]
                 {
-                    (0f, 1f),
-                    (WalkClipSpeedAtSourceScale * scale, 1f),
-                    (movement.walkSpeed, movement.walkSpeed / (JogClipSpeedAtSourceScale * scale)),
-                    (movement.runSpeed, movement.runSpeed / (SprintClipSpeedAtSourceScale * scale)),
+                    ("ALC_Idle", 0f, 1f),
+                    ("ALC_Walk_F", walkNative, 1f),
+                    walk,
+                    ("ALC_Run_F", t.runSpeed, Mathf.Min(RunPlaybackCap, t.runSpeed / runNative)),
                 };
             }
-            finally { Object.DestroyImmediate(movement); }
+            finally { if (temp) Object.DestroyImmediate(t); }
+        }
+
+        /// <summary>컨트롤러 구성 요약(비교용). 클립은 에셋 경로와 이름, 상태·전이·조건·시간 값을 모두 포함한다.</summary>
+        public static string ControllerSignature(AnimatorController ac)
+        {
+            var sb = new System.Text.StringBuilder();
+            string M(Motion m) => m == null ? "null" : m is BlendTree bt ? "tree:" + bt.blendType + ":" + bt.useAutomaticThresholds + ":" + bt.blendParameter + "[" + string.Join(";", System.Array.ConvertAll(bt.children, c => $"{M(c.motion)},{c.threshold:F4},{c.timeScale:F4}")) + "]" : AssetDatabase.GetAssetPath(m) + ":" + m.name;
+            string T(AnimatorStateTransition t) => $"{t.destinationState?.name}|{string.Join(",", System.Array.ConvertAll(t.conditions, c => $"{c.mode}:{c.parameter}:{c.threshold:F4}"))}|{t.duration:F4}|{t.hasFixedDuration}|{t.hasExitTime}|{t.exitTime:F4}|{t.offset:F4}|{t.interruptionSource}|{t.orderedInterruption}|{t.canTransitionToSelf}";
+            foreach (var p in ac.parameters) sb.Append($"P {p.name} {p.type} {p.defaultBool} {p.defaultFloat}\n");
+            foreach (var layer in ac.layers)
+            {
+                var sm = layer.stateMachine;
+                sb.Append($"L {layer.name} {layer.blendingMode} {layer.defaultWeight:F4} {layer.iKPass} {layer.syncedLayerIndex} default {sm.defaultState?.name}\n");
+                foreach (var t in sm.anyStateTransitions) sb.Append("A " + T(t) + "\n");
+                foreach (var cs in sm.states)
+                {
+                    var s = cs.state;
+                    sb.Append($"S {s.name} {M(s.motion)} {s.speed:F4} {s.cycleOffset:F4} {s.writeDefaultValues} {s.tag} {s.iKOnFeet} {s.mirror} {s.speedParameterActive}:{s.speedParameter} {s.cycleOffsetParameterActive}:{s.cycleOffsetParameter} {s.mirrorParameterActive}:{s.mirrorParameter} {s.timeParameterActive}:{s.timeParameter}\n");
+                    foreach (var t in s.transitions) sb.Append("  T " + T(t) + "\n");
+                }
+            }
+            return sb.ToString();
         }
 
         [MenuItem("AlicesLastHope/Dev/Player Prototype/Apply Visual Height")]
@@ -405,7 +480,8 @@ namespace AlicesLastHope.Editor
 
         /// <summary>
         /// 신장 기준(DD-028, DD-029)을 기존 Player.prefab에 반영한다: 캡슐(이동 튜닝 데이터), CameraPivot(카메라 튜닝 데이터),
-        /// Visual 스케일(<see cref="VisualHeight"/>), Animator Blend Tree 재생 속도. 프리팹·컨트롤러·씬을 다시 만들지 않으며, 이미 맞으면 아무것도 바꾸지 않는다.
+        /// Visual 스케일(<see cref="VisualHeight"/>). 프리팹·씬을 다시 만들지 않으며, 이미 맞으면 아무것도 바꾸지 않는다.
+        /// Blend Tree 재생 속도는 <see cref="ApplyAliceModel"/>의 컨트롤러 갱신(구성 비교)이 맞춘다.
         /// </summary>
         public static string ApplyVisualHeight()
         {
@@ -415,7 +491,6 @@ namespace AlicesLastHope.Editor
             try
             {
                 bool dirty = false;
-                // 프리팹에 저장된 캡슐 값도 튜닝 데이터에 맞춘다(실행 중에는 PlayerController가 매번 튜닝 값을 적용한다).
                 var pc = contents.GetComponent<PlayerController>();
                 var cc = contents.GetComponent<CharacterController>();
                 if (pc != null && cc != null)
@@ -428,7 +503,6 @@ namespace AlicesLastHope.Editor
                         dirty = true;
                     }
                 }
-                // 카메라 회전 중심도 카메라 튜닝 데이터에 맞춘다(DD-029). 실행 중에는 PlayerCameraController가 튜닝 값을 다시 적용한다.
                 var cameraTuning = AssetDatabase.LoadAssetAtPath<PlayerCameraTuning>(CameraTuningPath);
                 var pivot = contents.transform.Find("CameraPivot");
                 if (cameraTuning != null && pivot != null && Mathf.Abs(pivot.localPosition.y - cameraTuning.pivotHeight) > 1e-5f)
@@ -449,26 +523,6 @@ namespace AlicesLastHope.Editor
                 if (dirty) PrefabUtility.SaveAsPrefabAsset(contents, PlayerPrefabPath);
             }
             finally { PrefabUtility.UnloadPrefabContents(contents); }
-
-            var ac = AssetDatabase.LoadAssetAtPath<AnimatorController>(ControllerPath);
-            var state = ac == null ? null : System.Array.Find(ac.layers[0].stateMachine.states, s => s.state.name == "Locomotion").state;
-            if (state?.motion is BlendTree tree && tree.children.Length == 4)
-            {
-                var blend = LocomotionBlend(scale);
-                var children = tree.children;
-                bool changed = false;
-                for (int i = 0; i < children.Length; i++)
-                {
-                    if (Mathf.Abs(children[i].threshold - blend[i].threshold) < 1e-5f && Mathf.Abs(children[i].timeScale - blend[i].timeScale) < 1e-5f) continue;
-                    log.AppendLine($"Blend {children[i].motion?.name}: threshold {children[i].threshold:F3} -> {blend[i].threshold:F3}, speed {children[i].timeScale:F3} -> {blend[i].timeScale:F3}");
-                    children[i].threshold = blend[i].threshold;
-                    children[i].timeScale = blend[i].timeScale;
-                    changed = true;
-                }
-                if (changed) { tree.children = children; EditorUtility.SetDirty(tree); EditorUtility.SetDirty(ac); }
-                else log.AppendLine("Blend tree already matches visual scale");
-            }
-            else log.AppendLine("Locomotion blend tree not found in " + ControllerPath);
             AssetDatabase.SaveAssets();
             return log.ToString();
         }
@@ -482,28 +536,168 @@ namespace AlicesLastHope.Editor
             t.interruptionSource = TransitionInterruptionSource.Destination;
         }
 
+        /// <summary>원본 모델 키 m(바인드 포즈 렌더러 상단). 무기 렌더러는 손에 들려 키와 무관하므로 뺀다.</summary>
         static float SourceModelHeight()
         {
             var model = AssetDatabase.LoadAssetAtPath<GameObject>(ModelPath);
+            if (model == null) return 1f;
             float top = 0f;
-            foreach (var r in model.GetComponentsInChildren<Renderer>(true)) top = Mathf.Max(top, r.bounds.max.y);
+            foreach (var r in model.GetComponentsInChildren<Renderer>(true))
+                if (r.name != AliceCharacterImport.WeaponRendererName) top = Mathf.Max(top, r.bounds.max.y);
             return top > 0.01f ? top : 1f;
         }
 
-        /// <summary>바인드 포즈에서 발→발가락 방향으로 모델이 바라보는 방향을 구한다.</summary>
+        /// <summary>바인드 포즈에서 발→발끝 방향으로 모델이 바라보는 방향을 구해 90도 단위로 맞춘다(앨리스는 +Z, 보정 0).</summary>
         static float SourceFacingYaw(GameObject modelInstance)
         {
-            var animator = modelInstance.GetComponent<Animator>();
-            if (animator == null || !animator.isHuman) return 0f;
-            var foot = animator.GetBoneTransform(HumanBodyBones.LeftFoot);
-            var toes = animator.GetBoneTransform(HumanBodyBones.LeftToes);
-            if (foot == null || toes == null) return 0f;
-            Vector3 forward = toes.position - foot.position;
+            var foot = FindDeep(modelInstance.transform, "foot.L");
+            var toe = FindDeep(modelInstance.transform, "toe.L_end");
+            if (foot == null || toe == null) return 0f;
+            Vector3 forward = toe.position - foot.position;
             forward.y = 0f;
-            return forward.sqrMagnitude < 1e-6f ? 0f : LocomotionMath.YawOf(forward);
+            if (forward.sqrMagnitude < 1e-6f) return 0f;
+            return Mathf.Round(LocomotionMath.YawOf(forward) / 90f) * 90f;
+        }
+
+        static Transform FindDeep(Transform root, string name)
+        {
+            if (root.name == name) return root;
+            foreach (Transform c in root)
+            {
+                var f = FindDeep(c, name);
+                if (f != null) return f;
+            }
+            return null;
         }
 
         // ---------------------------------------------------------------- Prefabs
+
+        public const string ModelInstanceName = "Model_Alice";
+
+        [MenuItem("AlicesLastHope/Dev/Player Prototype/Apply Alice Model (Step 8)")]
+        static void ApplyAliceModelMenu() => Debug.Log("[PlayerPrototypeBuilder] " + ApplyAliceModel());
+
+        public static void ApplyAliceModelFromCommandLine()
+        {
+            var log = ApplyAliceModel();
+            Debug.Log("[PlayerPrototypeBuilder]\n" + log);
+        }
+
+        /// <summary>
+        /// 기존 Player.prefab(GUID·씬 참조 유지)의 Visual 아래 임시 모델을 정식 앨리스로 바꾸고 컨트롤러를 갱신한다(Step 8).
+        /// 물리 루트·CharacterController·CameraPivot·튜닝·락온 등 다른 구성은 건드리지 않는다. 이미 맞으면 아무것도 바꾸지 않는다(반복 실행 안전).
+        /// </summary>
+        public static string ApplyAliceModel()
+        {
+            var log = new System.Text.StringBuilder();
+            log.Append(AliceCharacterImport.Configure());
+            var controller = BuildAnimatorController(true, log);
+            var compare = BuildWalkCompareController(true, log);
+            var contents = PrefabUtility.LoadPrefabContents(PlayerPrefabPath);
+            try
+            {
+                var visual = contents.transform.Find("Visual");
+                if (visual == null) { log.AppendLine("Visual not found in " + PlayerPrefabPath); return log.ToString(); }
+                bool dirty = InstallModel(visual, contents.GetComponent<PlayerController>(), controller, compare, log);
+                if (dirty) { PrefabUtility.SaveAsPrefabAsset(contents, PlayerPrefabPath); log.AppendLine("Saved " + PlayerPrefabPath); }
+                else log.AppendLine("Player prefab already uses the Alice model");
+            }
+            finally { PrefabUtility.UnloadPrefabContents(contents); }
+            log.Append(ApplyVisualHeight());
+            AssetDatabase.SaveAssets();
+            return log.ToString();
+        }
+
+        /// <summary>
+        /// Visual 아래 시각 모델을 앨리스로 맞춘다: 다른 모델(Animator가 있는 자식)은 지우고, 앨리스 인스턴스 하나만 둔다.
+        /// Animator(컨트롤러·아바타·루트 모션 끔·AlwaysAnimate), 브리지 참조, 무기 표시(항상 숨김), 걷기 비교 개발 도구를 연결한다. 바뀐 것이 있으면 true.
+        /// </summary>
+        static bool InstallModel(Transform visual, PlayerController pc, AnimatorController controller, AnimatorController compare, System.Text.StringBuilder log)
+        {
+            bool dirty = false;
+            var modelAsset = AssetDatabase.LoadAssetAtPath<GameObject>(ModelPath);
+            GameObject model = null;
+            for (int i = visual.childCount - 1; i >= 0; i--)
+            {
+                var child = visual.GetChild(i).gameObject;
+                bool isAlice = PrefabUtility.GetCorrespondingObjectFromSource(child) == modelAsset;
+                if (isAlice && model == null) { model = child; continue; }
+                if (child.GetComponent<Animator>() != null || isAlice)
+                {
+                    log.AppendLine($"Removed old visual model {child.name}");
+                    Object.DestroyImmediate(child);
+                    dirty = true;
+                }
+            }
+            if (model == null)
+            {
+                model = (GameObject)PrefabUtility.InstantiatePrefab(modelAsset, visual);
+                log.AppendLine("Installed " + ModelPath);
+                dirty = true;
+            }
+            if (model.name != ModelInstanceName) { model.name = ModelInstanceName; dirty = true; }
+            var rot = Quaternion.Euler(0f, -SourceFacingYaw(model), 0f);
+            if (model.transform.localPosition != Vector3.zero || Quaternion.Angle(model.transform.localRotation, rot) > 0.01f || model.transform.localScale != Vector3.one)
+            {
+                model.transform.localPosition = Vector3.zero;
+                model.transform.localRotation = rot;
+                model.transform.localScale = Vector3.one;
+                dirty = true;
+            }
+            float scale = VisualScale;
+            if ((visual.localScale - Vector3.one * scale).sqrMagnitude > 1e-10f) { visual.localScale = Vector3.one * scale; dirty = true; }
+
+            var animator = model.GetComponent<Animator>();
+            if (animator == null) { animator = model.AddComponent<Animator>(); dirty = true; }
+            var avatar = AliceCharacterImport.LoadAvatar();
+            if (animator.runtimeAnimatorController != controller || animator.avatar != avatar || animator.applyRootMotion || animator.cullingMode != AnimatorCullingMode.AlwaysAnimate)
+            {
+                animator.runtimeAnimatorController = controller;
+                animator.avatar = avatar;
+                animator.applyRootMotion = false;
+                animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+                dirty = true;
+            }
+
+            int missing = GameObjectUtility.RemoveMonoBehavioursWithMissingScript(model);
+            if (missing > 0) { dirty = true; log.AppendLine($"Removed {missing} missing script(s) from the model"); }
+
+            dirty |= EnsureComponentRef<PlayerAnimatorBridge>(visual.gameObject, "controller", pc);
+            dirty |= EnsureComponentRef<PlayerAnimatorBridge>(visual.gameObject, "animator", animator);
+
+            Renderer weapon = null;
+            foreach (var r in model.GetComponentsInChildren<Renderer>(true))
+                if (r.name == AliceCharacterImport.WeaponRendererName) weapon = r;
+            var weaponVisual = visual.GetComponent<PlayerWeaponVisual>();
+            if (weaponVisual == null) { weaponVisual = visual.gameObject.AddComponent<PlayerWeaponVisual>(); dirty = true; log.AppendLine("Added PlayerWeaponVisual"); }
+            var so = new SerializedObject(weaponVisual);
+            var list = so.FindProperty("weaponRenderers");
+            if (list.arraySize != 1 || list.GetArrayElementAtIndex(0).objectReferenceValue != weapon || so.FindProperty("visible").boolValue)
+            {
+                list.arraySize = 1;
+                list.GetArrayElementAtIndex(0).objectReferenceValue = weapon;
+                so.FindProperty("visible").boolValue = false;
+                so.ApplyModifiedPropertiesWithoutUndo();
+                dirty = true;
+            }
+
+            if (visual.GetComponent<DevLocomotionCompare>() == null) { visual.gameObject.AddComponent<DevLocomotionCompare>(); dirty = true; }
+            dirty |= EnsureComponentRef<DevLocomotionCompare>(visual.gameObject, "bridge", visual.GetComponent<PlayerAnimatorBridge>());
+            dirty |= EnsureComponentRef<DevLocomotionCompare>(visual.gameObject, "variantB", compare);
+            return dirty;
+        }
+
+        static bool EnsureComponentRef<T>(GameObject go, string field, Object value) where T : Component
+        {
+            var c = go.GetComponent<T>();
+            if (c == null) return false;
+            var so = new SerializedObject(c);
+            var p = so.FindProperty(field);
+            if (p.objectReferenceValue == value) return false;
+            p.objectReferenceValue = value;
+            so.ApplyModifiedPropertiesWithoutUndo();
+            return true;
+        }
 
         public static GameObject BuildPlayerPrefab(bool overwrite, PlayerMovementTuning movement, PlayerCameraTuning cameraTuning,
             AnimatorController controller, System.Text.StringBuilder log)
@@ -526,22 +720,9 @@ namespace AlicesLastHope.Editor
 
             var visual = new GameObject("Visual").transform;
             visual.SetParent(root.transform, false);
-            float scale = VisualScale;
-            visual.localScale = Vector3.one * scale;
-
-            var modelAsset = AssetDatabase.LoadAssetAtPath<GameObject>(ModelPath);
-            var model = (GameObject)PrefabUtility.InstantiatePrefab(modelAsset, visual);
-            model.name = "Model_QuaterniusMannequin";
-            float facing = SourceFacingYaw(model);
-            model.transform.localRotation = Quaternion.Euler(0f, -facing, 0f);
-            var animator = model.GetComponent<Animator>() ?? model.AddComponent<Animator>();
-            animator.runtimeAnimatorController = controller;
-            animator.applyRootMotion = false;
-            animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
-
-            var bridge = visual.gameObject.AddComponent<PlayerAnimatorBridge>();
-            SetRef(bridge, "controller", pc);
-            SetRef(bridge, "animator", animator);
+            visual.gameObject.AddComponent<PlayerAnimatorBridge>();
+            var compare = BuildWalkCompareController(overwrite, log);
+            InstallModel(visual, pc, controller, compare, log);
             var fade = visual.gameObject.AddComponent<CameraProximityFade>();
             SetRef(fade, "tuning", cameraTuning);
             SetRef(fade, "pivot", pivot);
@@ -550,7 +731,7 @@ namespace AlicesLastHope.Editor
 
             var prefab = PrefabUtility.SaveAsPrefabAsset(root, PlayerPrefabPath);
             Object.DestroyImmediate(root);
-            log.AppendLine($"Built {PlayerPrefabPath} (visual scale {scale:F3}, model facing correction {-facing:F1} deg)");
+            log.AppendLine($"Built {PlayerPrefabPath} (visual scale {VisualScale:F4})");
             return prefab;
         }
 
