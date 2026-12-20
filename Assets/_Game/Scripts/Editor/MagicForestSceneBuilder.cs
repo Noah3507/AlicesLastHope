@@ -58,6 +58,7 @@ namespace AlicesLastHope.Editor
         public const float MaxFlatDelta = 0.6f;
         /// <summary>NPC(흰 토끼·흔들말 임시 지점)의 숲길 거리와 NPC 대화 전 임시 벽 거리(m).</summary>
         public const float NpcDistance = 9f;
+        public const string NpcRabbitName = "NpcWhiteRabbit";
         public const float NpcGateDistance = 15f;
         /// <summary>체크포인트는 조우 중심보다 이만큼 앞(m), 아기 인형은 이만큼 뒤(m).</summary>
         public const float CheckpointBack = 8f;
@@ -397,7 +398,24 @@ namespace AlicesLastHope.Editor
             marker.transform.SetParent(go.transform, false);
             var right = go.transform.right;
             Primitive(PrimitiveType.Capsule, "HorsePlaceholder", marker.transform, go.transform.position + right * 0.7f + Vector3.up * 0.75f, new Vector3(0.7f, 0.75f, 0.7f), EnsureMaterial(HorseMaterialPath, new Color(0.62f, 0.42f, 0.26f)));
-            Primitive(PrimitiveType.Sphere, "RabbitPlaceholder", marker.transform, go.transform.position - right * 0.6f + Vector3.up * 0.4f, new Vector3(0.45f, 0.6f, 0.45f), EnsureMaterial(RabbitMaterialPath, new Color(0.95f, 0.95f, 0.92f)));
+            // Step 13-1(DD-125): 흰 구 대신 초원과 같은 흰토끼 모델. 표시물(marker) 아래라 기존 NPC 표시 정책(대화 확정 시 끔)을 그대로 따른다.
+            var rabbitPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(Chapter01SceneBuilder.WhiteRabbitPrefabPath);
+            if (rabbitPrefab != null)
+            {
+                var rabbit = (GameObject)PrefabUtility.InstantiatePrefab(rabbitPrefab, marker.transform);
+                rabbit.name = NpcRabbitName;
+                var p = go.transform.position - right * 0.6f;
+                if (Physics.Raycast(p + Vector3.up * 2f, Vector3.down, out var g, 6f, Physics.DefaultRaycastLayers & ~(1 << 2), QueryTriggerInteraction.Ignore)) p.y = g.point.y;
+                rabbit.transform.SetPositionAndRotation(p, go.transform.rotation);
+                foreach (var c in rabbit.GetComponentsInChildren<Collider>(true)) Object.DestroyImmediate(c);
+                rabbit.AddComponent<AlicesLastHope.Characters.RabbitStillPose>();
+                log.AppendLine($"NPC white rabbit model @ {p:F2} (still pose: hop first frame)");
+            }
+            else
+            {
+                Primitive(PrimitiveType.Sphere, "RabbitPlaceholder", marker.transform, go.transform.position - right * 0.6f + Vector3.up * 0.4f, new Vector3(0.45f, 0.6f, 0.45f), EnsureMaterial(RabbitMaterialPath, new Color(0.95f, 0.95f, 0.92f)));
+                log.AppendLine("Missing " + Chapter01SceneBuilder.WhiteRabbitPrefabPath + ": rabbit placeholder sphere");
+            }
             var lightGo = new GameObject("PlaceholderLight");
             lightGo.transform.SetParent(marker.transform, false);
             lightGo.transform.position = go.transform.position + Vector3.up * 2.2f;
