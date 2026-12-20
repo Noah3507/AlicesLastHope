@@ -151,6 +151,30 @@ namespace AlicesLastHope.GiantRoom
 
         void OnDestroy() => Progress.Changed -= OnProgressChanged;
 
+        /// <summary>도착 암전 중 한 번: 이 스테이지 문구의 글자를 동적 글꼴 아틀라스에 미리 만든다(첫 표시 순간 렉 방지, 7-2 사용자 검수).</summary>
+        void Start() => PrewarmGlyphs();
+
+        void PrewarmGlyphs()
+        {
+            var hud = FindAnyObjectByType<GameHud>();
+            if (hud == null || hud.FontSet == null) return;
+            var texts = new List<string>
+            {
+                RulerNotice, TeaspoonNotice, TutorialOpenHint, TutorialInfoHint, TutorialCloseHint,
+                Chapter0ObjectiveTexts.RecallHint, InventoryView.TitleText, InventoryView.EmptyText, StageLoadingIndicator.Text,
+                StageCompletionView.TitleText, StageCompletionView.BodyText, StageCompletionView.PromptText, StageCompletionView.LoadingText,
+            };
+            foreach (var seq in dialogues.All())
+                if (seq.lines != null)
+                    foreach (var l in seq.lines) { texts.Add(l.displayText); texts.Add(l.speakerDisplayName); }
+            foreach (var t in new[] { targets.bigDoor, targets.smallDoor, targets.ruler, targets.bridge, targets.cookie, targets.potion, targets.teaspoon, targets.teacup })
+                if (t != null) texts.Add(t.PromptText);
+            foreach (var item in new[] { rulerItem, teaspoonItem })
+                if (item != null) { texts.Add(item.displayName); texts.Add(item.description); }
+            foreach (var kv in Chapter0ObjectiveTexts.All) texts.Add(kv.Value);
+            GlyphPrewarm.Prewarm(new[] { hud.FontSet.bodyFont, hud.FontSet.titleFont }, texts);
+        }
+
         // ------------------------------------------------------------------ 상호작용 등록
 
         IEnumerable<(Interactable target, Func<Interactable, bool> handler)> TargetHandlers()

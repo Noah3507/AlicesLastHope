@@ -7,6 +7,13 @@ namespace AlicesLastHope.GiantRoom
     [Serializable]
     public sealed class GiantRoomDialogues
     {
+        /// <summary>모든 대사 묶음(비어 있는 칸 제외). 글자 미리 만들기·검증용.</summary>
+        public System.Collections.Generic.IEnumerable<DialogueSequence> All()
+        {
+            foreach (var f in typeof(GiantRoomDialogues).GetFields(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public))
+                if (f.FieldType == typeof(DialogueSequence) && f.GetValue(this) is DialogueSequence seq && seq != null) yield return seq;
+        }
+
         public DialogueSequence doorBig;
         public DialogueSequence doorSmall;
         /// <summary>두 문 뒤 게임플레이 대사 3줄.</summary>
