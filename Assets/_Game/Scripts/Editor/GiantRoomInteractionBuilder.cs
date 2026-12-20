@@ -437,7 +437,7 @@ namespace AlicesLastHope.Editor
             row.anchorMin = new Vector2(0f, 1f);
             row.anchorMax = new Vector2(1f, 1f);
             row.pivot = new Vector2(0.5f, 1f);
-            row.sizeDelta = new Vector2(0f, 104f);
+            row.sizeDelta = new Vector2(0f, InventoryRowHeight);
             row.anchoredPosition = Vector2.zero;
             var icon = HudObjectiveUiBuilder.CreateUi("Icon", row);
             icon.anchorMin = icon.anchorMax = new Vector2(0f, 0.5f);
@@ -462,6 +462,8 @@ namespace AlicesLastHope.Editor
             dr.anchorMax = new Vector2(1f, 1f);
             dr.offsetMin = new Vector2(0f, 4f);
             dr.offsetMax = new Vector2(0f, -50f);
+            // 7-2 사용자 검수: 설명 칸이 50px(21px 글자 한 줄)이라 둘째 줄부터 말줄임됐다. 행을 키워 설명 칸을 세 줄(약 82px)로 늘린다.
+            // 자동 줄바꿈은 유지하고, 세 줄을 넘는 설명(현재 없음)만 마지막에 말줄임한다(패널 밖으로 나가지 않게).
             desc.textWrappingMode = TextWrappingModes.Normal;
             desc.overflowMode = TextOverflowModes.Ellipsis;
             desc.alignment = TextAlignmentOptions.TopLeft;
@@ -481,10 +483,14 @@ namespace AlicesLastHope.Editor
             var view = root.gameObject.AddComponent<InventoryView>();
             Set(view, ("group", group), ("panel", panel), ("titleText", title), ("emptyText", empty), ("rowRoot", rows), ("rowTemplate", rowView));
             var so = new SerializedObject(view);
-            so.FindProperty("rowHeight").floatValue = 112f;
+            so.FindProperty("rowHeight").floatValue = InventoryRowSpacing;
             so.ApplyModifiedPropertiesWithoutUndo();
             return view;
         }
+
+        /// <summary>인벤토리 행 높이(이름 46 + 설명 세 줄 82 + 여백)와 행 간격. 행 영역 440px에 세 행(432px)까지 들어간다.</summary>
+        internal const float InventoryRowHeight = 136f;
+        internal const float InventoryRowSpacing = 144f;
 
         static CanvasGroup BuildWhite(Transform canvas)
         {

@@ -18,6 +18,8 @@ namespace AlicesLastHope.Inventory
         public Image Icon => icon;
         public bool ShowsNew => newBadge != null && newBadge.activeSelf;
         public ItemDefinition Item { get; private set; }
+        /// <summary>줄바꿈 없는 원래 설명.</summary>
+        public string DescriptionText => Item != null ? Item.description : string.Empty;
 
         internal void Configure(Image iconImage, TMP_Text nameLabel, TMP_Text descriptionLabel, GameObject badge)
         {
@@ -37,7 +39,13 @@ namespace AlicesLastHope.Inventory
                 icon.enabled = hasIcon;
             }
             if (nameText != null) nameText.text = item != null ? item.displayName : string.Empty;
-            if (descriptionText != null) descriptionText.text = item != null ? item.description : string.Empty;
+            if (descriptionText != null)
+            {
+                // 설명은 칸 폭에 맞춰 띄어쓰기 자리에서 줄을 나눈다(단어 중간 줄바꿈 방지, 7-2 사용자 검수).
+                string description = item != null ? item.description : string.Empty;
+                float width = descriptionText.rectTransform.rect.width - descriptionText.margin.x - descriptionText.margin.z;
+                descriptionText.text = AlicesLastHope.UI.WordWrap.ByWords(descriptionText, description, width);
+            }
             if (newBadge != null) newBadge.SetActive(isNew);
         }
     }

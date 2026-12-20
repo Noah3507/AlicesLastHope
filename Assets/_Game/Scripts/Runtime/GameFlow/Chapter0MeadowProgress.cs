@@ -112,6 +112,9 @@ namespace AlicesLastHope.GameFlow
         };
 
         /// <summary>표에 있는지.</summary>
+        /// <summary>등록된 모든 목표(식별자, 표시 문구). 표시 영역 검증용.</summary>
+        public static IEnumerable<KeyValuePair<string, string>> All => texts;
+
         public static bool IsKnown(string id) => !string.IsNullOrEmpty(id) && texts.ContainsKey(id);
 
         /// <summary>표시 문구. 목표 없음이면 빈 문자열, 표에 없으면 식별자 그대로.</summary>
