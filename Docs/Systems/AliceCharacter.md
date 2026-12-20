@@ -1,8 +1,8 @@
 # 정식 앨리스 캐릭터와 기본 애니메이션 (Step 8)
 
-승인 근거는 [DESIGN_DECISIONS.md](../DESIGN_DECISIONS.md)의 DD-086~DD-090, 미결 사항은 [OPEN_QUESTIONS.md](../OPEN_QUESTIONS.md)의 Q-102~Q-106이다. 이동·점프 물리와 카메라는 [PlayerSystem.md](PlayerSystem.md)를 따르며 이번 단계에서 바뀌지 않았다. 이 문서는 현재 코드와 에셋에 구현된 내용만 다룬다.
+승인 근거는 [DESIGN_DECISIONS.md](../DESIGN_DECISIONS.md)의 DD-086~DD-091, 관련 질문은 [OPEN_QUESTIONS.md](../OPEN_QUESTIONS.md)의 Q-102~Q-106이다(Q-102·Q-103·Q-105 해결). 이동·점프 물리와 카메라는 [PlayerSystem.md](PlayerSystem.md)를 따르며 이번 단계에서 바뀌지 않았다. 이 문서는 현재 코드와 에셋에 구현된 내용만 다룬다.
 
-상태: 기술 검수 완료, **사용자 직접 플레이 검수 대기**. 아래 수치 중 걷기·달리기 배속, 점프 시작 프레임·배속, 착지 표시 시간, 낙하 자세 전환 기준은 DD-019 절차에 따라 사용자 플레이로 채택할 임시값이다.
+상태: **완료.** 기술 검수와 사용자 직접 플레이 검수(21/21)를 통과했고 PR #21로 병합했다. 걷기·달리기 배속, 점프 시작 프레임·배속, 착지 표시 시간, 낙하 자세 전환 기준은 DD-019 절차에 따라 사용자 플레이로 채택했다(DD-091).
 
 ## 에셋 구성
 
@@ -60,7 +60,7 @@ Player                CharacterController(1.65/0.25/중심 0.85), PlayerControll
 
 `Assets/_Game/Animation/Player/PlayerLocomotion.controller`(A, 기본). 파라미터 Speed·Grounded·VerticalSpeed·Jump와 상태 Locomotion·JumpStart·Airborne·Land는 그대로이고 JumpRun 상태를 더했다.
 
-### 걷기·달리기 (DD-087, 임시값)
+### 걷기·달리기 (DD-087, DD-091 채택)
 
 | Blend Tree | Speed 임계값 | 클립 | 재생 배속 |
 | --- | --- | --- | --- |
@@ -155,7 +155,7 @@ Step 9에서 공격·회피 루트 이동을 쓰려면 Animator의 `deltaPositio
 
 ## 검증 결과 (2026-12-20, 기술 검수)
 
-사용자 직접 플레이 검수 전이다. 아래는 자동 검증과 측정 결과다.
+아래는 사용자 직접 플레이 검수 전에 실행한 자동 검증과 측정 결과다. 사용자 검수 결과는 다음 절에 있다.
 
 - 자동 테스트(최종 코드): EditMode 217/217, PlayMode 499/501 통과(실패 0, 건너뜀 2는 측정 전용 Explicit). 신규 `AliceCharacterAssetTests`(9개), `AliceAnimationTests`(12개 + 캡처 1개 Explicit), 거인의 방 전체 흐름 테스트에 무기 숨김·티컵 자세·새 게임 Animator 확인 추가. `PlayerAssetTests`는 임시 모델 전제(Humanoid)를 Generic으로 바꾸고 키 계산에서 무기를 뺐다.
 - 독립 코드 검수(높음 0 · 중간 3 · 낮음 9) 반영: 분석 파일 경로를 프로젝트 `Logs/`(또는 `-alhAnalyzeOut`)로, 점프 배속과 프리팹 튜닝 체공 시간 일치 테스트, PlayMode 시간 고정(`Time.captureDeltaTime`), 컨트롤러 비교 항목 확대, 파생 클립 전체 곡선·설정 비교, `BuildPlayerPrefab`의 B 컨트롤러 덮어쓰기 플래그, 연출 이동 중 서 있는 자세, 벽을 밀며 뛸 때 제자리 점프, 착지 조건 경계(0.4999). 보류: `SaveAssets` 호출 최소화(파일 변화 없음), 빌더 멱등 테스트가 실패 시 파일을 다시 쓰는 점(의도된 동작).
@@ -172,6 +172,13 @@ Step 9에서 공격·회피 루트 이동을 쓰려면 Animator의 `deltaPositio
 | 티컵 탑승 중앙값 | 19.5ms | 20.3ms | 19.6ms |
 
 앨리스 모델 비용은 같은 자리 표시/숨김 비교로 약 2~3fps(CPU 0.3ms, GPU 0.7ms)다. 쿠키 앞은 같은 빌드끼리도 실행마다 크게 달라(7-3 빌드 기록 37fps → 오늘 22fps) 기존 지점의 특성으로 보고 이번 변경 문제로 판단하지 않는다(맵 MeshCollider 겹침, 7-3 기록). 최적화는 하지 않았다(요청서 19.3).
+
+## 사용자 직접 플레이 검수 (2026-12-20)
+
+- 결과: **21/21 통과.** 티스푼 획득 전후 캐릭터에 무기가 보이지 않는 현재 동작을 정상으로 확인했다.
+- 채택(DD-091): Q-102 걷기 A안과 달리기 ×1.6 유지, Q-103 현재 점프·낙하·착지 표시 유지, Q-105 현재 텍스처·재질 유지, 기존 이동·점프·카메라·충돌 설정 유지.
+- 세부 애니메이션의 자연스러움 개선은 후속 통합 검수에서 필요할 때 진행하며, Step 8에서는 추가 수정하지 않는다.
+- B안 컨트롤러(`Dev/PlayerLocomotion_WalkB.controller`)와 Ctrl+Shift+V 전환은 개발 빌드 전용 비교 도구로 남긴다.
 
 ## 기존 미결 사항 재확인 (요청서 17.4)
 
