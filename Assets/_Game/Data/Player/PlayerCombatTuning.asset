@@ -1,0 +1,83 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 47ff27b8e1711ff4fadf6a31d369730d, type: 3}
+  m_Name: PlayerCombatTuning
+  m_EditorClassIdentifier: AlicesLastHope.Runtime::AlicesLastHope.Combat.PlayerCombatTuning
+  maxHealth: 100
+  hitInvulnerability: 1
+  hitStun: 0.3
+  knockbackDistance: 1
+  knockbackDuration: 0.15
+  hitClipStart: 0
+  hitClipSpeed: 2
+  hitBlendIn: 0.05
+  attacks:
+  - damage: 10
+    duration: 0.46
+    hitStart: 0.13
+    hitEnd: 0.22
+    advanceDistance: 0.24
+    advanceStart: 0.05
+    advanceDuration: 0.2
+    clipStart: 1.3
+    clipEnd: 2.03
+    blendIn: 0.1
+  - damage: 10
+    duration: 0.53
+    hitStart: 0.14
+    hitEnd: 0.25
+    advanceDistance: 0.73
+    advanceStart: 0
+    advanceDuration: 0.25
+    clipStart: 0.55
+    clipEnd: 1.4
+    blendIn: 0.08
+  - damage: 20
+    duration: 0.6
+    hitStart: 0.14
+    hitEnd: 0.23
+    advanceDistance: 0.41
+    advanceStart: 0
+    advanceDuration: 0.25
+    clipStart: 0.25
+    clipEnd: 1.2
+    blendIn: 0.08
+  comboWindow: 0.3
+  comboRecovery: 0.4
+  comboRecoveryClipStart: 1.2
+  comboRecoveryClipEnd: 2
+  exitBlend: 0.15
+  attackRange: 1.5
+  attackHalfAngle: 45
+  attackHeightMin: -0.3
+  attackHeightMax: 2
+  occlusionOriginHeight: 1
+  dodgeDistance: 3
+  dodgeDuration: 0.35
+  dodgeInvulnerableStart: 0.05
+  dodgeInvulnerableEnd: 0.3
+  dodgeRecovery: 0.25
+  dodgeCooldown: 0.5
+  dodgeForwardClipStart: 0.15
+  dodgeForwardClipEnd: 0.77
+  dodgeForwardGetUpStart: 1.55
+  dodgeForwardGetUpEnd: 2.35
+  dodgeBackClipStart: 0.15
+  dodgeBackClipEnd: 0.75
+  dodgeBackGetUpStart: 1.65
+  dodgeBackGetUpEnd: 2.45
+  dodgeBlendIn: 0.06
+  healDemoAmount: 40
+  healDuration: 1.1
+  healApplyTime: 0.7
+  deathFallTime: 4.3
+  deathHoldTime: 1

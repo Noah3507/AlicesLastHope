@@ -14,6 +14,8 @@ GameObject:
   - component: {fileID: 3147455640067663623}
   - component: {fileID: 3073265572187997881}
   - component: {fileID: 4612558559645706756}
+  - component: {fileID: 7912678295209590829}
+  - component: {fileID: 948132883280270269}
   m_Layer: 0
   m_Name: Player
   m_TagString: Player
@@ -127,6 +129,42 @@ MonoBehaviour:
   viewCamera: {fileID: 0}
   manualTick: 0
   lockOnBlocked: 0
+--- !u!114 &7912678295209590829
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3483933090042477143}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f310a6b7bfe31b645903d935cbd30f4c, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: AlicesLastHope.Runtime::AlicesLastHope.Combat.PlayerHealth
+  tuning: {fileID: 11400000, guid: 12f0baff8c3e76a4b836a7902d7f4218, type: 2}
+--- !u!114 &948132883280270269
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3483933090042477143}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9fb776929a123bd4c826ad3416629d34, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: AlicesLastHope.Runtime::AlicesLastHope.Combat.PlayerCombat
+  tuning: {fileID: 11400000, guid: 12f0baff8c3e76a4b836a7902d7f4218, type: 2}
+  health: {fileID: 7912678295209590829}
+  gate: {fileID: 0}
+  cameraTransform: {fileID: 0}
+  requireCursorLockForAttack: 1
+  targetMask:
+    serializedVersion: 2
+    m_Bits: 4294967295
+  occlusionMask:
+    serializedVersion: 2
+    m_Bits: 1
 --- !u!1 &5021310277178656086
 GameObject:
   m_ObjectHideFlags: 0
