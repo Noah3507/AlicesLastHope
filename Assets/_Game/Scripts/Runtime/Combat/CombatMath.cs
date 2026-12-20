@@ -64,6 +64,37 @@ namespace AlicesLastHope.Combat
             return Vector3.Angle(forward, flat) <= halfAngle + 1e-3f;
         }
 
+        /// <summary>두 점의 수평(XZ) 거리. 높이는 무시한다(Step 10 아기 인형 감지·공격 시작 거리, D1).</summary>
+        public static float HorizontalDistance(Vector3 a, Vector3 b)
+        {
+            float dx = b.x - a.x, dz = b.z - a.z;
+            return Mathf.Sqrt(dx * dx + dz * dz);
+        }
+
+        /// <summary>
+        /// 수직 캡슐 두 개의 수평 표면 간 거리(D1): 수평 중심 거리 − 두 반지름, 최소 0. 반지름은 실제 스케일을 반영한 값을 넘긴다.
+        /// </summary>
+        public static float SurfaceDistance(Vector3 centerA, float radiusA, Vector3 centerB, float radiusB) =>
+            Mathf.Max(0f, HorizontalDistance(centerA, centerB) - Mathf.Max(0f, radiusA) - Mathf.Max(0f, radiusB));
+
+        /// <summary>
+        /// 근접 도달 판정(Step 10, D1): 표면 거리 range 이하, 공격자 방향 forward와 대상 중심의 수평 각도 halfAngle 이하,
+        /// 높이(targetFeet.y − feet.y)가 [minHeight, maxHeight] 안. 중심이 거의 겹치면 각도와 관계없이 통과. 경계 포함. 가림은 따로 본다.
+        /// </summary>
+        public static bool InMeleeReach(Vector3 feet, Vector3 forward, float radius, Vector3 targetFeet, float targetRadius,
+            float range, float halfAngle, float minHeight, float maxHeight)
+        {
+            float h = targetFeet.y - feet.y;
+            if (h < minHeight - 1e-4f || h > maxHeight + 1e-4f) return false;
+            if (SurfaceDistance(feet, radius, targetFeet, targetRadius) > range + 1e-4f) return false;
+            Vector3 flat = targetFeet - feet;
+            flat.y = 0f;
+            if (flat.sqrMagnitude < 1e-6f) return true;
+            forward.y = 0f;
+            if (forward.sqrMagnitude < 1e-8f) return false;
+            return Vector3.Angle(forward, flat) <= halfAngle + 1e-3f;
+        }
+
         /// <summary>넉백 방향: 공격 기준점 origin에서 대상 쪽 수평 방향. 겹치거나 기준이 없으면 대상 몸 뒤쪽.</summary>
         public static Vector3 KnockbackDirection(Vector3 origin, Vector3 target, float targetYaw, bool hasOrigin)
         {
