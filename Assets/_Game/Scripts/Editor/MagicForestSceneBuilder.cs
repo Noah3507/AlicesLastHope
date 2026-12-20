@@ -103,6 +103,7 @@ namespace AlicesLastHope.Editor
         {
             var prevPipeline = QualitySettings.renderPipeline;
             float prevLodBias = QualitySettings.lodBias;
+            CombatHudBuilder.ConfigureSprites();
             try { BuildScene(log); }
             finally
             {
@@ -248,11 +249,12 @@ namespace AlicesLastHope.Editor
             var notices = GiantRoomInteractionBuilder.BuildNoticeView(hudCanvas.transform, fontSet, runner, hud.ScreenFader);
             var inventoryView = GiantRoomInteractionBuilder.BuildInventoryView(hudCanvas.transform, fontSet);
             var white = GiantRoomInteractionBuilder.BuildWhite(hudCanvas.transform);
-            var hpHud = BuildHpHud(hudCanvas.transform, fontSet, health);
+            var hpHud = CombatHudBuilder.BuildHpHud(hudCanvas.transform, fontSet, health, runner, hud.ScreenFader);
+            CombatHudBuilder.BuildCombatHintKeycaps(notices, fontSet, ForestFlow.CombatTutorialText);
             var completionCanvas = GiantRoomInteractionBuilder.Canvas("ForestCompletion", GiantRoomInteractionBuilder.CompletionSortingOrder);
             var completion = GiantRoomInteractionBuilder.BuildCompletion(completionCanvas.transform, fontSet, white);
             PlayerPrototypeBuilder.SetRef(presenter, "noticeView", notices);
-            log.AppendLine("Stage HUD: ForestHud (notice/hint, inventory, white, HP top-left), ForestCompletion");
+            log.AppendLine("Stage HUD: ForestHud (notice/hint + combat keycaps, inventory, white, rose HP HUD top-left), ForestCompletion");
 
             var inventory = player.AddComponent<PlayerInventory>();
             var inventoryController = flowRoot.AddComponent<InventoryController>();
@@ -613,38 +615,6 @@ namespace AlicesLastHope.Editor
         }
 
         // ------------------------------------------------------------------ 기타
-
-        static ForestHpHud BuildHpHud(Transform canvas, UiFontSet fontSet, PlayerHealth health)
-        {
-            var root = HudObjectiveUiBuilder.CreateUi("HpHud", canvas);
-            root.anchorMin = root.anchorMax = new Vector2(0f, 1f);
-            root.pivot = new Vector2(0f, 1f);
-            root.sizeDelta = new Vector2(360f, 44f);
-            root.anchoredPosition = new Vector2(40f, -40f);
-            var group = root.gameObject.AddComponent<CanvasGroup>();
-            group.alpha = 0f;
-            group.interactable = false;
-            group.blocksRaycasts = false;
-            GiantRoomInteractionBuilder.Backing(root, 0.6f);
-            var fillArea = HudObjectiveUiBuilder.CreateUi("FillArea", root);
-            HudObjectiveUiBuilder.Stretch(fillArea);
-            fillArea.offsetMin = new Vector2(4f, 4f);
-            fillArea.offsetMax = new Vector2(-4f, -4f);
-            var fill = HudObjectiveUiBuilder.CreateUi("Fill", fillArea);
-            fill.anchorMin = Vector2.zero;
-            fill.anchorMax = Vector2.one;
-            fill.offsetMin = fill.offsetMax = Vector2.zero;
-            var fillImage = fill.gameObject.AddComponent<Image>();
-            fillImage.color = new Color(0.78f, 0.18f, 0.22f, 0.95f);
-            fillImage.raycastTarget = false;
-            var text = HudObjectiveUiBuilder.CreateText("Text", root, fontSet, UiTextRole.Role.Body, 24f, GiantRoomInteractionBuilder.Cream);
-            HudObjectiveUiBuilder.Stretch(text.rectTransform);
-            text.alignment = TextAlignmentOptions.Center;
-            text.text = "HP 100/100";
-            var view = root.gameObject.AddComponent<ForestHpHud>();
-            GiantRoomInteractionBuilder.Set(view, ("group", group), ("fill", fill), ("label", text), ("health", health));
-            return view;
-        }
 
         static FallRecoverySettings EnsureFallRecoverySettings(StringBuilder log)
         {

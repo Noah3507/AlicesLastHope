@@ -206,7 +206,9 @@ namespace AlicesLastHope.Dev
                 sb.AppendLine($"attack timing {(VariantA ? "A (original 0.40/0.40/0.60)" : "B (approved 0.46/0.53/0.60)")}  speed x{a1.PlaybackSpeed:F2}/x{a2.PlaybackSpeed:F2}/x{a3.PlaybackSpeed:F2}");
             }
             sb.AppendLine("Ctrl+Shift+ 3 해금 · 4 티스푼 · 5 피해15 · 6 회복40 · 7 즉사 · 8 리셋 · 9 공격 시간 A/B");
-            GUI.Box(new Rect(10, 10, 760, 250), sb.ToString(), style);
+            // Step 12: 왼쪽 위 체력 HUD 아래에 둔다. HUD 캔버스(1920×1080, match 0.5) 배율로 HUD 아래 끝(기준 136px)을 화면 px로 바꾼다.
+            float hudScale = Mathf.Sqrt(Screen.width / 1920f * (Screen.height / 1080f));
+            GUI.Box(new Rect(10, Mathf.Ceil(136f * hudScale) + 12f, 760, 250), sb.ToString(), style);
         }
     }
 }
