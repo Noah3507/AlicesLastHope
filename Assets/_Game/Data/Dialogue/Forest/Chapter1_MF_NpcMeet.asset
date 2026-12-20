@@ -1,0 +1,72 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d2195e44fd3c26f43b9a431cb974bbfd, type: 3}
+  m_Name: Chapter1_MF_NpcMeet
+  m_EditorClassIdentifier: AlicesLastHope.Runtime::AlicesLastHope.Dialogue.DialogueSequence
+  sequenceId: C1-MF-NPC
+  defaultMode: 0
+  developmentOnly: 0
+  lines:
+  - id: C1-MF-NPC-01
+    speakerDisplayName: "\uC568\uB9AC\uC2A4"
+    originalText: "\uC568\uB9AC\uC2A4: \uB108\uC5B4! \uB0B4\uAC70 \uD6D4\uCE58\uACE0
+      \uC5B4\uB51C \uADF8\uB807\uAC8C \uB3C4\uB9DD\uAC00!! (\uC790\uB3D9)"
+    displayText: "\uB108\uC5B4! \uB0B4 \uAC70 \uD6D4\uCE58\uACE0 \uC5B4\uB51C \uADF8\uB807\uAC8C
+      \uB3C4\uB9DD\uAC00!!"
+    mode: 1
+    voiceClip: {fileID: 0}
+    showAdvanceHint: 0
+    directionNote: "F: \uD770 \uD1A0\uB07C\xB7\uD754\uB4E4\uB9D0 \uB300\uD654, \uC870\uC791
+      \uC815\uC9C0. \uC784\uC2DC \uC554\uC804 \uB300\uC0AC(D5), \uC2E4\uC81C \uD654\uBA74
+      \uC804\uD658\uC740 Step 13"
+  - id: C1-MF-NPC-02
+    speakerDisplayName: "\uD770 \uD1A0\uB07C"
+    originalText: "\uD770\uD1A0\uB07C: \uD5C9! \uC5EC\uAE30\uAE4C\uC9C0 \uCAD2\uC544\uC628\uAC70\uC57C?
+      \uB9D0\uB3C4 \uC548\uB3FC! (\uC790\uB3D9)"
+    displayText: "\uD5C9! \uC5EC\uAE30\uAE4C\uC9C0 \uCAD3\uC544\uC628 \uAC70\uC57C?
+      \uB9D0\uB3C4 \uC548 \uB3FC!"
+    mode: 1
+    voiceClip: {fileID: 0}
+    showAdvanceHint: 0
+    directionNote: 
+  - id: C1-MF-NPC-03
+    speakerDisplayName: "\uD754\uB4E4\uB9D0"
+    originalText: "\uD754\uB4E4\uB9D0: \uC5D0\uC774\uC2A4. \uC774 \uCE5C\uAD6C\uB294
+      \uB204\uAD6C\uC57C? \uB108\uAC00 \uC544\uB294 \uCE5C\uAD6C\uC57C? (\uC790\uB3D9)"
+    displayText: "\uC5D0\uC774\uC2A4. \uC774 \uCE5C\uAD6C\uB294 \uB204\uAD6C\uC57C?
+      \uB108\uAC00 \uC544\uB294 \uCE5C\uAD6C\uC57C?"
+    mode: 1
+    voiceClip: {fileID: 0}
+    showAdvanceHint: 0
+    directionNote: 
+  - id: C1-MF-NPC-04
+    speakerDisplayName: "\uC5D0\uC774\uC2A4"
+    originalText: "\uC5D0\uC774\uC2A4: \uC5B4\u2026\uC5B4\u2026..\uB098\uC911\uC5D0
+      \uC124\uBA85\uD574\uC904\uAC8C!!! \uC77C\uB2E8 \uB3C4\uB9DD\uAC00\uC57C \uB3FC!!!
+      (\uC790\uB3D9)"
+    displayText: "\uC5B4\u2026 \uC5B4\u2026 \uB098\uC911\uC5D0 \uC124\uBA85\uD574
+      \uC904\uAC8C!!! \uC77C\uB2E8 \uB3C4\uB9DD\uAC00\uC57C \uB3FC!!!"
+    mode: 1
+    voiceClip: {fileID: 0}
+    showAdvanceHint: 0
+    directionNote: "\uC5D0\uC774\uC2A4(\uD770 \uD1A0\uB07C)\uAC00 \uD754\uB4E4\uB9D0\uC5D0
+      \uC62C\uB77C\uD0C0 \uC232\uAE38\uB85C \uB3C4\uB9DD(Step 13 \uC5F0\uCD9C)"
+  - id: C1-MF-NPC-05
+    speakerDisplayName: "\uC568\uB9AC\uC2A4"
+    originalText: "\uC568\uB9AC\uC2A4: \uC57C!! \uC57C!!!!! \uB108!! \uAC70\uAE30
+      \uC11C!!! \uACA8\uC6B0 \uC7A1\uC740 \uC904 \uC54C\uC558\uB294\uB370\u2026.(\uC790\uB3D9)"
+    displayText: "\uC57C!! \uC57C!!!!! \uB108!! \uAC70\uAE30 \uC11C!!! \uACA8\uC6B0
+      \uC7A1\uC740 \uC904 \uC54C\uC558\uB294\uB370\u2026"
+    mode: 1
+    voiceClip: {fileID: 0}
+    showAdvanceHint: 0
+    directionNote: 
