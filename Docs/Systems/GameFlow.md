@@ -296,7 +296,26 @@ unity build . --target StandaloneWindows64 --execute-method AlicesLastHope.Edito
 - 빌드와 커밋 대응: 폴더 이름에 커밋을 붙인다(예: `WindowsDevBuild_4f5c157`).
 - 빌드 점검(7-3, `DevBuildSmoke`): Development Build를 `-alh-smoke` 인자로 실행하면 초원 → 거인의 방(실제 `RequestLoad`) → 측정 지점·쿠키·침수·티컵 탈출·완료 화면·Enter 새 게임을 자동으로 확인하고 `persistentDataPath/smoke`에 보고서와 캡처를 남긴 뒤 종료한다. 에디터·Release·인자 없는 실행에서는 아무것도 만들지 않는다. 단계는 개발용 상태 설정과 대상 직접 요청으로 옮기므로 실제 입력 완주를 대체하지 않는다. 결과는 [거인의 방 7-3](../Levels/Chapter0-2_GiantRoom.md#7-3-최종-통합-검증-2026-12-20-dd-085).
 
+## Windows 발표용 출시 빌드 (중간발표, DD-129)
+
+```
+Unity.exe -batchmode -quit -projectPath <프로젝트> -buildTarget StandaloneWindows64 -buildWindows64Player "<저장소 밖 폴더>\AlicesLastHope.exe" -logFile "<로그>"
+```
+
+- Development Build·Script Debugging을 켜지 않는다. 씬은 Build Settings 목록 그대로이고, 개발 빌드처럼 CombatTest를 덧붙이지 않는다.
+- 개발용 도구(`Dev*`)는 모두 `Debug.isDebugBuild`가 false면 키·표시·무적을 끈다. Pipeline 런타임은 빌드에 들어가지 않는다(빌드 로그에서 확인).
+- 출력의 `*_BurstDebugInformation_DoNotShip` 폴더는 제출물에서 뺀다.
+- 개발 빌드와 같이 빌드가 다시 쓰는 설정 파일 5개는 빌드 전에 복사해 두고 빌드 뒤 되돌린다.
+- 제출물은 빌드 폴더(실행 방법·조작키 TXT 포함)와 그 ZIP이며 저장소 밖 `_Builds/Presentation`에 둔다. 빌드 결과물은 커밋하지 않는다.
+
 ## 검증 결과
+
+### 중간발표 Windows 출시 빌드 최종 검수 (2026-12-21)
+
+- 기준 main `33d84b8`(PR #27 병합, 흰토끼·마력숲 최종 대사 포함). Windows 64비트 출시 빌드 성공(오류 0, 약 20분 41초). 빌드 폴더 약 2.6GB, 제출용 ZIP 약 1.56GB.
+- AI 확인: ZIP을 다른 폴더에 실제로 풀어 원본과 파일 191개 동일, 필수 파일(`UnityPlayer.dll`, `*_Data`, `MonoBleedingEdge`, `D3D12`) 포함, 풀어낸 EXE 실행 시 첫 씬 로드까지 `Player.log` 오류·예외 0건. 플레이 조작은 하지 않았다.
+- 사용자 직접 플레이 검수 11/11 통과: 초원 → 거인의 방 → 마력숲 → 경기장 입구 → 완료 화면 → 새 게임까지 정상, 개발용 진단 화면·단축키 비활성 확인.
+- 실행하지 않은 검사: 전체 자동 테스트 재실행(요청에 따라 생략), Unity가 설치되지 않은 다른 PC에서의 실행(미검증).
 
 ### 챕터 0 4단계 최종 검수와 병합 (2026-12-18)
 
