@@ -52,9 +52,17 @@ namespace AlicesLastHope.Tests.EditMode
             Assert.That(t.dodgeDuration, Is.EqualTo(0.35f).Within(1e-4f));
             Assert.That(t.dodgeInvulnerableStart, Is.EqualTo(0.05f).Within(1e-4f));
             Assert.That(t.dodgeInvulnerableEnd, Is.EqualTo(0.30f).Within(1e-4f));
-            Assert.That(t.dodgeRecovery, Is.EqualTo(0.25f).Within(1e-4f));
+            Assert.That(t.dodgeRecovery, Is.EqualTo(0.40f).Within(1e-4f), "Step 9 playtest: get-up 0.25 -> 0.40 s (user-allowed 0.35-0.45 comparison range)");
             Assert.That(t.dodgeCooldown, Is.EqualTo(0.5f).Within(1e-4f));
-            Assert.That(t.DodgeCycle, Is.EqualTo(1.10f).Within(1e-4f));
+            Assert.That(t.DodgeCycle, Is.EqualTo(1.25f).Within(1e-4f), "0.35 dodge + 0.40 get-up + 0.5 cooldown from the end of the get-up (D-4)");
+            Assert.That(t.dodgeExitBlend, Is.EqualTo(0.20f).Within(1e-4f));
+            Assert.That(t.comboRecovery, Is.EqualTo(0.4f).Within(1e-4f), "combo recovery logic unchanged");
+            Assert.That(t.comboRecoveryBlend, Is.InRange(0.2f, t.comboRecovery), "return-to-idle blend fits inside the 0.4 s recovery");
+            // 일어나기 구간은 거의 선 자세(hips 0.88m 이상, 선 자세 0.917m)까지 쓰고 배속은 ×2.6 이하(검수 전 ×3.2).
+            Assert.That((t.dodgeForwardGetUpEnd - t.dodgeForwardGetUpStart) / t.dodgeRecovery, Is.LessThanOrEqualTo(2.6f));
+            Assert.That((t.dodgeBackGetUpEnd - t.dodgeBackGetUpStart) / t.dodgeRecovery, Is.LessThanOrEqualTo(2.6f));
+            Assert.That(t.dodgeForwardGetUpEnd, Is.GreaterThanOrEqualTo(2.5f));
+            Assert.That(t.dodgeBackGetUpEnd, Is.GreaterThanOrEqualTo(2.55f));
             Assert.That(t.maxHealth, Is.EqualTo(100));
             Assert.That(t.hitInvulnerability, Is.EqualTo(1f).Within(1e-4f));
             Assert.That(t.hitStun, Is.EqualTo(0.3f).Within(1e-4f));

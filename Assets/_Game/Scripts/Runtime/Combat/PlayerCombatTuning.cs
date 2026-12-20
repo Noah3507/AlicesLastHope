@@ -63,9 +63,11 @@ namespace AlicesLastHope.Combat
         [Min(0f)] public float comboWindow = 0.3f;
         [Tooltip("3타 뒤 마무리 경직 s.")]
         [Min(0f)] public float comboRecovery = 0.4f;
-        [Tooltip("시각: 3타 꼬리 구간(원본 Attack_03) 시작·끝 s.")]
+        [Tooltip("시각: 3타 꼬리 구간(원본 Attack_03) 시작·끝 s. Step 9 검수 뒤 마무리 경직 표시에는 쓰지 않는다(옆으로 든 자세가 남음): 3타 끝 자세에서 기본 자세로 바로 블렌딩한다.")]
         public float comboRecoveryClipStart = 1.20f;
         public float comboRecoveryClipEnd = 2.00f;
+        [Tooltip("시각: 3타가 끝나 마무리 경직(논리 0.4초) 동안 기본 자세로 돌아가는 블렌딩 s. 이 동안 티스푼은 손에 남아 무기 크기 곡선으로 줄어든다.")]
+        [Min(0f)] public float comboRecoveryBlend = 0.35f;
         [Tooltip("시각: 행동이 끝나 Locomotion으로 돌아갈 때 블렌딩 s(논리 시간·조작 복귀를 늦추지 않는다).")]
         [Min(0f)] public float exitBlend = 0.15f;
 
@@ -87,20 +89,22 @@ namespace AlicesLastHope.Combat
         public float dodgeInvulnerableStart = 0.05f;
         public float dodgeInvulnerableEnd = 0.30f;
         [Tooltip("일어나기(회피 회복) s.")]
-        [Min(0f)] public float dodgeRecovery = 0.25f;
+        [Min(0f)] public float dodgeRecovery = 0.40f;
         [Tooltip("재사용 대기 s. 일어나기 끝부터(D-4).")]
         [Min(0f)] public float dodgeCooldown = 0.5f;
         [Tooltip("시각: Dodge_F 구르기 구간·일어나기 구간(원본 s).")]
         public float dodgeForwardClipStart = 0.15f;
         public float dodgeForwardClipEnd = 0.77f;
-        public float dodgeForwardGetUpStart = 1.55f;
-        public float dodgeForwardGetUpEnd = 2.35f;
+        public float dodgeForwardGetUpStart = 1.50f;
+        public float dodgeForwardGetUpEnd = 2.50f;
         [Tooltip("시각: Dodge_B 구간·일어나기 구간(원본 s).")]
         public float dodgeBackClipStart = 0.15f;
         public float dodgeBackClipEnd = 0.75f;
-        public float dodgeBackGetUpStart = 1.65f;
-        public float dodgeBackGetUpEnd = 2.45f;
+        public float dodgeBackGetUpStart = 1.70f;
+        public float dodgeBackGetUpEnd = 2.55f;
         public float dodgeBlendIn = 0.06f;
+        [Tooltip("시각: 일어나기가 끝나 기본 자세로 돌아가는 블렌딩 s(논리 시간·조작 복귀를 늦추지 않는다).")]
+        [Min(0f)] public float dodgeExitBlend = 0.20f;
 
         [Header("회복 시연·사망 (요청서 11.3, 12장)")]
         [Min(1)] public int healDemoAmount = 40;

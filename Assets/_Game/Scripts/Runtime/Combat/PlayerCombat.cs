@@ -126,7 +126,12 @@ namespace AlicesLastHope.Combat
         public bool InHitWindow => IsAttacking && CombatMath.InWindow(elapsed, CurrentStep.hitStart, CurrentStep.hitEnd);
         public bool InComboWindow => (State == CombatAction.Attack1 || State == CombatAction.Attack2) && tuning != null && CombatMath.InComboWindow(elapsed, CurrentStep.duration, tuning.comboWindow);
         /// <summary>티스푼을 손에 보여야 하는지(공격 1~3타 진행 중만, Q-104 최신 합의).</summary>
-        public bool WeaponVisible => IsAttacking;
+        /// <summary>
+        /// 티스푼 표시(D-6): 공격 1~3타 중, 3타 뒤 마무리 경직(기본 자세로 돌아가는 블렌딩) 중, 예약 없이 끝난 1·2타의 복귀 블렌딩 동안.
+        /// 복귀 블렌딩 동안 무기 뼈 크기가 공격 클립 1 → 기본 자세 0으로 줄어 손에서 사라진다. 취소(회피·피격·제한 등)는 즉시 숨긴다.
+        /// </summary>
+        public bool WeaponVisible => IsAttacking || State == CombatAction.ComboRecovery || (State == CombatAction.None && Time.time < weaponLingerUntil);
+        float weaponLingerUntil = -1f;
         public bool CombatAllowed => CombatScenePolicy.CombatAllowedNow;
         public bool HasWeapon
         {
@@ -519,8 +524,8 @@ namespace AlicesLastHope.Combat
                     ReleaseAttack();
                     if (forcedSerial == controller.ForcedMotionSerial && controller.IsForcedMotionActive) controller.EndForcedMotion();
                     forcedSerial = -1;
-                    float speed = Speed(tuning.comboRecoveryClipStart, tuning.comboRecoveryClipEnd, tuning.comboRecovery);
-                    EnterState(CombatAction.ComboRecovery, new CombatVisual(CombatStates.ComboRecovery, tuning.comboRecoveryClipStart, speed, 0f));
+                    // 3타 끝 자세에서 기본 자세로 바로 블렌딩한다(옆으로 든 꼬리 자세를 재생하지 않음). 논리 경직 0.4초는 그대로.
+                    EnterState(CombatAction.ComboRecovery, new CombatVisual(CombatStates.ReturnToIdle, 0f, 1f, tuning.comboRecoveryBlend));
                     return;
                 }
                 case CombatAction.Dodge:
@@ -613,6 +618,9 @@ namespace AlicesLastHope.Combat
         void End(CombatEndReason reason)
         {
             var ended = State;
+            // 예약 없이 끝난 1·2타: 복귀 블렌딩 동안 티스푼을 손에 남긴다(무기 크기 곡선으로 줄어듦). 그 밖의 종료·취소는 즉시 숨김.
+            weaponLingerUntil = reason == CombatEndReason.Completed && (ended == CombatAction.Attack1 || ended == CombatAction.Attack2)
+                ? Time.time + (tuning != null ? tuning.exitBlend : 0f) : -1f;
             ReleaseAttack();
             if (forcedSerial == controller.ForcedMotionSerial && controller.IsForcedMotionActive) controller.EndForcedMotion();
             forcedSerial = -1;
@@ -758,6 +766,11 @@ namespace AlicesLastHope.Combat
         public const string Hit = "Hit";
         public const string Death = "Death";
         public const string Heal = "Heal";
+        /// <summary>
+        /// 전투 상태가 아니라 기본 이동 상태(Locomotion)로 블렌딩하라는 표시(3타 마무리 경직). 전투 우선권(Combat)은 켜 둔 채라
+        /// 경직 동안 AnyState 점프 전이가 끼어들지 않는다. <see cref="All"/>에는 넣지 않는다(빌더가 만드는 상태가 아님).
+        /// </summary>
+        public const string ReturnToIdle = "Locomotion";
         /// <summary>전투 상태 우선권 bool 파라미터: 켜져 있으면 AnyState 점프 전이가 전투 상태를 덮지 않는다.</summary>
         public const string CombatParameter = "Combat";
 

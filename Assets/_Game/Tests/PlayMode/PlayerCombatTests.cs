@@ -40,10 +40,11 @@ namespace AlicesLastHope.Tests.PlayMode
             yield return ClickInComboWindow(CombatAction.Attack2);
             yield return Until(() => combat.State == CombatAction.Attack3, 1f, "attack 3");
             yield return Until(() => combat.State == CombatAction.ComboRecovery, 1f, "combo recovery");
-            Assert.That(combat.WeaponVisible, Is.False, "teaspoon hidden during combo recovery");
+            Assert.That(combat.WeaponVisible && weapon.ShouldShow, Is.True, "teaspoon stays in hand while the pose returns to idle (Step 9 playtest)");
             float recoveryStart = Time.time;
             yield return UntilIdle();
             float recovery = Time.time - recoveryStart;
+            Assert.That(combat.WeaponVisible || weapon.ShouldShow, Is.False, "teaspoon hidden once the recovery ends");
             dummy.Damaged -= OnHit;
             foreach (var h in hits) TestContext.WriteLine($"hit {h.index + 1}: {h.damage} at {h.t:F3}s");
             Assert.That(hits.Count, Is.EqualTo(3), "one hit per swing");
@@ -68,7 +69,9 @@ namespace AlicesLastHope.Tests.PlayMode
             yield return UntilIdle();
             Assert.That(combat.LastEndedAction, Is.EqualTo(CombatAction.Attack1));
             Assert.That(combat.LastEndReason, Is.EqualTo(CombatEndReason.Completed), "attack 1 without queue returns to idle");
-            Assert.That(combat.WeaponVisible || weapon.ShouldShow, Is.False, "teaspoon policy hides it the same frame");
+            Assert.That(weapon.ShouldShow, Is.True, "teaspoon lingers during the return blend after an uncancelled attack 1");
+            yield return new WaitForSeconds(combat.Tuning.exitBlend + 0.05f);
+            Assert.That(combat.WeaponVisible || weapon.ShouldShow, Is.False, "hidden after the return blend");
             yield return null;
             Assert.That(weapon.Visible, Is.False, "teaspoon renderers hidden after the attack (applied in LateUpdate)");
         }

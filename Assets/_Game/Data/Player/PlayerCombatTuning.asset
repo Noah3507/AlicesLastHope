@@ -55,6 +55,7 @@ MonoBehaviour:
   comboRecovery: 0.4
   comboRecoveryClipStart: 1.2
   comboRecoveryClipEnd: 2
+  comboRecoveryBlend: 0.35
   exitBlend: 0.15
   attackRange: 1.5
   attackHalfAngle: 45
@@ -65,17 +66,18 @@ MonoBehaviour:
   dodgeDuration: 0.35
   dodgeInvulnerableStart: 0.05
   dodgeInvulnerableEnd: 0.3
-  dodgeRecovery: 0.25
+  dodgeRecovery: 0.4
   dodgeCooldown: 0.5
   dodgeForwardClipStart: 0.15
   dodgeForwardClipEnd: 0.77
-  dodgeForwardGetUpStart: 1.55
-  dodgeForwardGetUpEnd: 2.35
+  dodgeForwardGetUpStart: 1.5
+  dodgeForwardGetUpEnd: 2.5
   dodgeBackClipStart: 0.15
   dodgeBackClipEnd: 0.75
-  dodgeBackGetUpStart: 1.65
-  dodgeBackGetUpEnd: 2.45
+  dodgeBackGetUpStart: 1.7
+  dodgeBackGetUpEnd: 2.55
   dodgeBlendIn: 0.06
+  dodgeExitBlend: 0.2
   healDemoAmount: 40
   healDuration: 1.1
   healApplyTime: 0.7

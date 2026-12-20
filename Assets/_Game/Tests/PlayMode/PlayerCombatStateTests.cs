@@ -359,8 +359,8 @@ namespace AlicesLastHope.Tests.PlayMode
             yield return null;
             Assert.That(weapon.Visible, Is.True, "attack 1: shown");
             yield return UntilIdle();
-            yield return null;
-            Assert.That(weapon.Visible, Is.False, "attack ended: hidden");
+            yield return new WaitForSeconds(combat.Tuning.exitBlend + 0.05f);
+            Assert.That(weapon.Visible, Is.False, "attack ended (after the return blend): hidden");
             yield return Tap(Key.R);
             Assert.That(weapon.Visible, Is.False, "dodge: hidden");
             yield return UntilIdle();
@@ -509,6 +509,136 @@ namespace AlicesLastHope.Tests.PlayMode
             yield return UntilIdle(2f);
             Assert.That(hp.Current, Is.EqualTo(40), "a non-convex mesh collider behind the player is outside the ±45° arc");
             Object.Destroy(behind);
+        }
+
+        // ---------------------------------------------------------------- Step 9 playtest fixes (get-up, attack 3 ending)
+
+        Transform Hips => bridge.Animator.transform.Find("Alice/hips");
+        Transform WeaponBone => System.Array.Find(bridge.Animator.GetComponentsInChildren<Transform>(true), t => t.name == "weapon");
+        float HipsY() => bridge.Animator.transform.InverseTransformPoint(Hips.position).y;
+        float HipsYaw()
+        {
+            var f = bridge.Animator.transform.InverseTransformDirection(Hips.forward); f.y = 0f;
+            return Mathf.Atan2(f.x, f.z) * Mathf.Rad2Deg;
+        }
+
+        IEnumerator MeasureGetUp(bool forward, System.Action<float, float, float, float> result)
+        {
+            yield return new WaitForSeconds(0.3f);
+            float standY = HipsY();
+            if (forward) Press(Key.W);
+            yield return Tap(Key.R);
+            if (forward) Release(Key.W);
+            Assert.That(combat.State, Is.EqualTo(CombatAction.Dodge));
+            float start = Time.time;
+            yield return Until(() => combat.State == CombatAction.DodgeRecovery, 1f, "get-up");
+            float peakRise = 0f, last = HipsY(), endGap = 0f, idleAt = 0f;
+            float stop = float.MaxValue;
+            while (Time.time < stop)
+            {
+                yield return null;
+                float y = HipsY();
+                peakRise = Mathf.Max(peakRise, (y - last) / Dt);
+                last = y;
+                if (idleAt == 0f && combat.State == CombatAction.None) { idleAt = Time.time - start; endGap = standY - y; stop = Time.time + 0.35f; }
+            }
+            result(peakRise, endGap, idleAt, standY - HipsY());
+        }
+
+        [UnityTest]
+        public IEnumerator DodgeGetUp_NewValues_RiseSlower_EndNearStanding_ControlAt075([Values(false, true)] bool forward)
+        {
+            var current = combat.Tuning;
+            var old = Object.Instantiate(current);
+            old.dodgeRecovery = 0.25f;
+            old.dodgeForwardGetUpStart = 1.55f; old.dodgeForwardGetUpEnd = 2.35f;
+            old.dodgeBackGetUpStart = 1.65f; old.dodgeBackGetUpEnd = 2.45f;
+            old.dodgeExitBlend = 0.15f;
+            float oldPeak = 0, oldGap = 0, newPeak = 0, newGap = 0, newIdle = 0, newFinal = 0;
+            try
+            {
+                combat.SetTuning(old);
+                yield return MeasureGetUp(forward, (p, g, idle, fin) => { oldPeak = p; oldGap = g; });
+                yield return new WaitForSeconds(1.0f);
+                combat.SetTuning(current);
+                yield return MeasureGetUp(forward, (p, g, idle, fin) => { newPeak = p; newGap = g; newIdle = idle; newFinal = fin; });
+            }
+            finally { combat.SetTuning(current); Object.Destroy(old); }
+            TestContext.WriteLine($"[Measure] {(forward ? "Dodge_F" : "Dodge_B")} get-up: peak hips rise speed old {oldPeak:F2} m/s -> new {newPeak:F2} m/s; hips below standing when control returns old {oldGap:F3} m -> new {newGap:F3} m; control returns at {newIdle:F3} s; 0.35 s later {newFinal:F3} m below standing");
+            Assert.That(newIdle, Is.EqualTo(current.dodgeDuration + current.dodgeRecovery).Within(2 * Dt), "control returns after 0.35 + 0.40 s");
+            Assert.That(newPeak, Is.LessThan(oldPeak), "get-up rises less abruptly than before");
+            Assert.That(newGap, Is.LessThan(oldGap), "pose is closer to standing when control returns");
+            Assert.That(Mathf.Abs(newFinal), Is.LessThan(0.03f), "settled at standing height");
+        }
+
+        [UnityTest]
+        public IEnumerator Attack3End_BlendsToIdle_TeaspoonShrinksInHand_RulesUnchanged()
+        {
+            yield return new WaitForSeconds(0.2f);
+            float idleYaw = HipsYaw();
+            var weaponBone = WeaponBone;
+            Assert.That(weaponBone, Is.Not.Null);
+            yield return Click();
+            yield return Until(() => combat.InComboWindow, 1f, "window 1"); yield return Click();
+            yield return Until(() => combat.State == CombatAction.Attack2, 1f, "attack 2");
+            yield return Until(() => combat.InComboWindow, 1f, "window 2"); yield return Click();
+            yield return Until(() => combat.State == CombatAction.Attack3, 1f, "attack 3");
+            yield return Until(() => combat.State == CombatAction.ComboRecovery, 1f, "recovery");
+            float recoveryStart = Time.time;
+            float startYawOff = Mathf.Abs(Mathf.DeltaAngle(idleYaw, HipsYaw()));
+            float startScale = weaponBone.localScale.x;
+            float settledAt = -1f;
+            bool shownThroughout = true;
+            while (combat.State == CombatAction.ComboRecovery)
+            {
+                shownThroughout &= weapon.ShouldShow;
+                if (settledAt < 0f && Mathf.Abs(Mathf.DeltaAngle(idleYaw, HipsYaw())) < 20f) settledAt = Time.time - recoveryStart;
+                yield return null;
+            }
+            float recovery = Time.time - recoveryStart;
+            float endScale = weaponBone.localScale.x;
+            float endYawOff = Mathf.Abs(Mathf.DeltaAngle(idleYaw, HipsYaw()));
+            TestContext.WriteLine($"[Measure] attack 3 ending: body yaw off idle {startYawOff:F0} deg at recovery start -> {endYawOff:F0} deg at end (within 20 deg after {settledAt:F3} s); weapon bone scale {startScale:F2} -> {endScale:F2}; recovery {recovery:F3} s; animator {AnimatorState()}");
+            Assert.That(recovery, Is.EqualTo(combat.Tuning.comboRecovery).Within(2 * Dt), "0.4 s recovery unchanged");
+            Assert.That(shownThroughout, Is.True, "teaspoon stays visible while the swing pose returns");
+            Assert.That(endScale, Is.LessThan(0.15f), "teaspoon has shrunk with the returning pose before it is hidden");
+            Assert.That(settledAt, Is.InRange(0f, combat.Tuning.comboRecovery), "body faces forward again within the recovery");
+            Assert.That(AnimatorState(), Is.EqualTo("Locomotion"));
+            Assert.That(weapon.ShouldShow, Is.False, "hidden after the recovery");
+        }
+
+        /// <summary>실제 Animator 클립 시각이 논리 표시 시각(clipStart + 경과 × 배속)과 맞는지(검수에서 찾은 시작 시각 오류의 회귀 방지).</summary>
+        float ShownClipTime()
+        {
+            var info = bridge.Animator.GetCurrentAnimatorStateInfo(0);
+            var clips = bridge.Animator.GetCurrentAnimatorClipInfo(0);
+            return clips.Length > 0 ? info.normalizedTime * clips[0].clip.length : -1f;
+        }
+
+        [UnityTest]
+        public IEnumerator AnimatorClipTime_MatchesLogicalClipTime_ForAttacksDodgeAndGetUp()
+        {
+            var t = combat.Tuning;
+            var report = new System.Text.StringBuilder("[Measure] shown clip time vs expected:");
+            IEnumerator Check(string label, CombatAction state, string animState, float clipStart, float speed)
+            {
+                yield return Until(() => combat.State == state && !bridge.Animator.IsInTransition(0) && AnimatorState() == animState, 1f, label);
+                float expected = clipStart + combat.VisualElapsed * speed;
+                float shown = ShownClipTime();
+                report.Append($" {label} {shown:F3}/{expected:F3}");
+                Assert.That(shown, Is.EqualTo(expected).Within(0.06f), label + " plays the intended clip segment");
+            }
+            yield return Click();
+            var a1 = t.Attack(0);
+            yield return Check("attack1", CombatAction.Attack1, CombatStates.Attack1, a1.clipStart, a1.PlaybackSpeed);
+            yield return UntilIdle();
+            yield return new WaitForSeconds(0.3f);
+            yield return Tap(Key.R);
+            float rollSpeed = (t.dodgeBackClipEnd - t.dodgeBackClipStart) / t.dodgeDuration;
+            yield return Check("dodgeB", CombatAction.Dodge, CombatStates.DodgeB, t.dodgeBackClipStart, rollSpeed);
+            float upSpeed = (t.dodgeBackGetUpEnd - t.dodgeBackGetUpStart) / t.dodgeRecovery;
+            yield return Check("getupB", CombatAction.DodgeRecovery, CombatStates.DodgeGetUpB, t.dodgeBackGetUpStart, upSpeed);
+            TestContext.WriteLine(report.ToString());
         }
 }
 }

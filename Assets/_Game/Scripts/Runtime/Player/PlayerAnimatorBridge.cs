@@ -134,21 +134,34 @@ namespace AlicesLastHope.Player
             bool resync = controllerChanged || forceReapply;
             forceReapply = false;
             shownSerial = combat.VisualSerial;
-            if (visual.IsActive)
+            if (visual.IsActive && visual.state == CombatStates.ReturnToIdle)
+            {
+                // 3타 마무리: 끝 자세에서 기본 자세로 블렌딩. 나가는 공격 상태는 배속 1로 따라 휘두름을 이어 간다.
+                animator.SetFloat(CombatSpeedId, 1f);
+                animator.ResetTrigger(JumpId);
+                animator.CrossFadeInFixedTime(controller.HasSupport ? LocomotionStateId : AirborneStateId, resync ? 0f : visual.blendIn, 0, 0f);
+                ShownCombatState = visual.state;
+                combatShown = false; // 이미 기본 상태로 가는 중: 경직이 끝날 때 다시 블렌딩하지 않는다
+            }
+            else if (visual.IsActive)
             {
                 // 같은 위치에서 이어 재생: 행동이 이번 프레임에 이미 진행한 시간만큼 앞에서 시작한다(시각이 논리보다 늦지 않음).
-                float offset = visual.clipStart + combat.VisualElapsed * visual.speed;
+                // CrossFadeInFixedTime의 시작 시각은 상태 배속(CombatSpeed)이 곱해진 상태 시간(초)이다: 원하는 클립 시각을 배속으로 나눈다.
+                // (Step 9 검수: 원본 클립 시각을 그대로 넣으면 실제 시작이 clipStart × 배속이 되어 일어나기·3타 꼬리·1타가 클립 끝 자세로 고정됐다.)
+                float clipTime = visual.clipStart + combat.VisualElapsed * visual.speed;
+                float offset = visual.speed > 0f ? clipTime / visual.speed : clipTime;
                 animator.SetFloat(CombatSpeedId, visual.speed);
                 animator.ResetTrigger(JumpId);
                 animator.CrossFadeInFixedTime(visual.state, resync ? 0f : visual.blendIn, 0, offset);
                 ShownCombatState = visual.state;
                 combatShown = true;
             }
-            else if (combatShown || resync)
+            else if (combatShown || resync || ShownCombatState != null)
             {
                 if (combatShown)
                 {
-                    float blend = combat.Tuning != null ? combat.Tuning.exitBlend : 0.15f;
+                    var t = combat.Tuning;
+                    float blend = t == null ? 0.15f : combat.LastEndedAction == CombatAction.DodgeRecovery ? t.dodgeExitBlend : t.exitBlend;
                     animator.CrossFadeInFixedTime(controller.HasSupport ? LocomotionStateId : AirborneStateId, resync ? 0f : blend, 0, 0f);
                 }
                 ShownCombatState = null;
