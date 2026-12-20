@@ -31,6 +31,8 @@ namespace AlicesLastHope.Interaction
         [SerializeField, Min(0f)] float heightAbove = DefaultHeightAbove;
         [Tooltip("카메라 시선·가시선 기준점. 비우면 접근 중심. 지형에 묻히지 않는 높이에 둔다.")]
         [SerializeField] Transform lookPoint;
+        [Tooltip("추가 시선·가시선 기준점(선택). 큰 대상(예: 거인의 방 큰 문)은 면 위 여러 점 중 하나만 조건을 만족해도 된다. 비우면 lookPoint 하나만 쓴다.")]
+        [SerializeField] Transform[] extraLookPoints;
         [Tooltip("카메라로 바라봐야 하는지(허용각·화면 안·플레이어 뒤쪽 제외). 끄면 방향 무관.")]
         [SerializeField] bool requireCameraAim = true;
         [Tooltip("플레이어 눈에서 lookPoint까지 장애물이 없어야 하는지.")]
@@ -77,6 +79,34 @@ namespace AlicesLastHope.Interaction
 
         public Vector3 ApproachCenter => approachCenter != null ? approachCenter.position : transform.position;
         public Vector3 LookPoint => lookPoint != null ? lookPoint.position : ApproachCenter;
+
+        /// <summary>시선 기준점 수(기본 1 + 추가 기준점). 0번은 <see cref="LookPoint"/>.</summary>
+        public int LookPointCount
+        {
+            get
+            {
+                int n = 1;
+                if (extraLookPoints != null)
+                    foreach (var t in extraLookPoints) if (t != null) n++;
+                return n;
+            }
+        }
+
+        /// <summary>i번째 시선 기준점(0 = <see cref="LookPoint"/>, 이후 비어 있지 않은 추가 기준점 순서).</summary>
+        public Vector3 GetLookPoint(int index)
+        {
+            if (index <= 0 || extraLookPoints == null) return LookPoint;
+            int k = 0;
+            foreach (var t in extraLookPoints)
+            {
+                if (t == null) continue;
+                if (++k == index) return t.position;
+            }
+            return LookPoint;
+        }
+
+        /// <summary>코드에서 만든 대상의 추가 시선 기준점 설정(개발 검수·테스트용).</summary>
+        public void SetExtraLookPoints(Transform[] points) => extraLookPoints = points;
 
         /// <summary>살아 있고, 켜져 있고, 상호작용 가능이며, 다 쓴 일회성 대상이 아니다(거리·시선은 보지 않음).</summary>
         public bool IsAvailable => this != null && isActiveAndEnabled && interactable && !(singleUse && used);

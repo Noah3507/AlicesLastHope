@@ -111,6 +111,7 @@ namespace AlicesLastHope.Editor
                 ["teaspoon"] = Target(root.transform, c.scene, "Interact_Teaspoon", TeaspoonPrompt, 2.4f, 1.0f, 1.5f, spoon, 0.15f, log),
                 ["teacup"] = Target(root.transform, c.scene, "Interact_Teacup", TeacupPrompt, 2.4f, 1.0f, 1.5f, cup, 0.15f, log),
             };
+            ConfigureBigDoor(targets["bigDoor"], c.scene, log);
 
             // 3. 지점: 대문, 침수 안전 지점, 티컵 경로.
             var exit = Require(c.scene, Markers + "StageExit");
@@ -212,6 +213,63 @@ namespace AlicesLastHope.Editor
             so.ApplyModifiedPropertiesWithoutUndo();
             log.AppendLine($"Interactable {go.name} '{prompt}' @ {m.position:F2} r {radius} h -{below}/+{above} look {lookPos:F2}");
             return target;
+        }
+
+        /// <summary>
+        /// 큰 문 전용 감지(7-2 사용자 검수): 마커 기준 시선점이 문 앞 1.9m 허공(z 4.0)에 떠 있어, 문에 붙으면 그 점이 플레이어·카메라 뒤로 가서 안내가 사라졌다.
+        /// 시선 기준점을 문 앞면(문짝·문틀 앞 0.15m) 위 여러 점(가로 3 × 높이 2)으로 바꾸고, 접근 원기둥을 문 쪽으로 당겨 문 폭 전체에 붙어도 들어오게 한다.
+        /// 다른 대상과 전체 상호작용 거리·각도는 바꾸지 않는다. 가시선 검사는 그대로라 벽 너머에서는 안내되지 않는다.
+        /// </summary>
+        internal const float BigDoorApproachRadius = 4.2f;
+        internal const float BigDoorFaceOffset = 0.15f;
+        internal const float BigDoorCenterFromFace = 1.2f;
+        internal static readonly float[] BigDoorLookHeights = { 1.0f, 2.6f };
+        internal const float BigDoorEdgeInset = 1.0f;
+
+        static void ConfigureBigDoor(Interactable target, Scene scene, StringBuilder log)
+        {
+            var leaf = Require(scene, "GiantRoom/DryState/Door_Main_Leaf").GetComponent<Renderer>();
+            var frame = Require(scene, "GiantRoom/CommonEnvironment/Door_Main_Frame").GetComponent<Renderer>();
+            var lb = leaf.bounds;
+            float boundsFaceZ = Mathf.Max(lb.max.z, frame.bounds.max.z) + BigDoorFaceOffset; // 문은 방 안쪽(+z)을 향한다
+            var marker = target.transform;
+            float floorY = marker.position.y;
+            Physics.SyncTransforms();
+            // 바라보는 지점은 앨리스를 실제로 막는 면(콜라이더) 바로 앞에 둔다. 렌더러 경계 앞에 두면 문 안쪽 오목한 곳까지 들어간 앨리스 등 뒤가 된다(7-2 검수 후 교차 검수).
+            float SolidFaceZ(float x, float y)
+            {
+                var from = new Vector3(x, y, boundsFaceZ + 3f);
+                return Physics.Raycast(from, Vector3.back, out var hit, 10f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
+                    ? hit.point.z + BigDoorFaceOffset * 0.35f
+                    : boundsFaceZ;
+            }
+            float centerFace = SolidFaceZ(lb.center.x, floorY + 1.6f);
+            var center = new GameObject("ApproachCenter").transform;
+            center.SetParent(marker, false);
+            center.position = new Vector3(lb.center.x, floorY, centerFace + BigDoorCenterFromFace);
+            var look = marker.Find("LookPoint");
+            look.position = new Vector3(lb.center.x, floorY + 1.6f, centerFace);
+            var extras = new List<Transform>();
+            var faces = new List<string>();
+            float[] xs = { lb.min.x + BigDoorEdgeInset, lb.center.x, lb.max.x - BigDoorEdgeInset };
+            foreach (float h in BigDoorLookHeights)
+                foreach (float x in xs)
+                {
+                    float z = SolidFaceZ(x, floorY + h);
+                    var t = new GameObject($"LookPoint_{extras.Count + 1}").transform;
+                    t.SetParent(marker, false);
+                    t.position = new Vector3(x, floorY + h, z);
+                    extras.Add(t);
+                    faces.Add(z.ToString("F2"));
+                }
+            var so = new SerializedObject(target);
+            so.FindProperty("approachCenter").objectReferenceValue = center;
+            so.FindProperty("approachRadius").floatValue = BigDoorApproachRadius;
+            var arr = so.FindProperty("extraLookPoints");
+            arr.arraySize = extras.Count;
+            for (int i = 0; i < extras.Count; i++) arr.GetArrayElementAtIndex(i).objectReferenceValue = extras[i];
+            so.ApplyModifiedPropertiesWithoutUndo();
+            log.AppendLine($"Big door: renderer face z {boundsFaceZ:F2}, solid face z {centerFace:F2} (points z {string.Join("/", faces)}; leaf x {lb.min.x:F2}..{lb.max.x:F2}), approach {center.position:F2} r {BigDoorApproachRadius} (was marker {marker.position:F2} r 3.5), look {look.position:F2} + {extras.Count} face points");
         }
 
         /// <summary>침수 후 복구 지점: 다리 건너편 탁자 위(Event_BridgeCrossed 바로 아래 바닥). 침수 상태에서도 그대로인 원형 탁자 상판.</summary>
