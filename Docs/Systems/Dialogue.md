@@ -313,3 +313,8 @@ ChatGPT와 일반 Claude 채팅에서 최신 수정 커밋을 각각 독립 검�
 ## 거인의 방 대사 데이터 (7-2, DD-078)
 
 `GiantRoomDataBuilder`가 `Assets/_Game/Data/Dialogue/GiantRoom/Chapter0_GR_*.asset` 25개를 만든다(같은 에셋 갱신, GUID 유지). 표시 문장은 요청서 부록 A, 원문은 `originalText`. 두 문·다리 "읏챠!"·절망·쿠키·물약·침수·티스푼·티컵·탈출은 컷신 방식, 두 문 뒤 3줄·탁자·책상·자 근처·다리 뒤 한 줄은 게임플레이 방식(이동 가능, 모두 자동). 탈출 마지막 줄만 SPACE. 연출 메모는 `directionNote`(모션·사운드 자리, Q-092). "이!!"는 "이!"로만 교정(Q-097).
+
+### 7-2 사용자 검수 교정 (DD-084)
+
+- 기획서 원문 오기 3곳을 생성기(`GiantRoomDataBuilder`)에서 고치고 대사 에셋을 다시 만들었다: "이!"→"아!" 두 줄(C0-GR-TABLE-NORULER-SEEN-02, C0-GR-TABLE-RULER-FIRST-02), "찾ㅇ…"→"찾…"(C0-GR-POTION-02). 전체 목록은 [거인의 방 문서](../Levels/Chapter0-2_GiantRoom.md#7-2-사용자-검수-수정-2026-12-20-dd-084).
+- 회귀 방지: EditMode `AllDisplayTexts_NoStrayJamo_NoDoubleSpaces_CorrectedLinesStay`가 모든 대사·UI 문구를 검사한다(예외는 오프닝 첫 대사 메아리 자모와 같은 문구의 개발용 견본).

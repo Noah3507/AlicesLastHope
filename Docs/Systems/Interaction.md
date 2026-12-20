@@ -192,3 +192,8 @@ Editor·Development Build 전용(`Debug.isDebugBuild`)이고 실행 중에만 �
 | 티컵 | 티컵 타기 | 2.4 | 1.0/1.5 | 티스푼 뒤 |
 
 인벤토리가 열려 있거나 연출 실행 중이면 모든 대상이 꺼진다.
+
+### 큰 문 다중 바라보는 지점 (7-2 사용자 검수, DD-084)
+
+- `Interactable.extraLookPoints`(선택): 기본 `LookPoint` 외 추가 지점. `PlayerInteractor.Evaluate`는 지점마다 조준 각·화면 안·등 뒤 아님·가시선을 모두 검사하고 통과한 지점 중 조준 각이 가장 작은 것을 쓴다. 추가 지점이 없는 대상은 이전과 같다.
+- 큰 문만 사용한다(빌더 `ConfigureBigDoor`: 광선으로 잰 막는 면 앞 1.2m 접근 중심, 반지름 4.2m, 막는 면 바로 앞 지점 6개). 전체 기본 감지 거리·각도는 바꾸지 않았다.
