@@ -37,6 +37,8 @@ namespace AlicesLastHope.Dev
         readonly StringBuilder sb = new();
         GUIStyle style;
         public int RestartCount { get; private set; }
+        /// <summary>리셋(Ctrl+Shift+8·사망 뒤 재시작)이 끝났을 때. Step 10 아기 인형 재생성이 구독한다.</summary>
+        public event System.Action ResetPerformed;
         public string LastAction { get; private set; } = "-";
 
         public PlayerCombat Combat => combat;
@@ -120,6 +122,8 @@ namespace AlicesLastHope.Dev
                 }
             }
             if (dummies != null) foreach (var d in dummies) if (d != null) d.ResetDummy();
+            try { ResetPerformed?.Invoke(); }
+            catch (System.Exception e) { Debug.LogException(e, this); }
             LastAction = "reset";
         }
 
