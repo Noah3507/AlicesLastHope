@@ -557,6 +557,113 @@ namespace AlicesLastHope.Tests.PlayMode
             Assert.That(GameSessionState.GiantRoomCompleted, Is.False);
         }
 
+        // ------------------------------------------------------------------ 7-3: 확정 뒤 실패·절망 재시도
+
+        /// <summary>
+        /// 확정 뒤 실패(절망·쿠키·침수): 진행 상태가 유지되고, 남은 연출은 건너뛰며, 같은 연출이 다시 실행되지 않고, 이후 진행이 이어진다.
+        /// 실패는 실제 대화 실행기 중단(<see cref="DialogueRunner.Interrupt"/>)으로 만든다.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator AfterCommitFailures_Despair_Cookie_Flood_KeepProgress_NoRerun_ProgressContinues()
+        {
+            yield return LoadGiantRoom();
+            Assert.That(flow.DevAdvanceTo(GiantRoomFlow.DevStage.Despair), Is.True, "setup: up to the bridge (commit methods)");
+            yield return null;
+            var d = flow.Dialogues;
+            var t = flow.InteractionTargets;
+
+            // 절망: 확정(암전 중) 뒤 마지막 대사에서 실패
+            StandIn(flow.ZoneColliders.bridgeCrossed);
+            yield return WaitUntil(() => runner.CurrentSequence == d.despairB, 40f, "despair line after the commit");
+            Assert.That(flow.Progress.DespairDone, Is.True);
+            Assert.That(runner.Interrupt(), Is.True);
+            yield return WaitUntil(() => !flow.Cutscenes.IsRunning, 10f, "despair restore");
+            Assert.That(flow.Cutscenes.LastResult, Is.EqualTo(CutsceneResult.FailedAfterCommit), Diag());
+            Assert.That(flow.DespairFailures, Is.Zero, "after-commit failure is not a retry");
+            yield return WaitIdle("after despair failure");
+            yield return WaitUntil(() => hud.ScreenFader.Alpha <= 0.001f, 10f, "screen back after despair failure");
+            Assert.That(director.Progress.CurrentObjectiveId, Is.EqualTo(Chapter0ObjectiveIds.GiantRoomEat));
+            yield return Frames(30); // 아직 다리 건너편 구역 안
+            Assert.That(Count(d.despairA), Is.EqualTo(1), "despair not replayed while still in the zone");
+            Assert.That(flow.Cutscenes.IsRunning, Is.False);
+
+            // 쿠키: 확정 뒤 대사에서 실패
+            yield return PressF(t.cookie);
+            yield return WaitUntil(() => runner.CurrentSequence == d.cookie, 10f, "cookie line");
+            Assert.That(flow.Progress.CookieEaten, Is.True);
+            Assert.That(runner.Interrupt(), Is.True);
+            yield return WaitUntil(() => !flow.Cutscenes.IsRunning, 10f, "cookie restore");
+            Assert.That(flow.Cutscenes.LastResult, Is.EqualTo(CutsceneResult.FailedAfterCommit), Diag());
+            yield return WaitIdle("after cookie failure");
+            Assert.That(flow.Progress.CookieEaten, Is.True, "cookie progress kept");
+            Assert.That(director.Progress.CurrentObjectiveId, Is.EqualTo(Chapter0ObjectiveIds.GiantRoomDrink));
+            yield return Frames(3);
+            Assert.That(t.cookie.IsAvailable, Is.False, "cookie cannot be eaten twice");
+            Assert.That(Count(d.cookie), Is.EqualTo(1));
+
+            // 침수: 확정(암전 중)·밝아진 뒤 대사에서 실패 → 남은 대사·카메라 회전은 건너뛰고 침수 상태는 유지
+            yield return PressF(t.potion);
+            yield return WaitUntil(() => runner.CurrentSequence == d.floodB, 60f, "flood line after the commit");
+            Assert.That(flow.Progress.Flooded, Is.True);
+            Assert.That(runner.Interrupt(), Is.True);
+            yield return WaitUntil(() => !flow.Cutscenes.IsRunning, 10f, "flood restore");
+            Assert.That(flow.Cutscenes.LastResult, Is.EqualTo(CutsceneResult.FailedAfterCommit), Diag());
+            yield return WaitIdle("after flood failure");
+            yield return WaitUntil(() => hud.ScreenFader.Alpha <= 0.001f, 10f, "screen back after flood failure");
+            Assert.That(flow.Progress.Flooded && mapState.flooded, Is.True, "flood kept in progress and map");
+            Assert.That(director.Progress.CurrentObjectiveId, Is.EqualTo(Chapter0ObjectiveIds.GiantRoomGetOut));
+            Assert.That(player.transform.position.y, Is.GreaterThan(flow.FloodHazardY), "player safe above water");
+            yield return Frames(3);
+            Assert.That(t.potion.IsAvailable, Is.False, "potion cannot be drunk twice");
+            Assert.That(Count(d.potion), Is.EqualTo(1));
+            Assert.That(Count(d.floodC), Is.Zero, "rest of the cutscene skipped");
+
+            // 이후 진행: 티스푼 획득
+            yield return PressF(t.teaspoon);
+            yield return WaitUntil(() => flow.PlayerInventory.Has(flow.TeaspoonItem), 20f, "teaspoon after the failures");
+            yield return WaitIdle("teaspoon");
+        }
+
+        /// <summary>
+        /// 절망 연출의 확정 전 실패: 진행 상태는 그대로이고, 구역 안에 있어도 재시도 간격 동안 다시 시작하지 않는다(이전에는 다음 프레임 즉시 재시작).
+        /// 실패 한도에 이르면 연출 없이 절망 완료를 확정해 쿠키 진행이 막히지 않는다.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator Despair_FailBeforeCommit_WaitsCooldown_RetriesThenFailsafeCommits()
+        {
+            yield return LoadGiantRoom();
+            Assert.That(flow.DevAdvanceTo(GiantRoomFlow.DevStage.Despair), Is.True, "setup: up to the bridge (commit methods)");
+            yield return null;
+            var d = flow.Dialogues;
+            flow.DespairRetryCooldownSeconds = 2f; // 0.6초 시점 검사와 여유를 둔다(교차 검수: 느린 프레임 흔들림)
+            flow.DespairMaxFailures = 3;
+            StandIn(flow.ZoneColliders.bridgeCrossed);
+            for (int i = 1; i <= 3; i++)
+            {
+                yield return WaitUntil(() => runner.CurrentSequence == d.despairA, 10f, "despair attempt " + i);
+                Assert.That(runner.Interrupt(), Is.True);
+                yield return WaitUntil(() => !flow.Cutscenes.IsRunning, 10f, "restore after attempt " + i);
+                float failedAt = Time.unscaledTime;
+                Assert.That(flow.Cutscenes.LastResult, Is.EqualTo(CutsceneResult.FailedBeforeCommit), Diag());
+                Assert.That(flow.DespairFailures, Is.EqualTo(i));
+                if (i == 3) break;
+                Assert.That(flow.Progress.DespairDone, Is.False, "pre-commit failure keeps progress");
+                int starts = Count(d.despairA);
+                yield return WaitUntil(() => Time.unscaledTime - failedAt >= 0.6f, 5f, "inside the cooldown");
+                Assert.That(Count(d.despairA), Is.EqualTo(starts), "no restart inside the cooldown while in the zone");
+                Assert.That(flow.Cutscenes.IsRunning, Is.False);
+            }
+            Assert.That(flow.Progress.DespairDone, Is.True, "failsafe commits despair at the failure limit");
+            Assert.That(flow.DespairCommittedByFailsafe, Is.True);
+            yield return WaitIdle("after failsafe");
+            yield return WaitUntil(() => hud.ScreenFader.Alpha <= 0.001f, 10f, "screen back after failsafe");
+            Assert.That(director.Progress.CurrentObjectiveId, Is.EqualTo(Chapter0ObjectiveIds.GiantRoomEat));
+            int total = Count(d.despairA);
+            yield return Frames(60);
+            Assert.That(Count(d.despairA), Is.EqualTo(total), "no more despair attempts once done");
+            Assert.That(flow.InteractionTargets.cookie.IsAvailable, Is.True, "cookie reachable: progress not blocked");
+        }
+
         // ------------------------------------------------------------------ 인벤토리 입력 소유·ESC 중복 처리 없음
 
         [UnityTest]
