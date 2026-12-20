@@ -294,6 +294,7 @@ unity build . --target StandaloneWindows64 --execute-method AlicesLastHope.Edito
 - CLI의 `-o`는 Unity에 `-buildOutput <폴더>`로 전달되고, `BuildFromCommandLine`은 `-buildOutput`만 읽는다. CLI에 `-buildOutput`을 직접 넘기면 인자 오류가 난다. Unity.exe를 직접 부를 때는 `-batchmode -quit -executeMethod ... -buildOutput <폴더>`를 쓴다.
 - 빌드는 `ProjectSettings.asset`, `UnityConnectSettings.asset`, `Assets/Settings`의 URP 에셋 3개를 다시 쓴다. 빌드 전 상태를 복사해 두었다가 빌드 뒤 그 복사본으로 되돌린다(HEAD로 되돌리면 로컬 변경을 덮어쓸 수 있다). 빌드 결과물과 빌드 로그(인증 토큰이 들어 있다)는 커밋하지 않는다.
 - 빌드와 커밋 대응: 폴더 이름에 커밋을 붙인다(예: `WindowsDevBuild_4f5c157`).
+- 빌드 점검(7-3, `DevBuildSmoke`): Development Build를 `-alh-smoke` 인자로 실행하면 초원 → 거인의 방(실제 `RequestLoad`) → 측정 지점·쿠키·침수·티컵 탈출·완료 화면·Enter 새 게임을 자동으로 확인하고 `persistentDataPath/smoke`에 보고서와 캡처를 남긴 뒤 종료한다. 에디터·Release·인자 없는 실행에서는 아무것도 만들지 않는다. 단계는 개발용 상태 설정과 대상 직접 요청으로 옮기므로 실제 입력 완주를 대체하지 않는다. 결과는 [거인의 방 7-3](../Levels/Chapter0-2_GiantRoom.md#7-3-최종-통합-검증-2026-12-20-dd-085).
 
 ## 검증 결과
 
