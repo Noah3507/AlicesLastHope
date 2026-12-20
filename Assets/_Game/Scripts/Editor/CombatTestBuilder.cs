@@ -16,6 +16,7 @@ namespace AlicesLastHope.Editor
     /// Step 9 전투 개발 테스트 씬(CombatTest)을 재생성 가능하게 만든다(요청서 16). Build Settings(배포 씬 목록)에는 넣지 않는다.
     /// 구성: 평지·벽·경사·계단·턱·높이 차, 개발 더미(HP 40, 3초 뒤 자동 복구), 여러 콜라이더 더미, 각도·거리 경계 더미, 벽 뒤 더미, 위·아래 더미, 주기 공격 더미,
     /// 진단 표시·단축키(DevCombatTestTools), 씬 전투 정책(로컬 해금, 락온 차단). 플레이어 인스턴스에 입력 제한 게이트와 시험용 인벤토리를 붙인다(티스푼은 처음부터 보유).
+    /// Step 10: 아기 인형 구역(평지 1마리·2마리·벽 가림·턱 위·경사)과 DevBabyDollTools(Ctrl+Shift+0/1/2)를 더한다.
     /// 실제 적·레벨 디자인이 아니다.
     /// </summary>
     public static class CombatTestBuilder
@@ -108,6 +109,19 @@ namespace AlicesLastHope.Editor
             starter.Configure(inventory, teaspoon);
             EditorUtility.SetDirty(starter);
 
+            // Step 10 아기 인형 구역(프리팹이 있을 때만).
+            var babyPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(BabyDollBuilder.PrefabPath);
+            if (babyPrefab != null)
+            {
+                var babies = new GameObject("BabyDolls").transform;
+                BuildBabyZone(babies, babyPrefab);
+                var babyTools = dev.AddComponent<DevBabyDollTools>();
+                babyTools.Configure(babyPrefab, player.GetComponent<PlayerHealth>(), tools);
+                EditorUtility.SetDirty(babyTools);
+                log.AppendLine("baby doll zone: " + babies.childCount + " babies");
+            }
+            else log.AppendLine("baby doll zone skipped (prefab missing)");
+
             var attackerTarget = player.transform;
             foreach (var a in Object.FindObjectsByType<DevCombatAttacker>(FindObjectsSortMode.InstanceID))
             {
@@ -184,6 +198,43 @@ namespace AlicesLastHope.Editor
             // 주기 공격 더미(z=-16 근처 구석): 0.4초 예고 → 1.2m·120도·피해 15.
             Attacker(parent, "Periodic Attacker", new Vector3(14f, 0f, -14f));
             Label("주기 공격 더미(예고 0.4초, 15 피해)", new Vector3(14f, 0.05f, -12.2f), true);
+        }
+
+        /// <summary>
+        /// Step 10 아기 인형 검수 구역. 모두 시작 지점(0,0,0)에서 10m 넘게 떨어져 있어 기존 더미 검수를 방해하지 않는다(감지 6m).
+        /// 1마리 평지, 2마리 동시, 벽 가림, 1.2m 턱 위(떨어지지 않아야 함), 경사 아래.
+        /// </summary>
+        static void BuildBabyZone(Transform parent, GameObject prefab)
+        {
+            Label("아기 구역 시작 (+Z로 걸어가면 감지 6m)", new Vector3(-8f, 0.05f, 8.2f), true);
+            Mark(new Vector3(-8f, 0f, 8.8f), "아기 1마리(평지)");
+            Baby(parent, prefab, "Baby Flat", new Vector3(-8f, 0f, 16f), 180f);
+
+            Mark(new Vector3(-16f, 0f, 10f), "아기 2마리 동시");
+            Baby(parent, prefab, "Baby Pair A", new Vector3(-17.2f, 0f, 16.5f), 180f);
+            Baby(parent, prefab, "Baby Pair B", new Vector3(-14.8f, 0f, 18.5f), 180f);
+
+            // 벽 가림: 아기는 벽 북쪽. 앨리스가 벽 남쪽에 붙어 서면 1.5m 안이어도 공격하지 않아야 한다.
+            Box("Baby Wall", new Vector3(14f, 1.25f, 15.6f), new Vector3(3f, 2.5f, 0.2f), wallMat);
+            Mark(new Vector3(14f, 0f, 15.1f), "벽에 붙어 서기(벽 너머 아기 공격 없음)");
+            Baby(parent, prefab, "Baby Behind Wall", new Vector3(14f, 0f, 17.5f), 180f);
+
+            // 턱 위: 1.2m 블록 위 아기. 앨리스가 아래(서쪽)에서 다가가면 가장자리에서 멈추고 떨어지지 않아야 한다(D10).
+            Box("Baby Ledge 1.2m", new Vector3(-17f, 0.6f, -6f), new Vector3(4f, 1.2f, 4f), blockMat);
+            Mark(new Vector3(-12.5f, 0f, -6f), "턱 아래(아기가 떨어지지 않아야 함)");
+            Baby(parent, prefab, "Baby On Ledge", new Vector3(-17.5f, 1.2f, -6f), 90f);
+
+            // 경사: 20도 경사 아래쪽 남쪽. 앨리스가 경사를 오르면 따라 올라온다.
+            Label("경사 아래 아기(경사로 유도)", new Vector3(-8f, 0.05f, -18.4f), true);
+            Baby(parent, prefab, "Baby Below Slope", new Vector3(-8f, 0f, -17f), 0f);
+        }
+
+        static void Baby(Transform parent, GameObject prefab, string name, Vector3 feet, float yaw)
+        {
+            var go = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
+            go.name = name;
+            go.transform.SetParent(parent, false);
+            go.transform.SetPositionAndRotation(feet, Quaternion.Euler(0f, yaw, 0f));
         }
 
         static GameObject Dummy(Transform parent, string name, Vector3 feet, float radius, float height, bool multi)
