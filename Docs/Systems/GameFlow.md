@@ -515,3 +515,10 @@ Editor 실행(`BatchMode: 0`) 결과다. 사용자 직접 플레이 검수 전�
 ### 개발 도구 (DD-083)
 
 Ctrl+Shift+U/G/H/B/N/M/P/Y/X 단계 이동, Z 같은 세션 재시작, Q 진단 표시. 진행은 `DevAdvanceTo`(같은 확정 메서드)로만 앞당긴다. 자동 테스트는 앞 단계 준비에만 이것을 쓰고, 검증 대상 상호작용은 가상 키보드 F/I/ESC/Enter/SPACE로 한다.
+
+## Step 9 전투 연결 (2026-12-21)
+
+- `GameSessionState.CombatUnlocked`/`UnlockCombat()`: 스토리 전투 해금 플래그(마력숲 첫 조우에서 호출 예정, Q-111). 실행 시·`StartNewGame`에서 false. 씬에 `CombatScenePolicy`가 없으면 true여도 전투가 열리지 않는다(초원·거인의 방).
+- 게이트: 사망은 `PlayerCombat` 자신을 소유자로 제한하고 사망 중 매 프레임 다시 확인한다. 다른 소유자(대사·컷씬·낙하 복구 등)의 해제로 풀리지 않는다. 전투 행동은 게이트 제한이 시작되면 즉시 취소되고, 제한을 지나 누르고 있던 공격·회피 키는 다시 눌러야 한다(점프 누수 방지와 같은 규칙).
+- 사망 재시작(D-5 임시): 쓰러짐 4.3초 + 1초 뒤 한 번, 씬의 `IDeathRestartHandler`가 있으면 그것(CombatTest는 같은 씬 리셋), 없으면 `StageSceneLoader.LoadSingle(현재 씬)`. 실패하면 사망 상태와 제한을 유지하고 오류를 남긴다. `Chapter0Director.RequestRestart`와는 별개 경로다(초원·거인의 방에서는 전투가 열리지 않아 쓰이지 않음, 실제 연결은 Q-110).
+- 낙하 복구·순간 이동은 진행 중 전투 행동(사망 제외)을 정리하고 HP를 유지한다. 컷씬 직접 제어(`ManualSimulation`)·CharacterController 끔도 행동을 취소한다.
