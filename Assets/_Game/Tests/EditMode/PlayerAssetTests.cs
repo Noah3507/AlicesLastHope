@@ -191,7 +191,10 @@ namespace AlicesLastHope.Tests.EditMode
             Assert.That(animator, Is.Not.Null);
             Assert.That(animator.applyRootMotion, Is.False);
             Assert.That(animator.runtimeAnimatorController, Is.Not.Null);
-            Assert.That(animator.avatar != null && animator.avatar.isHuman && animator.avatar.isValid);
+            // Step 8: 정식 앨리스는 Generic 리그(적용 명세 7장, Q-003 해결). 임시 Quaternius 모델은 Humanoid였다.
+            Assert.That(animator.avatar != null && animator.avatar.isValid && !animator.avatar.isHuman);
+            Assert.That(animator.cullingMode, Is.EqualTo(AnimatorCullingMode.AlwaysAnimate));
+            Assert.That(visual.GetComponentsInChildren<Animator>(true).Length, Is.EqualTo(1), "one visual model only");
             Assert.That(prefab.GetComponentsInChildren<Collider>(true).Length, Is.EqualTo(1), "Only the CharacterController collider is expected.");
         }
 
@@ -206,6 +209,7 @@ namespace AlicesLastHope.Tests.EditMode
                 bool first = true;
                 foreach (var r in instance.GetComponentsInChildren<SkinnedMeshRenderer>())
                 {
+                    if (r.name == "Teaspoon") continue; // 손에 든 무기는 키 계산에서 뺀다(Step 8, 숨김 상태)
                     // 바인드 포즈 메시 기준 높이
                     var mesh = new Mesh();
                     r.BakeMesh(mesh, true);

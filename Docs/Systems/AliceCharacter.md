@@ -1,0 +1,187 @@
+# 정식 앨리스 캐릭터와 기본 애니메이션 (Step 8)
+
+승인 근거는 [DESIGN_DECISIONS.md](../DESIGN_DECISIONS.md)의 DD-086~DD-091, 관련 질문은 [OPEN_QUESTIONS.md](../OPEN_QUESTIONS.md)의 Q-102~Q-106이다(Q-102·Q-103·Q-105 해결). 이동·점프 물리와 카메라는 [PlayerSystem.md](PlayerSystem.md)를 따르며 이번 단계에서 바뀌지 않았다. 이 문서는 현재 코드와 에셋에 구현된 내용만 다룬다.
+
+상태: **완료.** 기술 검수와 사용자 직접 플레이 검수(21/21)를 통과했고 PR #21로 병합했다. 걷기·달리기 배속, 점프 시작 프레임·배속, 착지 표시 시간, 낙하 자세 전환 기준은 DD-019 절차에 따라 사용자 플레이로 채택했다(DD-091).
+
+## 에셋 구성
+
+위치: `Assets/_Game/Art/Characters/Alice/` (원본 ZIP은 저장소 밖에 그대로 둔다. FBX·PNG는 Git LFS)
+
+| 폴더 | 내용 |
+| --- | --- |
+| `Model/Alice_Character.fbx` | 모델 1개. 최상위 `Alice`(아마추어) 아래 `hips` 루트 뼈 76개, SkinnedMeshRenderer 18개 |
+| `Animations/Alice@ALC_*.fbx` | 애니메이션 21종(모델 메시 없음, 60fps) |
+| `Animations/Derived/ALC_Jump*_InPlace.anim` | 점프 2종의 제자리 파생 클립(에디터가 생성, 원본 불변, Git LFS). 아래 "점프" 참고 |
+| `Textures/T_*.png` | 22장(BaseColor 13, Normal 9). 알파 없음 |
+| `Materials/M_*.mat` | URP Lit 13개(에디터가 생성) |
+
+실측(`AliceCharacterImport.Analyze`, 바인드 포즈를 실제로 구워서 잰 값):
+
+| 항목 | 명세 | 실제 |
+| --- | --- | --- |
+| 키(무기 제외) | 1.65m | 0.0001 ~ 1.6501m(발바닥 원점) → 시각 스케일 0.99995(사실상 1) |
+| 앞 방향 | +Z | +Z(발끝 toe.L_end z 0.097 > 발목 z −0.087) |
+| 삼각형 | 약 112,000 | 112,452(이 중 Teaspoon 20,000) |
+| 메시 | 18 | 18: Body, Boot_L/R, DressTop, Face, Hair, Hand_L/R, Neck, Necklace, NecklineTrim, Skirt, Sock_L/R, SockLining_L/R, Teaspoon, WaistTrim |
+| 재질 / 텍스처 | 13 / 22 | 13 / 22 |
+| 뼈 | 76 | 76, 루트 뼈 hips |
+| 무기 뼈 | `hips/.../hand.R/weapon` | `Alice/hips/spine/chest/upper_chest/shoulder.R/upper_arm.R/forearm.R/hand.R/weapon`(파일 최상위 `Alice` 노드 포함) |
+| 클립 프레임 | 명세 표 | 21종 모두 일치(Idle 120, Walk 60, Run 44, Jump 106, Jump_Run 73, Fall 48, Land 72, 공격 122/84/120, 회피 8종 162, Hit 84, Death 376, Heal 96) |
+| 무기 Scale 곡선 | 공격 1, 나머지 0 | 21종 모두 일치 |
+
+명세와 다른 점: 무기 뼈 경로 앞에 `Alice/`가 붙는다(Unity가 FBX 최상위 노드를 유지). 텍스처 3장(Boots, DressTop, Socks BaseColor)은 원본 4096이고 Unity 기본 최대 크기 2048로 가져온다(Q-105). 재배포 제한 문구는 제공 자료에서 찾지 못했다(사용자 push 승인, 요청서 24.2).
+
+용량(작업 트리): 모델·애니메이션 FBX 약 21MB, 파생 클립 약 14MB(텍스트 YAML, LFS), 텍스처 약 83MB(LFS), 재질 73KB.
+
+## Import 설정 (`AliceCharacterImport`, 에디터)
+
+메뉴 `AlicesLastHope/Dev/Alice Character/Configure Import`(또는 Player 빌더의 Apply Alice Model이 함께 실행). 여러 번 실행해도 이미 맞으면 아무것도 바꾸지 않는다.
+
+- 모델: Generic, Avatar `Create From This Model`, Root node `Alice/hips`, 애니메이션 Import 끔, 재질은 `Materials/M_*`로 다시 연결.
+- 애니메이션 21종: Generic, Avatar `Copy From Other`(모델 Avatar), **Preserve Hierarchy 켬**(끄면 단일 루트 `Alice`가 접혀 곡선 경로가 `hips/...`가 되어 모델에 하나도 붙지 않는다. 켠 뒤 21종 모두 777/777 곡선 연결), Root node `Alice/hips`, 재질·메시 Import 안 함. 반복: Idle, Walk_F, Run_F, Fall.
+- Bake Into Pose(적용 명세 7장): 회전은 회피 8종만 끔, Y는 전부 켬, XZ는 공격·회피만 끔(Step 9 이동 정보 보존). Original 기준 유지.
+- 텍스처: `_Normal`은 Normal map(sRGB 끔), 나머지는 기본.
+- 재질: URP Lit, `_BaseMap`·`_BumpMap`(`_NORMALMAP`), 불투명. Metallic/Smoothness: Teaspoon 0.9/0.65, Necklace 0.5/0.5, Hair·Face 0/0.3, 나머지 0/0.2(명세에 값이 없어 정한 임시값, Q-105). `CameraProximityFade`가 쓰는 `_Surface`·`_BaseColor`를 지원한다.
+
+## Player 프리팹
+
+```
+Player                CharacterController(1.65/0.25/중심 0.85), PlayerController, PlayerInputReader, GroundStepSmoother (변경 없음)
+├─ CameraPivot        1.2m (변경 없음)
+└─ Visual             PlayerAnimatorBridge, CameraProximityFade, PlayerWeaponVisual, DevLocomotionCompare
+   └─ Model_Alice     Alice_Character.fbx 프리팹 인스턴스. Animator(PlayerLocomotion.controller, Alice Avatar, applyRootMotion 끔, AlwaysAnimate)
+```
+
+- 임시 Quaternius 모델과 그 클립 참조는 모두 없앴다(씬·프리팹·컨트롤러에 남은 참조 0).
+- `PlayerPrototypeBuilder.ApplyAliceModel`(메뉴 `Apply Alice Model (Step 8)`, 배치 `ApplyAliceModelFromCommandLine`): Import 설정 → 파생 점프 클립 → 컨트롤러 A·B 갱신 → 프리팹 모델 교체·연결. 컨트롤러는 임시 경로에 새로 만든 뒤 내용이 같으면 버리고, 다르면 기존 파일에 덮어써 GUID를 유지한다. 두 번째 실행은 파일 바이트를 하나도 바꾸지 않는다(테스트 `Builder_ApplyAliceModel_IsIdempotent`).
+
+## Animator
+
+`Assets/_Game/Animation/Player/PlayerLocomotion.controller`(A, 기본). 파라미터 Speed·Grounded·VerticalSpeed·Jump와 상태 Locomotion·JumpStart·Airborne·Land는 그대로이고 JumpRun 상태를 더했다.
+
+### 걷기·달리기 (DD-087, DD-091 채택)
+
+| Blend Tree | Speed 임계값 | 클립 | 재생 배속 |
+| --- | --- | --- | --- |
+| A(기본) | 0 / 1.2 / 3.5 / 6 | Idle / Walk_F / Run_F / Run_F | 1 / 1 / 1.25 / 1.6 |
+| B(비교용) | 0 / 1.2 / 3.5 / 6 | Idle / Walk_F / **Walk_F** / Run_F | 1 / 1 / **1.8** / 1.6 |
+
+- 실제 이동 속도(걷기 3.5, 달리기 6 m/s)는 바꾸지 않았다. 클립 권장 속도(걷기 약 1.2, 달리기 약 2.8 m/s)와 차이가 커서 걷기 속도 3.5에서는 A가 달리기 클립을 천천히(×1.25), B가 걷기 클립을 빠르게(×1.8) 재생한다. 달리기 6에서 ×1.6은 초기 상한이며 절대 기준이 아니다(Q-102).
+- 비교 방법: 개발 빌드·에디터에서 **Ctrl+Shift+V**로 A ↔ B를 바꾼다(화면 왼쪽 위에 "Walk A/B" 표시). `DevLocomotionCompare`는 `Debug.isDebugBuild`일 때만 동작한다. B 컨트롤러: `Animation/Player/Dev/PlayerLocomotion_WalkB.controller`.
+
+### 점프 (DD-088)
+
+- 선택: Space로 실제 점프가 일어나는 프레임(`Jumped` 이벤트)에 Jump 트리거를 켠다. 기준 속력은 **도약 직전 마지막으로 받쳐져 있던 프레임의 실제 지상 속력**(`LocomotionSpeed`)이다: 1 m/s 미만이면 JumpStart(Jump), 이상이면 JumpRun(Jump_Run). 벽을 밀며 제자리에서 뛰면 제자리 점프, 코요테 점프는 달리던 속력으로 고른다. 두 전이는 AnyState에서 바로 가며 트리거가 한 번만 쓰이므로 도약 뒤 입력이 바뀌어도 다시 고르지 않는다.
+- 시작 지점·배속(체공 0.7초에 공중 구간을 맞춘 초기값): Jump는 41f부터 ×0.71(공중 구간 41~71f), Jump_Run은 8f부터 ×0.90(8~46f). 준비 동작을 기다리지 않으므로 물리 점프가 늦어지지 않는다.
+- 공중 구간이 끝나면 Airborne(Fall)로, 착지하면 Land 또는 Locomotion으로 간다.
+- **수직 이동 처리**: 요청서 11.3의 초기안(점프 2종 Root Y Bake 끔 + applyRootMotion 끔)을 실제로 측정했다. Generic 리그에서는 hips 상승이 자세에 그대로 남아 머리가 제자리 점프 +0.34m, 달리기 점프 +0.59m 더 올라갔다(빈 `OnAnimatorMove` 처리기를 붙여도 같음). 그래서 11.4의 대체안 중 **비파괴 별도 클립**을 택했다: 에디터가 원본 클립을 그대로 두고 `Derived/ALC_Jump*_InPlace.anim`을 만들며, 공중 구간의 각 프레임에서 낮은 쪽 발바닥이 서 있을 때보다 올라간 만큼만 hips Y를 내린다. 다리 접기 자세는 그대로이고 나머지 곡선(무기 Scale 포함)은 원본과 같다. Y Bake는 명세대로 켰다.
+- 측정(평지, 프레임 1/60초 고정, `AliceAnimationTests`): 물리 상승 1.000m(변경 없음). 클립이 더한 머리 높이: 제자리 +0.023m, 달리기 +0.074m(수정 전 +0.339 / +0.590). 공중에서 가장 낮은 발끝과 캡슐 바닥 차이 −0.009m(제자리), −0.046m(달리기, 다리를 앞뒤로 벌린 자세). 점프 상태는 Space 다음 첫 프레임에 시작. 파생 클립의 프레임당 hips 변화 최대값은 원본과 같다(공중 구간 경계에서 튐 없음).
+- 대표 캡처(옆에서 본 모습, 빨간 막대 = 캡슐 바닥 높이): [서 있기](../Images/step8-alice-01_idle.png), [제자리 점프 정점](../Images/step8-alice-04_standing_jump_apex.png)(무릎을 접은 자세, 발이 캡슐 바닥에 있음), [달리기 점프 정점](../Images/step8-alice-05_running_jump_apex.png). `AliceAnimationTests.Capture_RepresentativePoses`(Explicit)로 다시 찍을 수 있다(`ALH_SHOT_DIR`).
+
+### 낙하·착지·순간 이동
+
+- 걸어서 떨어지기: Locomotion → Airborne은 `!Grounded && VerticalSpeed < −1.5 m/s`(자유 낙하 약 0.09초 뒤). 점프 클립은 재생하지 않는다. 순간 이동·작은 단차의 짧은 공중에서 Fall이 튀지 않게 하는 임시 기준(Q-103).
+- 착지: 정지 상태면 Land를 약 0.3초 보여 준 뒤(0.15초 블렌드) Locomotion. 착지 순간 Speed > 0.5면 바로 Locomotion, Land 중 이동을 시작하면 0.1초 안에 Locomotion. 이동·점프 입력은 애니메이션과 무관하게 물리가 즉시 처리한다(착지 직후 재점프 가능, 점프 버퍼 없음).
+- 순간 이동(`PlayerController.Teleported`): `PlayerAnimatorBridge`가 Jump 트리거를 지우고 Speed·VerticalSpeed 0, Locomotion 처음으로 되돌린다. 공중에 놓이면 다음 프레임부터 실제 Grounded·VerticalSpeed에 따라 Airborne으로 간다(Idle 강제 아님).
+- 대사·컷신·인벤토리: 입력 제한 중 `PlayerInputReader`가 이동 명령 0을 계속 넘겨 감속·중력·착지가 그대로 돈다 → 실제 속도가 0이 되면 Idle. 공중이면 떨어지는 자세를 유지한다.
+- 티컵 탑승: 기존 연출 코드가 그대로 Transform을 옮긴다(ManualSimulation, CC 끔, 경로·타이밍 변경 없음). 브리지는 CharacterController가 꺼져 있는 동안 Speed 0·Grounded·VerticalSpeed 0으로 서 있는 자세를 준다(달리던 중 꺼져도 달리는 자세가 남지 않음, 독립 검수 반영). 탑승 중 Speed 0.3 미만, 점프·낙하 상태 없음(거인의 방 전체 흐름 테스트).
+
+## 티스푼 (DD-089)
+
+- `PlayerWeaponVisual`(Visual)이 무기 Renderer(`Teaspoon`) 표시를 혼자 맡는다. Step 8은 항상 숨김(`forceRenderingOff`): 초원 시작, 거인의 방, 획득 전후, 티컵, 완료 화면, 새 게임.
+- 아이템 보유는 바꾸지 않고 읽기만 한다: `HasWeaponItem` = `PlayerInventory.FirstOfKind(ItemKind.Weapon) != null`. Step 9에서 보유·전투 허용·공격 상태에 따라 `SetVisible`을 부르도록 넓힌다.
+- 공격 클립의 무기 Scale 곡선(공격 1, 나머지 0)과 무기 뼈는 보존했다. 등에 메는 표시는 구현하지 않았다(Q-104).
+
+## Step 9 준비 정보 (Import·검증만, 게임플레이 연결 없음)
+
+| 클립 | 프레임 | 루트 이동(hips, 원본) | Import |
+| --- | --- | --- | --- |
+| Attack_01 / 02 / 03 | 122 / 84 / 120 | 앞으로 0.24 / 0.73 / 0.41m | XZ Bake 끔(이동 보존), 무기 Scale 1 |
+| Dodge F / B | 162 | +2.38 / −2.19m(Z) | 회전·XZ Bake 끔 |
+| Dodge L / R | 162 | −2.378 / +2.378m(X, 왼쪽이 −X) | 회전·XZ Bake 끔 |
+| Dodge FL / FR / BL / BR | 162 | (±1.725, 1.665) / (±1.546, −1.546) | 회전·XZ Bake 끔 |
+| Hit_F / Death / Item_Heal | 84 / 376 / 96 | 제자리 | 전부 Bake |
+
+Step 9에서 공격·회피 루트 이동을 쓰려면 Animator의 `deltaPosition`을 PlayerController로 넘기는 경로가 필요하다(applyRootMotion은 계속 끔). 락온 전용 옆걸음·뒷걸음 클립은 없다(락온 보류, [LockOnSystem](LockOnSystem.md#step-8-보류-결정)).
+
+## 명세와 달라진 부분 (요청서 23.2 형식)
+
+### D-1 점프 수직 이동 처리
+
+1. 원본 명세: 앨리스 적용 명세 — 점프 2종에 자체 수직 이동 약 0.6m 포함.
+2. 승인된 변경: 요청서 11.3 — Root Y Bake 끔 + applyRootMotion 끔을 우선 검증, 안 되면 11.4 대체안.
+3. 기존 구현: 임시 모델은 제자리 Humanoid 클립이라 이 문제가 없었다.
+4. 이번 적용: Y Bake 켬(명세대로) + 에디터 생성 제자리 파생 클립(공중 구간의 낮은 발 기준 hips Y 보정).
+5. 이유: 11.3 방식에서 Generic 리그는 hips 상승이 자세에 남아 머리가 +0.34/+0.59m 더 올라감(측정).
+6. 영향: Animator가 원본 대신 파생 `.anim` 2개를 참조. 원본 FBX·클립 불변. 빌더가 원본에서 다시 만든다.
+7. 검증: 클립이 더한 머리 높이 +0.023/+0.074m, 물리 1.000m, 파생 클립 곡선 비교 테스트.
+8. 후속: 사용자 플레이로 자연스러움 확인(Q-103). 어색하면 짧은 도약 + Fall 대체안으로 바꿀 수 있다.
+
+### D-2 무기 뼈 경로
+
+1. 원본: `hips/spine/.../hand.R/weapon`.
+2. 승인된 변경: 없음(요청서 14.1 "실제 경로 확인").
+3. 기존 구현: 없음.
+4. 이번 적용: `Alice/hips/.../hand.R/weapon`(Root node `Alice/hips`, Preserve Hierarchy).
+5. 이유: FBX 최상위 아마추어 노드 `Alice`가 유지된다. 클립 곡선 경로를 모델과 맞추려고 Preserve Hierarchy를 켰다.
+6. 영향: Step 9 무기 코드는 이 경로를 쓴다.
+7. 검증: 21종 777/777 곡선 연결, 무기 Scale 곡선 테스트.
+8. 후속: 없음.
+
+### D-3 달리기 점프 배속
+
+1. 원본: 없음. 2. 승인된 변경: 요청서 11.3 초기값 약 0.91. 3. 기존: 없음.
+4. 이번 적용: 0.905(공중 구간 38f ÷ 60 ÷ 체공 0.7초 = 0.905, 표시 0.90). Jump는 30f/60/0.7 = 0.714.
+5. 이유: Candidate D 체공 시간(데이터)에서 계산. 6. 영향: 점프 표시 타이밍만.
+7. 검증: EditMode 컨트롤러 테스트. 8. 후속: 사용자 플레이(Q-103).
+
+### D-4 걸어서 떨어질 때 Fall 전환 조건
+
+1. 원본: 요청서 11.6 — 실제 Grounded·VerticalSpeed에 따라 Fall.
+2. 승인된 변경: 없음. 3. 기존: `!Grounded`만으로 전환(0.15초 블렌드).
+4. 이번 적용: `!Grounded && VerticalSpeed < −1.5 m/s`.
+5. 이유: 지면 위 순간 이동 직후와 작은 단차에서 Fall 자세가 잠깐 튀는 것을 측정으로 확인(순간 이동 직후 Airborne → Land → Locomotion).
+6. 영향: 걸어서 떨어질 때 Fall 시작이 약 0.09초 늦어진다. 점프 경로는 무관.
+7. 검증: 순간 이동 직후 Locomotion만, 2m 단에서 Airborne 정상.
+8. 후속: 사용자 플레이(Q-103).
+
+### D-5 텍스처 최대 크기
+
+1. 원본: BaseColor 3장 4096. 2. 승인된 변경: 없음(요청서 19.3 무분별한 해상도 감소 금지). 3. 기존: Unity 기본 최대 2048.
+4. 이번 적용: 기본값 2048 유지(원본 파일 불변). 5. 이유: 별도 설정 없이 가져온 결과이며 다른 캐릭터 텍스처와 같은 기준. 4096이 필요한지는 화면에서 판단.
+6. 영향: 부츠·상의·양말 디테일. 7. 검증: 화면 확인은 사용자 검수 항목 1.
+8. 후속: Q-105.
+
+## 검증 결과 (2026-12-20, 기술 검수)
+
+아래는 사용자 직접 플레이 검수 전에 실행한 자동 검증과 측정 결과다. 사용자 검수 결과는 다음 절에 있다.
+
+- 자동 테스트(최종 코드): EditMode 217/217, PlayMode 499/501 통과(실패 0, 건너뜀 2는 측정 전용 Explicit). 신규 `AliceCharacterAssetTests`(9개), `AliceAnimationTests`(12개 + 캡처 1개 Explicit), 거인의 방 전체 흐름 테스트에 무기 숨김·티컵 자세·새 게임 Animator 확인 추가. `PlayerAssetTests`는 임시 모델 전제(Humanoid)를 Generic으로 바꾸고 키 계산에서 무기를 뺐다.
+- 독립 코드 검수(높음 0 · 중간 3 · 낮음 9) 반영: 분석 파일 경로를 프로젝트 `Logs/`(또는 `-alhAnalyzeOut`)로, 점프 배속과 프리팹 튜닝 체공 시간 일치 테스트, PlayMode 시간 고정(`Time.captureDeltaTime`), 컨트롤러 비교 항목 확대, 파생 클립 전체 곡선·설정 비교, `BuildPlayerPrefab`의 B 컨트롤러 덮어쓰기 플래그, 연출 이동 중 서 있는 자세, 벽을 밀며 뛸 때 제자리 점프, 착지 조건 경계(0.4999). 보류: `SaveAssets` 호출 최소화(파일 변화 없음), 빌더 멱등 테스트가 실패 시 파일을 다시 쓰는 점(의도된 동작).
+- Windows Development Build(`_Verification/Step8/WindowsDevBuild_step8`, 저장소 밖): 2,437MB(7-3 2,360MB), 오류 0·경고 0. 빌드 전후 프로젝트 설정 바이트 복구 확인. `-alh-smoke` 2회: 거인의 방 진입~쿠키·물약·침수·티스푼·티컵·완료·Enter 새 게임 정상, 실제 Space 점프 1회(상승 1.00m, Locomotion > JumpStart > Land > Locomotion), 티스푼 획득 뒤·티컵 뒤·새 게임 뒤 모두 숨김. 플레이어 로그 예외·Missing·Avatar/Animator/셰이더 경고 0.
+- 성능(Intel Arc 130V, 1920×1080, VSync 끔, 같은 날 같은 PC에서 7-3 빌드 ddc9505도 다시 측정):
+
+| 지점 | 7-3 빌드(오늘 재측정) | Step 8 1회 | Step 8 2회 |
+| --- | --- | --- | --- |
+| 스폰 | 70fps, CPU 9.9 / GPU 14.1ms | 66fps | 68fps, CPU 10.2 / GPU 14.3ms |
+| 스폰, 앨리스 숨김 → 표시 | — | 69 → 67fps | 71 → 68fps(CPU +0.3ms, GPU +0.7ms, 그리기 +70, 삼각형 92,452) |
+| 책상 위·소파 위·거울 앞·둥근 탁자 | 69 / 60 / 68 / 58fps | 65 / 57 / 62 / 56fps | 69 / 58 / 67 / 57fps |
+| 침수 뒤 두 지점 | 49 / 49fps | 48 / 48fps | 49 / 49fps |
+| 쿠키 앞(기존 무거운 지점) | 22fps, 쿠키 대사 중앙값 84.7ms | 18fps, 49.0ms | 11fps, 86.8ms |
+| 티컵 탑승 중앙값 | 19.5ms | 20.3ms | 19.6ms |
+
+앨리스 모델 비용은 같은 자리 표시/숨김 비교로 약 2~3fps(CPU 0.3ms, GPU 0.7ms)다. 쿠키 앞은 같은 빌드끼리도 실행마다 크게 달라(7-3 빌드 기록 37fps → 오늘 22fps) 기존 지점의 특성으로 보고 이번 변경 문제로 판단하지 않는다(맵 MeshCollider 겹침, 7-3 기록). 최적화는 하지 않았다(요청서 19.3).
+
+## 사용자 직접 플레이 검수 (2026-12-20)
+
+- 결과: **21/21 통과.** 티스푼 획득 전후 캐릭터에 무기가 보이지 않는 현재 동작을 정상으로 확인했다.
+- 채택(DD-091): Q-102 걷기 A안과 달리기 ×1.6 유지, Q-103 현재 점프·낙하·착지 표시 유지, Q-105 현재 텍스처·재질 유지, 기존 이동·점프·카메라·충돌 설정 유지.
+- 세부 애니메이션의 자연스러움 개선은 후속 통합 검수에서 필요할 때 진행하며, Step 8에서는 추가 수정하지 않는다.
+- B안 컨트롤러(`Dev/PlayerLocomotion_WalkB.controller`)와 Ctrl+Shift+V 전환은 개발 빌드 전용 비교 도구로 남긴다.
+
+## 기존 미결 사항 재확인 (요청서 17.4)
+
+- Q-035(정지 시 발 뜸): 평지 Idle에서 낮은 발끝이 지면 위 0.022m(측정). 발 IK가 없어 경사에서는 한쪽 발이 뜰 수 있는 구조는 그대로다. 초원에서 사용자 확인 필요.
+- Q-037(뿌리 카메라 가림): 카메라 회전 중심·거리·충돌을 바꾸지 않아 조건이 같다. 근접 반투명은 앨리스 재질 13개 모두 동작(측정: `M_Hair (Fade)`). 사용자 확인 필요.
+- Q-038(구역 12 머리 겹침): 키(1.65m)·회전 중심(1.2m)이 같아 구도 판정 결과가 같다(락온 구도 테스트 통과). 락온 보류 중이라 실제 플레이 영향 없음.

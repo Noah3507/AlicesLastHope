@@ -14,3 +14,5 @@
 Assets/Alice[[:space:]]project/3.[[:space:]]Objects/GiantRoom/Meshes_Fix/*.asset filter=lfs diff=lfs merge=lfs -text
 # Project-derived fixes of Giant Room meshes (7-2, e.g. wardrobe knob fix ~20 MB text YAML). Same reason as Meshes_Fix.
 Assets/_Game/Art/GiantRoom/MeshFixes/*.asset filter=lfs diff=lfs merge=lfs -text
+# Alice in-place jump clips generated from the source FBX (Step 8, ~7 MB text YAML each). Same reason as MeshFixes.
+Assets/_Game/Art/Characters/Alice/Animations/Derived/*.anim filter=lfs diff=lfs merge=lfs -text

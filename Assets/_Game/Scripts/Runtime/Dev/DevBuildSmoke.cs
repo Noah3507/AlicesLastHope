@@ -133,6 +133,8 @@ namespace AlicesLastHope.Dev
             Log("-- dry room (spot | fps avg | ms median / p95 / max | cpu main / gpu ms | draw calls | tris | mem MB)");
             foreach (var s in spots) yield return Measure(s.Item1, s.Item2, s.Item3, player, cam);
             yield return MirrorCompare(player, cam, spots.FirstOrDefault(s => s.Item1.Contains("mirror")));
+            if (spots.Count > 0) yield return AliceCompare(player, cam, spots[0]);
+            yield return AliceJump(player, cam, spots.Count > 0 ? spots[0] : default);
 
             // 3. 쿠키 첫 실행(세션 첫 쿠키 대사)
             Log($"DevAdvanceTo(Cookie) = {flow.DevAdvanceTo(GiantRoomFlow.DevStage.Cookie)}");
@@ -161,10 +163,12 @@ namespace AlicesLastHope.Dev
             yield return StandNear(t.teaspoon, player, cam);
             yield return Interact(flow, t.teaspoon, "teaspoon", 8f, runner, null, "teaspoon_notice");
             Log($"teaspoon held={flow.PlayerInventory.Has(flow.TeaspoonItem)}");
+            LogWeapon("after teaspoon pickup");
             yield return StandNear(t.teacup, player, cam);
             yield return new WaitForSecondsRealtime(1f);
             yield return Interact(flow, t.teacup, "teacup ride", 60f, runner, flow.Dialogues.escape, "escape_dialogue", () => flow.TeacupRideCompleted);
             Log($"teacup ride completed={flow.TeacupRideCompleted} distance={flow.TeacupRideDistance:F1}m");
+            LogWeapon("after teacup ride");
             for (int i = 0; i < 20 && !flow.WaitingForNewGame; i++)
             {
                 yield return Tap(Key.Space);
@@ -180,6 +184,64 @@ namespace AlicesLastHope.Dev
             Log($"after Enter: active scene {SceneManager.GetActiveScene().name}, opening seen={GameSessionState.OpeningSeen}, giant room completed={GameSessionState.GiantRoomCompleted}");
             yield return new WaitForSecondsRealtime(4f);
             yield return Shot("meadow_new_game");
+            LogWeapon("meadow after new game");
+        }
+
+        // ---------------------------------------------------------------- Step 8 앨리스
+
+        void LogWeapon(string when)
+        {
+            var w = Find<PlayerWeaponVisual>();
+            if (w == null) { Log($"weapon {when}: PlayerWeaponVisual missing"); return; }
+            bool shown = w.Renderers.Any(r => r != null && !r.forceRenderingOff && r.enabled);
+            Log($"weapon {when}: visible={shown} hasWeaponItem={w.HasWeaponItem}");
+        }
+
+        /// <summary>앨리스 모델 비용: 같은 지점에서 앨리스 렌더러를 끈 측정과 비교한다(Step 8 성능 비교).</summary>
+        IEnumerator AliceCompare(PlayerController player, PlayerCameraController cam, (string, Vector3, float) spot)
+        {
+            var renderers = player.GetComponentsInChildren<SkinnedMeshRenderer>().Where(r => r.enabled).ToList();
+            // 빌드에서는 메시 읽기가 꺼져 있어 triangles 배열을 읽을 수 없다: 서브메시 인덱스 수로 센다.
+            long tris = renderers.Where(r => !r.forceRenderingOff && r.sharedMesh != null)
+                .Sum(r => Enumerable.Range(0, r.sharedMesh.subMeshCount).Sum(i => (long)r.sharedMesh.GetIndexCount(i)) / 3);
+            Log($"-- Alice model cost at {spot.Item1}: {renderers.Count} skinned renderers, {tris} visible triangles");
+            foreach (var r in renderers) r.enabled = false;
+            yield return Measure(spot.Item1 + " (Alice hidden)", spot.Item2, spot.Item3, player, cam);
+            foreach (var r in renderers) r.enabled = true;
+            yield return Measure(spot.Item1 + " (Alice shown, again)", spot.Item2, spot.Item3, player, cam);
+        }
+
+        /// <summary>실제 입력(Space)으로 제자리 점프 1회: 프레임 시간, 지나간 Animator 상태, 물리 상승.</summary>
+        IEnumerator AliceJump(PlayerController player, PlayerCameraController cam, (string, Vector3, float) spot)
+        {
+            if (spot.Item1 != null) yield return Teleport(player, cam, spot.Item2, spot.Item3);
+            yield return new WaitForSecondsRealtime(1.5f);
+            var animator = player.GetComponentInChildren<PlayerAnimatorBridge>()?.Animator;
+            string[] names = { "Locomotion", "JumpStart", "JumpRun", "Airborne", "Land" };
+            var seen = new List<string>();
+            var ms = new List<float>();
+            float y0 = player.transform.position.y, rise = 0f;
+            int jumps = 0;
+            void OnJump() => jumps++;
+            player.Jumped += OnJump;
+            Keyboard kb = Keyboard.current;
+            if (kb != null) InputSystem.QueueStateEvent(kb, new KeyboardState(Key.Space));
+            float start = Time.realtimeSinceStartup;
+            bool released = false;
+            while (Time.realtimeSinceStartup - start < 1.6f)
+            {
+                yield return null;
+                if (!released && kb != null && ms.Count >= 1) { InputSystem.QueueStateEvent(kb, new KeyboardState()); released = true; } // Tap과 같이 2프레임 누름
+                ms.Add(Time.unscaledDeltaTime * 1000f);
+                rise = Mathf.Max(rise, player.transform.position.y - y0);
+                if (animator != null)
+                {
+                    var info = animator.GetCurrentAnimatorStateInfo(0);
+                    foreach (var n in names) if (info.IsName(n) && (seen.Count == 0 || seen[^1] != n)) seen.Add(n);
+                }
+            }
+            player.Jumped -= OnJump;
+            Log($"Alice jump (injected Space): jumps={jumps} rise={rise:F2}m states={string.Join(">", seen)} frames={ms.Count} median {Pct(ms.OrderBy(x => x).ToList(), 0.5f):F1}ms max {(ms.Count > 0 ? ms.Max() : 0):F1}ms");
         }
 
         void LogOverlaps(string what, Vector3 feet, PlayerController player)
