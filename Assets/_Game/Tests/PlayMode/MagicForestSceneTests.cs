@@ -217,6 +217,27 @@ namespace AlicesLastHope.Tests.PlayMode
         IEnumerator WaitFreeControl() =>
             WaitUntil(() => director.HasGameplayStarted && flow.ArrivalFinished && !gate.IsBlocked && hud.ScreenFader.Alpha <= 0.001f, 30f, "free control");
 
+        // Step 13-1(DD-125): NPC 자리의 흰토끼 모델(표시물 아래)
+        Transform NpcRabbit => flow.NpcMarker != null ? flow.NpcMarker.transform.Find("NpcWhiteRabbit") : null;
+
+        void AssertNpcRabbitShown()
+        {
+            var r = NpcRabbit;
+            Assert.That(r, Is.Not.Null, "white rabbit model under the NPC marker");
+            Assert.That(r.gameObject.activeInHierarchy, Is.True, "rabbit shown before the talk");
+            Assert.That(flow.NpcMarker.transform.Find("RabbitPlaceholder"), Is.Null, "placeholder sphere replaced");
+            Assert.That(r.GetComponent<AlicesLastHope.Characters.RabbitStillPose>(), Is.Not.Null);
+            var anim = r.GetComponentInChildren<Animator>();
+            Assert.That(anim != null && anim.speed == 0f && !anim.applyRootMotion, Is.True, "still pose (no hopping in place)");
+            Assert.That(r.GetComponentsInChildren<Collider>(true), Is.Empty, "no collision");
+            foreach (var rend in r.GetComponentsInChildren<Renderer>(true))
+                foreach (var m in rend.sharedMaterials) Assert.That(m != null && m.shader.isSupported, Is.True, rend.name + " renders");
+            Assert.That(UnityEngine.Object.FindObjectsByType<RabbitChasePath>(FindObjectsInactive.Include, FindObjectsSortMode.None), Is.Empty, "meadow chase path not in the forest");
+            Vector3 d = r.position - flow.NpcTarget.transform.position; d.y = 0f;
+            Assert.That(d.magnitude, Is.LessThan(1.5f), "at the NPC point");
+            Assert.That(Mathf.Abs(r.position.y - flow.NpcTarget.transform.position.y), Is.LessThan(0.3f), "on the path ground, not on a prop");
+        }
+
         bool Idle => flow.Cutscenes != null && !flow.Cutscenes.IsRunning && !gate.IsBlocked && !recovery.IsRecovering;
 
         int Count(DialogueSequence seq) => sequencesStarted.Count(id => id == seq.sequenceId);
@@ -339,6 +360,7 @@ namespace AlicesLastHope.Tests.PlayMode
             yield return WaitUntil(() => Count(flow.Dialogues.arrival) == 1, 10f, "arrival line started");
             yield return WaitUntil(() => runner.CurrentSequence == null && Idle, 20f, "arrival line done");
             Assert.That(flow.NpcTarget.PromptText, Is.EqualTo(ForestFlow.NpcPrompt));
+            AssertNpcRabbitShown();
             yield return StandAt(flow.NpcTarget);
             int before = flow.NpcTarget.SuccessCount;
             yield return Tap(Key.F);
@@ -351,6 +373,7 @@ namespace AlicesLastHope.Tests.PlayMode
             Assert.That(EnemyActivity.IsSuspended || flow.Health.IsDamageSuppressed, Is.False, "protection released after the cutscene");
             Assert.That(flow.Progress.NpcMet, Is.True);
             Assert.That(flow.NpcMarker.activeSelf || flow.NpcGate.activeSelf, Is.False, "rabbit and horse ran away, path open");
+            Assert.That(NpcRabbit.gameObject.activeInHierarchy, Is.False, "white rabbit hidden after the talk");
             Assert.That(director.Progress.CurrentObjectiveId, Is.EqualTo(Chapter0ObjectiveIds.ForestChaseHorse));
             Assert.That(Count(flow.Dialogues.npcMeet), Is.EqualTo(1));
             yield return WaitUntil(() => Count(flow.Dialogues.chase) == 1, 10f, "chase line");
@@ -404,6 +427,7 @@ namespace AlicesLastHope.Tests.PlayMode
             GameSessionState.MarkForestArrivalSeen();
             GameSessionState.MarkForestNpcMet();
             yield return LoadForest();
+            Assert.That(NpcRabbit != null && !NpcRabbit.gameObject.activeInHierarchy, Is.True, "talked already: no rabbit on (re)entry");
             var e1 = flow.Encounters[0];
             yield return EnterEncounter(e1);
             yield return ClearEncounter(e1);
@@ -520,6 +544,37 @@ namespace AlicesLastHope.Tests.PlayMode
         static IEnumerator WaitForever(CutsceneContext ctx)
         {
             while (true) yield return null;
+        }
+
+        [UnityTest]
+        public IEnumerator Npc_AbortBeforeCommit_RabbitStays_TalkAgain_RabbitHidden()
+        {
+            GameSessionState.MarkForestArrivalSeen();
+            yield return LoadForest();
+            AssertNpcRabbitShown();
+            yield return StandAt(flow.NpcTarget);
+            int before = flow.NpcTarget.SuccessCount;
+            yield return Tap(Key.F);
+            yield return WaitUntil(() => flow.NpcTarget.SuccessCount > before, 3f, "F accepted");
+            yield return WaitUntil(() => flow.Cutscenes.IsRunning && runner.CurrentSequence == flow.Dialogues.npcMeet, 10f, "npc dialogue under blackout");
+            Assert.That(flow.Progress.NpcMet, Is.False);
+            flow.Cutscenes.enabled = false; // 확정 전 중단
+            yield return null;
+            flow.Cutscenes.enabled = true;
+            yield return Frames(2);
+            Assert.That(flow.Progress.NpcMet, Is.False, "not committed");
+            Assert.That(flow.NpcMarker.activeSelf && flow.NpcGate.activeSelf, Is.True, "NPC and gate kept");
+            AssertNpcRabbitShown();
+
+            // 다시 대화하면 정상 확정 → 토끼 숨김(한 마리, 다시 생기지 않음)
+            yield return WaitUntil(() => Idle && runner.CurrentSequence == null && hud.ScreenFader.Alpha <= 0.001f && flow.NpcTarget.IsAvailable, 20f, "free again");
+            yield return StandAt(flow.NpcTarget);
+            before = flow.NpcTarget.SuccessCount;
+            yield return Tap(Key.F);
+            yield return WaitUntil(() => flow.NpcTarget.SuccessCount > before, 3f, "F accepted again");
+            yield return WaitUntil(() => flow.Progress.NpcMet && !flow.Cutscenes.IsRunning, 60f, "npc talk done");
+            Assert.That(NpcRabbit.gameObject.activeInHierarchy, Is.False, "rabbit hidden after the talk");
+            Assert.That(flow.NpcMarker.GetComponentsInChildren<AlicesLastHope.Characters.RabbitStillPose>(true).Length, Is.EqualTo(1), "no duplicate rabbit");
         }
 
         [UnityTest]
