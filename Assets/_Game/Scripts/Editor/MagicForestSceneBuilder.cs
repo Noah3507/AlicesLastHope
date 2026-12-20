@@ -285,7 +285,16 @@ namespace AlicesLastHope.Editor
             float finaleDist = path.NearestDistance(finaleZone.transform.TransformPoint(finaleZone.center));
             var finaleApproach = new GameObject("FinaleApproach").transform;
             finaleApproach.SetParent(forestRoot.transform, false);
-            PlaceOnPath(finaleApproach, path, finaleDist - 8f);
+            // 개발 도구 이동 지점: 입구 앞 8~24m에서 평지이고 앨리스 캡슐이 다리·벽과 겹치지 않는 곳.
+            float approachDist = finaleDist - 8f;
+            for (float back = 8f; back <= 24f; back += 1f)
+            {
+                float dd = finaleDist - back;
+                Vector3 g = Ground(path.PointAt(dd), 4f, 12f) ?? path.PointAt(dd);
+                if (FlatDelta(path, dd) <= MaxFlatDelta && CapsuleClear(g)) { approachDist = dd; break; }
+            }
+            PlaceOnPath(finaleApproach, path, approachDist);
+            if (!CapsuleClear(finaleApproach.position)) log.AppendLine("WARNING: finale approach overlaps geometry");
             log.AppendLine($"Finale trigger {HierarchyPath(finaleZone.transform)} @ {finaleZone.transform.position:F2} size {Vector3.Scale(finaleZone.size, finaleZone.transform.lossyScale):F2} trigger={finaleZone.isTrigger} layer {finaleZone.gameObject.layer}; path distance {finaleDist:F1} ({finaleDist / path.Length:P0}); approach {finaleApproach.position:F2}");
             float lastEnc = encounters.Count > 0 ? path.NearestDistance(encounters[^1].Zone.transform.position) : 0f;
             if (lastEnc > finaleDist - 15f) throw new System.InvalidOperationException($"Last encounter ({lastEnc:F1} m) is too close to the finale trigger ({finaleDist:F1} m)");
@@ -477,6 +486,7 @@ namespace AlicesLastHope.Editor
                 float cpd = FindFlat(path, d - CheckpointBack, d - CheckpointBack - 6f, d - 6f, out float cpDelta, out bool cpOk);
                 if (!cpOk) log.AppendLine($"WARNING: encounter {i + 1}: checkpoint not flat (Δ{cpDelta:F2}) at {cpd:F1} m");
                 PlaceOnPath(checkpoint, path, cpd);
+                if (!CapsuleClear(checkpoint.position)) log.AppendLine($"WARNING: encounter {i + 1}: checkpoint overlaps geometry");
 
                 var enemies = new List<BabyDollController>();
                 for (int k = 0; k < count; k++)
@@ -526,6 +536,13 @@ namespace AlicesLastHope.Editor
             delta = bestDelta;
             ok = false;
             return best;
+        }
+
+        /// <summary>앨리스 캡슐(높이 1.65m, 반지름 0.3m 근사)이 트리거가 아닌 콜라이더와 겹치지 않는지.</summary>
+        static bool CapsuleClear(Vector3 feet)
+        {
+            const float r = 0.3f, h = 1.65f;
+            return Physics.OverlapCapsule(feet + Vector3.up * (r + 0.05f), feet + Vector3.up * (h - r), r, Physics.AllLayers, QueryTriggerInteraction.Ignore).Length == 0;
         }
 
         static bool CoversOtherPath(BoxCollider zone, ChasePath path, float d)
