@@ -86,6 +86,9 @@ namespace AlicesLastHope.GameFlow
         public const string GiantRoomEat = "c0.gr.eat";
         public const string GiantRoomDrink = "c0.gr.drink";
         public const string GiantRoomGetOut = "c0.gr.get_out";
+        // Step 11 마력숲(스토리 기획 10~11p, 오기 교정 DD-110).
+        public const string ForestGetWatch = "c1.mf.get_watch";
+        public const string ForestChaseHorse = "c1.mf.chase_horse";
     }
 
     /// <summary>
@@ -109,6 +112,8 @@ namespace AlicesLastHope.GameFlow
             { Chapter0ObjectiveIds.GiantRoomEat, "목표: 배를 채우자" },
             { Chapter0ObjectiveIds.GiantRoomDrink, "목표: 음료수를 마시자" },
             { Chapter0ObjectiveIds.GiantRoomGetOut, "목표: 문 밖으로 나갈 방법을 찾아보자" },
+            { Chapter0ObjectiveIds.ForestGetWatch, "목표: 흰 토끼에게서 시계를 돌려받자" },
+            { Chapter0ObjectiveIds.ForestChaseHorse, "목표: 흔들말을 쫓아가자" },
         };
 
         /// <summary>표에 있는지.</summary>

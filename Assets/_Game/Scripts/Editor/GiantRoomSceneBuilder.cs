@@ -344,7 +344,7 @@ namespace AlicesLastHope.Editor
         /// FOV 60·근평면 0.05는 프리팹 값을 쓴다(U-11, 근평면 비교는 7-1 보고).
         /// URP 타입을 직접 참조하지 않도록 직렬화 속성으로 설정한다(Editor 어셈블리 참조를 늘리지 않음).
         /// </summary>
-        static void ConfigureCamera(Camera cam, StringBuilder log)
+        internal static void ConfigureCamera(Camera cam, StringBuilder log)
         {
             cam.allowHDR = true;
             var dataType = System.Type.GetType("UnityEngine.Rendering.Universal.UniversalAdditionalCameraData, Unity.RenderPipelines.Universal.Runtime");

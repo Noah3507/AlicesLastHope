@@ -1,6 +1,8 @@
 using System;
 using System.Collections;
+using AlicesLastHope.Combat;
 using AlicesLastHope.Dialogue;
+using AlicesLastHope.Enemies;
 using AlicesLastHope.Inventory;
 using AlicesLastHope.LockOn;
 using AlicesLastHope.Player;
@@ -25,6 +27,9 @@ namespace AlicesLastHope.GameFlow
     /// 매 프레임 낙하 복구·디렉터 이탈·자기 대사·자기 암전을 확인한다. 확정 전 실패는 되돌리고 재시도를 허용하고, 확정 뒤 실패는 상태를 유지한 채
     /// 표시·필수 작업을 멱등 복구하고 남은 연출을 건너뛴다. 입력 제한 해제(Unblock)는 항상 마지막. 실행 중·인벤토리 열림·디렉터 재시작/로드 중에는 거절한다.
     /// 실행마다 새 소유 토큰을 써서 종료 처리기가 다음 연출을 바로 시작해도 소유권이 섞이지 않는다.
+    /// Step 11(Q-118, D11): 실행 중에는 적 AI(<see cref="EnemyActivity"/>)를 멈추고 플레이어 피해를 억제(<see cref="PlayerHealth.SuppressDamage"/>)하며,
+    /// 정상 종료·확정 전/뒤 실패·수락 롤백·중단(비활성·파괴·씬 언로드) 모든 경로에서 같은 토큰으로 푼다. 플레이어가 죽어 있으면 새 연출을 거절한다.
+    /// 인벤토리·게임플레이 대사·입력 제한만으로는 적용하지 않는다(이 실행기를 거치는 연출만).
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class StageCutsceneRunner : MonoBehaviour
@@ -52,7 +57,8 @@ namespace AlicesLastHope.GameFlow
         CutsceneScript script;
         CutsceneContext context;
         OwnerToken token;
-        bool holdsGate, holdsSuspend;
+        bool holdsGate, holdsSuspend, holdsEnemies, holdsDamage;
+        PlayerHealth health;
         FadeHandle blackout, restoreHandle;
         object dialogueToken;
         bool dialogueEnded;
@@ -70,6 +76,11 @@ namespace AlicesLastHope.GameFlow
         public bool IsRunning => State == StageCutsceneState.Running || State == StageCutsceneState.Restoring;
         public bool HoldsInputBlock => holdsGate;
         public bool HoldsRecoverySuspend => holdsSuspend;
+        /// <summary>이 실행이 적 AI를 멈추고 있는지(Q-118).</summary>
+        public bool HoldsEnemySuspend => holdsEnemies;
+        /// <summary>이 실행이 플레이어 피해를 억제하고 있는지(Q-118).</summary>
+        public bool HoldsDamageSuppression => holdsDamage;
+        public PlayerHealth PlayerHealth => health != null ? health : (health = player != null ? player.GetComponent<PlayerHealth>() : null);
         public object Token => token;
         public FadeHandle Blackout => blackout;
         public int RunCount { get; private set; }
@@ -125,6 +136,7 @@ namespace AlicesLastHope.GameFlow
             if (DirectorLeaving) return "director restarting or loading";
             if (Gate == null) return "no GameplayInputGate";
             if (RecoveryInProgress) return "fall recovery in progress";
+            if (PlayerHealth != null && !PlayerHealth.IsAlive) return "player is dead";
             if (inventory != null && inventory.IsOpen) return "inventory is open";
             if (dialogueRunner == null) return "no DialogueRunner";
             if (fader == null) return "no ScreenFader";
@@ -162,6 +174,8 @@ namespace AlicesLastHope.GameFlow
                     recovery.Suspend(token);
                     holdsSuspend = recovery.IsSuspendedBy(token);
                 }
+                holdsEnemies = EnemyActivity.Suspend(token);
+                if (PlayerHealth != null) holdsDamage = PlayerHealth.SuppressDamage(token);
                 holdsGate = true;
                 Gate.Block(token);
                 if (SupersededDuringAccept(gen)) return false;
@@ -474,6 +488,7 @@ namespace AlicesLastHope.GameFlow
             holdsSuspend = false;
             holdsGate = false;
             token = null;
+            ReleaseCombatProtection(releaseToken); // 종료 처리기보다 먼저: 처리기가 바로 다음 연출을 시작해도 새 토큰과 섞이지 않는다
             try { finished?.Finished?.Invoke(result); }
             catch (Exception e) { Debug.LogException(e, this); }
             if (releaseSuspend && recovery != null) recovery.Resume(releaseToken);
@@ -487,8 +502,20 @@ namespace AlicesLastHope.GameFlow
             holdsSuspend = false;
             holdsGate = false;
             token = null;
+            ReleaseCombatProtection(releaseToken);
             if (releaseSuspend && recovery != null) recovery.Resume(releaseToken);
             if (releaseGate && Gate != null) Gate.Unblock(releaseToken);
+        }
+
+        /// <summary>적 정지·피해 억제를 푼다(Q-118). 토큰별이라 다른 소유자의 정지·억제는 건드리지 않는다.</summary>
+        void ReleaseCombatProtection(object releaseToken)
+        {
+            bool enemies = holdsEnemies, damage = holdsDamage;
+            holdsEnemies = false;
+            holdsDamage = false;
+            if (releaseToken == null) return;
+            if (enemies) EnemyActivity.Resume(releaseToken);
+            if (damage && PlayerHealth != null) PlayerHealth.ReleaseDamageSuppression(releaseToken);
         }
 
         void Abort(string why)

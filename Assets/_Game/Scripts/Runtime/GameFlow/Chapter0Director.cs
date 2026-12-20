@@ -23,6 +23,8 @@ namespace AlicesLastHope.GameFlow
         OpeningOncePerSession = 0,
         /// <summary>거인의 방: <see cref="GameSessionState.GiantRoomArrivalSeen"/>. 같은 스테이지 재시작에서는 생략한다.</summary>
         ArrivalOncePerSession = 1,
+        /// <summary>마력숲(Step 11): 디렉터 도입 연출 없음. 도착 연출은 스테이지 흐름(ForestFlow)이 세션 기록으로 직접 맡는다.</summary>
+        StageFlow = 2,
     }
 
     /// <summary>재시작과 함께 적용할 세션 변경(개발 도구·이후 타이틀 메뉴용). 실제 씬 로드 요청이 시작될 때만 적용한다.</summary>
@@ -103,7 +105,12 @@ namespace AlicesLastHope.GameFlow
         /// <summary>현재(또는 마지막) 떠나기 요청이 불러오는 씬 경로(진단용). 같은 스테이지 재시작이면 <see cref="ScenePath"/>.</summary>
         public string LeaveTargetPath { get; private set; }
         /// <summary>이번 세션에서 이 스테이지의 도입 연출을 이미 봤는지(<see cref="IntroPolicy"/> 기준).</summary>
-        public bool IntroSeen => introPolicy == Chapter0IntroPolicy.ArrivalOncePerSession ? GameSessionState.GiantRoomArrivalSeen : GameSessionState.OpeningSeen;
+        public bool IntroSeen => introPolicy switch
+        {
+            Chapter0IntroPolicy.ArrivalOncePerSession => GameSessionState.GiantRoomArrivalSeen,
+            Chapter0IntroPolicy.StageFlow => true,
+            _ => GameSessionState.OpeningSeen,
+        };
 
         /// <summary>테스트 전용: 씬 로드 시작을 대신한다(로드 실패 경로 재현). null이면 <see cref="StageSceneLoader.LoadSingle"/>.</summary>
         internal Func<string, AsyncOperation> SceneLoaderForTests { get; set; }

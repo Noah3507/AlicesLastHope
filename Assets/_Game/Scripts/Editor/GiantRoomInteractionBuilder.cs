@@ -322,7 +322,7 @@ namespace AlicesLastHope.Editor
 
         // ---------- UI ----------
 
-        static GameObject Canvas(string name, int order)
+        internal static GameObject Canvas(string name, int order)
         {
             var go = new GameObject(name, typeof(RectTransform));
             go.layer = LayerMask.NameToLayer("UI");
@@ -337,11 +337,11 @@ namespace AlicesLastHope.Editor
             return go; // 키보드 전용(U-6): GraphicRaycaster 없음
         }
 
-        static readonly Color Cream = new(1f, 0.957f, 0.851f, 1f); // #FFF4D9(상호작용 안내와 같은 글자색)
-        static readonly Color Gold = new(0.85f, 0.75f, 0.52f, 1f);
-        static readonly Color Muted = new(0.82f, 0.78f, 0.70f, 1f);
+        internal static readonly Color Cream = new(1f, 0.957f, 0.851f, 1f); // #FFF4D9(상호작용 안내와 같은 글자색)
+        internal static readonly Color Gold = new(0.85f, 0.75f, 0.52f, 1f);
+        internal static readonly Color Muted = new(0.82f, 0.78f, 0.70f, 1f);
 
-        static StageNoticeView BuildNoticeView(Transform canvas, UiFontSet fontSet, DialogueRunner runner, ScreenFader fader)
+        internal static StageNoticeView BuildNoticeView(Transform canvas, UiFontSet fontSet, DialogueRunner runner, ScreenFader fader)
         {
             var root = HudObjectiveUiBuilder.CreateUi("StageNoticeView", canvas);
             HudObjectiveUiBuilder.Stretch(root);
@@ -382,14 +382,14 @@ namespace AlicesLastHope.Editor
             return view;
         }
 
-        static void Backing(RectTransform rect, float alpha)
+        internal static void Backing(RectTransform rect, float alpha)
         {
             var image = rect.gameObject.AddComponent<Image>();
             image.color = new Color(0f, 0f, 0f, alpha);
             image.raycastTarget = false;
         }
 
-        static InventoryView BuildInventoryView(Transform canvas, UiFontSet fontSet)
+        internal static InventoryView BuildInventoryView(Transform canvas, UiFontSet fontSet)
         {
             var root = HudObjectiveUiBuilder.CreateUi("InventoryView", canvas);
             HudObjectiveUiBuilder.Stretch(root);
@@ -492,7 +492,7 @@ namespace AlicesLastHope.Editor
         internal const float InventoryRowHeight = 136f;
         internal const float InventoryRowSpacing = 144f;
 
-        static CanvasGroup BuildWhite(Transform canvas)
+        internal static CanvasGroup BuildWhite(Transform canvas)
         {
             var white = HudObjectiveUiBuilder.CreateUi("WhiteOverlay", canvas);
             HudObjectiveUiBuilder.Stretch(white);
@@ -506,7 +506,7 @@ namespace AlicesLastHope.Editor
             return group;
         }
 
-        static StageCompletionView BuildCompletion(Transform canvas, UiFontSet fontSet, CanvasGroup white)
+        internal static StageCompletionView BuildCompletion(Transform canvas, UiFontSet fontSet, CanvasGroup white)
         {
             var root = HudObjectiveUiBuilder.CreateUi("CompletionView", canvas);
             HudObjectiveUiBuilder.Stretch(root);
@@ -531,7 +531,7 @@ namespace AlicesLastHope.Editor
             return view;
         }
 
-        static void Center(RectTransform rect, Vector2 offset, Vector2 size)
+        internal static void Center(RectTransform rect, Vector2 offset, Vector2 size)
         {
             rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 0.5f);
             rect.pivot = new Vector2(0.5f, 0.5f);
@@ -541,7 +541,7 @@ namespace AlicesLastHope.Editor
 
         // ---------- helpers ----------
 
-        static void Set(Object target, params (string field, Object value)[] refs)
+        internal static void Set(Object target, params (string field, Object value)[] refs)
         {
             var so = new SerializedObject(target);
             foreach (var (field, value) in refs)
