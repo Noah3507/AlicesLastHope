@@ -9,8 +9,8 @@
 ```
 Player                CharacterController, PlayerController, PlayerInputReader, GroundStepSmoother
 ├─ CameraPivot        발 기준 (0, 1, 0). 카메라 궤도 중심
-└─ Visual             PlayerAnimatorBridge, CameraProximityFade
-   └─ (모델)          Animator(applyRootMotion = false), SkinnedMeshRenderer
+└─ Visual             PlayerAnimatorBridge, CameraProximityFade, PlayerWeaponVisual, DevLocomotionCompare
+   └─ Model_Alice     Animator(applyRootMotion = false, AlwaysAnimate), SkinnedMeshRenderer 18개 (Step 8, [AliceCharacter](AliceCharacter.md))
 ```
 
 `Assets/_Game/Prefabs/Player/PlayerCameraRig.prefab`
@@ -122,11 +122,11 @@ D는 2026-12-10 직접 비교 결과를 합친 설정으로, 사용자가 현재
 | 파라미터 | 타입 | 값 |
 | --- | --- | --- |
 | Speed | Float | 수평 속력(m/s). Locomotion 1D Blend Tree 기준 |
-| Grounded | Bool | `PlayerController.IsGrounded` |
+| Grounded | Bool | `PlayerController.HasSupport` |
 | VerticalSpeed | Float | 수직 속도 |
 | Jump | Trigger | `Jumped` 이벤트 |
 
-상태: Locomotion(Idle 0 / Walk 0.74 / Jog 3.5 / Sprint 6), JumpStart, Airborne, Land. 임시 클립 7개는 Quaternius UAL Standard에서 가져온다(Q-018).
+상태(Step 8, DD-087·DD-088): Locomotion(Idle 0 / Walk_F 1.2 / Run_F 3.5 ×1.25 / Run_F 6 ×1.6), JumpStart(Jump 41f부터 ×0.71), JumpRun(Jump_Run 8f부터 ×0.90, 도약 순간 Speed ≥ 1), Airborne(Fall), Land. 정식 앨리스 클립 7종이며 구성·측정·비교안(B)은 [AliceCharacter.md](AliceCharacter.md)에 있다. 이전 임시 Quaternius 클립(Q-018)은 모두 제거했다. 순간 이동(`Teleported`) 시 브리지가 Jump 트리거를 지우고 Locomotion으로 되돌린다.
 
 
 ### 벽에 막혔을 때 이동 애니메이션 (2026-12-11, 기획 요청)
@@ -175,9 +175,11 @@ D는 2026-12-10 직접 비교 결과를 합친 설정으로, 사용자가 현재
 - 미실행·미해결: 이 작업(PR #10)에서는 Windows 빌드를 실행하지 않았다(빌드 설정 변경 없음, 마지막 빌드는 PR #9 시점). 실제 입력 락온 테스트(`RealInputActions_MiddleButtonAndWheel_DriveLockOn`)의 간헐 실패는 미해결로 추적 중이다(PR #10 전체 실행에서 1회 실패, 단독 재실행 22/22 통과, [LockOnSystem](LockOnSystem.md#알려진-제한)).
 - 최종 모델 도착 시 재검증: 실제 키와 발 위치(바인드 포즈 1.65m, 발 y=0), 비율에 따른 캡슐 반지름, 클립 보폭과 Blend Tree 재생 속도, 가슴 높이(`eyeHeight`)와 카메라 회전 중심, 근접 반투명 셰이더 지원(Q-003), 머리와 낮은 천장·나뭇가지, 구역 12 구도와 머리 겹침(Q-038), 토끼굴 뿌리 카메라 가림(Q-037), 뿌리 밀집 지점 발 움직임(Q-035).
 
-## 임시 모델 교체 방법
+## 모델 교체 방법
 
-1. 새 모델을 Humanoid(또는 확정된 리그 방식, Q-003)로 임포트한다.
+Step 8부터 정식 앨리스(Generic, DD-086)를 쓴다. 현재 절차는 `AlicesLastHope > Dev > Player Prototype > Apply Alice Model (Step 8)`이며 Import 설정·컨트롤러·프리팹을 멱등으로 맞춘다([AliceCharacter](AliceCharacter.md)). 아래는 다른 모델로 바꿀 때의 일반 원칙이다(앨리스는 키 1.65m, +Z, 발 원점이라 스케일 1·회전 없음).
+
+1. 새 모델을 Generic(또는 확정된 리그 방식)으로 임포트한다.
 2. `Player.prefab`의 Visual 아래 모델을 교체하고 Animator에 `PlayerLocomotion.controller`와 새 아바타를 연결한다. `applyRootMotion`은 끈다.
 3. 모델 발이 Visual 원점(y = 0)에 오고 키가 `PlayerPrototypeBuilder.VisualHeight`(1.65m, DD-028)가 되도록 Visual 아래 모델 스케일을 맞춘다. 앞이 +Z가 아니면 모델 회전으로 보정한다.
 4. 셰이더가 URP Lit이 아니면 `CameraProximityFade`가 경고를 출력하고 그림자만 남기는 대체 처리를 한다.
