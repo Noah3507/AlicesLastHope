@@ -15,7 +15,7 @@
 | --- | --- |
 | `PlayerCombat` | 전투 상태 기계(실행 순서 −80: 입력 −100·상호작용 −90 뒤, `PlayerController` −50 앞). 공격·콤보·회피·피격 경직·회복 시연·사망을 논리 시간으로 진행하고, 이동은 `PlayerController` 강제 이동, 표시는 `CombatVisual`(상태 이름·클립 시작·배속·블렌딩)로만 내보낸다. |
 | `PlayerHealth` | 플레이어 HP(`IDamageable`). `HealthModel`을 `Time.time`·`Time.frameCount`로 감싼다. 회피 무적은 `PlayerCombat`에서 읽는다. 이벤트 처리기 예외는 잡아서 기록한다. |
-| `EnemyHealth` | 최소 적 HP(기본 40, 피격 무적 0). AI·경직 행동·드롭은 Step 10/11이 이벤트로 붙인다. |
+| `EnemyHealth` | 최소 적 HP(기본 40, 피격 무적 0). AI·경직 행동·드롭은 Step 10/11이 이벤트로 붙인다(Step 10 아기 인형: [EnemyBabyDoll](EnemyBabyDoll.md)). |
 | `CombatMath` / `HealthModel` | 순수 규칙: 창 통과(저fps), 연계 창, 회피 방향, 부채꼴, 넉백 방향, HP·무적·중복 판정. |
 | `DamageInfo` | `DamageInfo`(양·공격자·기준점·공격 회차 ID), `DamageResult`, `IDamageable`, `AttackIds`, `RecentAttackSet`. |
 | `CombatScenePolicy` | 씬별 허용 정책. 씬에 없으면 전투 불가(초원·거인의 방). `allowCombat && (세션 해금 || 로컬 해금)`. `blockLockOn`이면 매 프레임 `PlayerLockOn.SetLockOnBlocked(true)`. |
@@ -109,6 +109,8 @@
 - 사망 뒤 재시작은 같은 씬 리셋(스폰 위치로 순간 이동, HP 100, 더미 리셋)으로 처리한다.
 
 ## 공통 피해 계약 (Step 10·11 연결점)
+
+> Step 10 아기 인형이 이 계약으로 연결됐다(Q-114 아기 부분, DD-102~DD-104, [아기 인형](EnemyBabyDoll.md)). 휘두르기마다 `AttackIds.Next()`, 피해 15, 적 쪽 경직은 `EnemyHealth.Damaged` 이벤트, 플레이어 쪽 피격 무적·넉백·회피 무적은 변경 없이 그대로 쓴다. Step 10에서 `DevCombatTestTools`에 리셋 이벤트 `ResetPerformed`만 추가했다. 오뚝이(Step 11)는 별도.
 
 적은 `EnemyHealth`(또는 `IDamageable` 구현)를 루트에 두고 콜라이더를 자식으로 둔다(여러 콜라이더 → 한 소유자). 플레이어를 때릴 때는 `PlayerHealth.TryApplyDamage(new DamageInfo(양, 공격자, 기준점, AttackIds.Next()))`를 휘두르기마다 새 ID로 호출한다(같은 회차 중복 자동 무시). `DevCombatAttacker`가 최소 예시다. 플레이어 공격은 Default 레이어 콜라이더를 가림으로 본다.
 
