@@ -6,7 +6,8 @@
         "Unity.Cinemachine",
         "UnityEngine.UI",
         "Unity.TextMeshPro",
-        "Unity.RenderPipelines.Core.Runtime"
+        "Unity.RenderPipelines.Core.Runtime",
+        "AliceArt.Runtime"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

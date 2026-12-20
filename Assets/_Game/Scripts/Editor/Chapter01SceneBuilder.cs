@@ -272,6 +272,10 @@ namespace AlicesLastHope.Editor
             PlayerPrototypeBuilder.SetRef(rabbitEntry, "lockOn", player.GetComponent<AlicesLastHope.LockOn.PlayerLockOn>());
             PlayerPrototypeBuilder.SetRef(rabbitEntry, "director", director);
             PlayerPrototypeBuilder.SetRef(director, "rabbitHoleEntry", rabbitEntry);
+            // 7단계: 토끼굴 전환 대상(거인의 방 게임 씬). 씬이 Build Settings에 없으면 전환 요청은 거절된다.
+            var directorSo = new SerializedObject(director);
+            directorSo.FindProperty("nextStageScenePath").stringValue = GiantRoomSceneBuilder.GameScenePath;
+            directorSo.ApplyModifiedPropertiesWithoutUndo();
             var forestTrigger = flow.AddComponent<Chapter0ForestEntryTrigger>();
             PlayerPrototypeBuilder.SetRef(forestTrigger, "director", director);
             PlayerPrototypeBuilder.SetRef(forestTrigger, "player", player.transform);

@@ -1,0 +1,49 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d2195e44fd3c26f43b9a431cb974bbfd, type: 3}
+  m_Name: Chapter0_GR_TableRulerFirst
+  m_EditorClassIdentifier: AlicesLastHope.Runtime::AlicesLastHope.Dialogue.DialogueSequence
+  sequenceId: C0-GR-TABLE-RULER-FIRST
+  defaultMode: 1
+  developmentOnly: 0
+  lines:
+  - id: C0-GR-TABLE-RULER-FIRST-01
+    speakerDisplayName: "\uC568\uB9AC\uC2A4"
+    originalText: "\uC568\uB9AC\uC2A4: \uB108\uBB34 \uBA40\uC5B4\uC11C \uAC74\uB110
+      \uC218\uAC00 \uC5C6\uB124\u2026. \uC5B4\uB5A1\uD558\uC9C0\u2026 (\uC790\uB3D9)"
+    displayText: "\uB108\uBB34 \uBA40\uC5B4\uC11C \uAC74\uB110 \uC218\uAC00 \uC5C6\uB124\u2026
+      \uC5B4\uB5A1\uD558\uC9C0\u2026"
+    mode: 1
+    voiceClip: {fileID: 0}
+    showAdvanceHint: 0
+    directionNote: "\uBD84\uAE30 2: \uC790\uB97C \uBA3C\uC800 \uCC59\uAE30\uACE0
+      \uC6D0\uD615 \uD0C1\uC790 \uC55E \uCCAB \uB3C4\uCC29"
+  - id: C0-GR-TABLE-RULER-FIRST-02
+    speakerDisplayName: "\uC568\uB9AC\uC2A4"
+    originalText: "\uC568\uB9AC\uC2A4: \uC774!! \uC544\uAE4C \uCC59\uACBC\uB358 \uC790\uB97C
+      \uC774\uC6A9\uD558\uBA74\u2026? (\uC790\uB3D9)"
+    displayText: "\uC544! \uC544\uAE4C \uCC59\uACBC\uB358 \uC790\uB97C \uC774\uC6A9\uD558\uBA74\u2026?"
+    mode: 1
+    voiceClip: {fileID: 0}
+    showAdvanceHint: 0
+    directionNote: "\uC6D0\uBB38 '\uC774!!'\uB294 \uAE30\uD68D\uC11C \uC624\uAE30\uB85C
+      \uBCF4\uACE0 '\uC544!'\uB85C \uAD50\uC815(Q-097 \uD574\uC18C)"
+  - id: C0-GR-TABLE-RULER-FIRST-03
+    speakerDisplayName: "\uC568\uB9AC\uC2A4"
+    originalText: "\uC568\uB9AC\uC2A4: \uC544\uAE4C \uCC59\uAE34 \uC790\uB85C \uAC74\uB110
+      \uC218 \uC788\uC744 \uAC83 \uAC19\uC544. (\uC790\uB3D9)"
+    displayText: "\uC544\uAE4C \uCC59\uAE34 \uC790\uB85C \uAC74\uB110 \uC218 \uC788\uC744
+      \uAC83 \uAC19\uC544."
+    mode: 1
+    voiceClip: {fileID: 0}
+    showAdvanceHint: 0
+    directionNote: "\uBD84\uAE30 \uD569\uB958 \uB300\uC0AC"

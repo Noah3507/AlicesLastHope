@@ -24,6 +24,7 @@ namespace AlicesLastHope.Tests.PlayMode
     public sealed class Chapter0RabbitHoleControlledTests : LockOnFixture
     {
         const string NotInBuild = "Assets/_Game/Scenes/Levels/NotInBuild.unity";
+        const string GiantRoomPath = "Assets/_Game/Scenes/Levels/Chapter0-2_GiantRoom.unity";
         const string RabbitHolePath = "Assets/_Game/Data/Dialogue/Chapter0_RabbitHole.asset";
         const float FadeSeconds = 0.25f;
         const float HoldSeconds = 0.5f;
@@ -93,6 +94,8 @@ namespace AlicesLastHope.Tests.PlayMode
             director = directorGo.AddComponent<Chapter0Director>();
             director.SetInputGate(gate);
             director.ScenePathOverride = NotInBuild; // 실제 로드는 일어나지 않는다(전환 실패 경로)
+            director.SetNextStageScenePath(GiantRoomPath); // 7단계: 등록된 다음 스테이지(사전 검사 통과)
+            director.SceneLoaderForTests = _ => StageSceneLoader.LoadSingle(NotInBuild); // 로드 시작은 실패시킨다(실제 로드 없음, 기존 실패 경로와 같은 오류)
             director.RestartStarted += () => restartStarted++;
             directorGo.SetActive(true);
             extras.Add(directorGo);

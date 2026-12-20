@@ -29,6 +29,7 @@ namespace AlicesLastHope.Tests.PlayMode
     public sealed class Chapter0RabbitHoleSceneTests
     {
         const string ScenePath = "Assets/_Game/Scenes/Levels/Chapter0-1_Meadow.unity";
+        const string GiantRoomPath = "Assets/_Game/Scenes/Levels/Chapter0-2_GiantRoom.unity";
         const string GameplaySamplePath = "Assets/_Game/Data/Dialogue/Dev/DevDialogue_GameplaySample.asset";
         const string ForestPath = "Assets/_Game/Data/Dialogue/Chapter0_Forest.asset";
         const string RabbitHolePath = "Assets/_Game/Data/Dialogue/Chapter0_RabbitHole.asset";
@@ -40,6 +41,11 @@ namespace AlicesLastHope.Tests.PlayMode
         bool fixtureActive;
         readonly HashSet<Key> held = new();
         int loads;
+        int giantRoomLoads;
+        Chapter0Director grDirector;
+        GameHud grHud;
+        DialogueRunner grRunner;
+        GameplayInputGate grGate;
 
         Chapter0Director director;
         GameHud hud;
@@ -77,6 +83,7 @@ namespace AlicesLastHope.Tests.PlayMode
             }
             held.Clear();
             loads = 0;
+            giantRoomLoads = 0;
             SceneManager.sceneLoaded += OnSceneLoaded;
             Time.captureDeltaTime = 1f / 60f;
             yield return null;
@@ -136,6 +143,19 @@ namespace AlicesLastHope.Tests.PlayMode
 
         void OnSceneLoaded(Scene scene, LoadSceneMode mode)
         {
+            if (scene.path == GiantRoomPath)
+            {
+                giantRoomLoads++;
+                grDirector = InScene<Chapter0Director>(scene);
+                grHud = InScene<GameHud>(scene);
+                grRunner = InScene<DialogueRunner>(scene);
+                var grPlayer = InScene<PlayerController>(scene);
+                grGate = grPlayer != null ? grPlayer.GetComponent<GameplayInputGate>() : null;
+                var grReader = grPlayer != null ? grPlayer.GetComponent<PlayerInputReader>() : null;
+                if (grReader != null) grReader.InputAllowedOverride = true;
+                if (grRunner != null) grRunner.FocusOverride = true;
+                return;
+            }
             if (scene.path != ScenePath) return;
             loads++;
             director = InScene<Chapter0Director>(scene);
@@ -449,7 +469,7 @@ namespace AlicesLastHope.Tests.PlayMode
         // ------------------------------------------------------------------ 1·12·22. 실제 F → 대사 → 암전 → 3초 → 재시작
 
         [UnityTest]
-        public IEnumerator RabbitHole_RealF_AcceptFrame_HeldAndMashedFOnce_FullSequence_RestartsCleanly()
+        public IEnumerator RabbitHole_RealF_AcceptFrame_HeldAndMashedFOnce_FullSequence_LoadsGiantRoom()
         {
             yield return LoadToFreeControl();
             director.Progress.MarkForestLineDone();
@@ -478,41 +498,68 @@ namespace AlicesLastHope.Tests.PlayMode
             Assert.That(view.IsShown, Is.False, "prompt hidden during the sequence (DD-066)");
             Assert.That(hud.TutorialView.Alpha, Is.EqualTo(0f), "movement tutorial hidden during the cutscene");
 
-            // 22. 대사 2줄 → RH-02 시작에 암전 → 대사·암전 완료 뒤 3초 → 재시작
+            // 22. 대사 2줄 → RH-02 시작에 암전 → 대사·암전 완료 뒤 3초 → 거인의 방 로드(7단계)
             float endAt = -1f, rh02At = -1f, restartAt = -1f;
             bool sawRh01 = false;
             runner.SequenceEnded += (s, r) => { if (s == oldEntry.Sequence && endAt < 0f) endAt = Time.unscaledTime; };
             runner.LineStarted += (s, i) => { if (s == oldEntry.Sequence && i == 1 && rh02At < 0f) rh02At = Time.unscaledTime; };
             oldDirector.RestartStarted += () => restartAt = Time.unscaledTime;
             bool recordedBeforeUnload = false;
-            yield return WaitUntil(() => loads >= 2, 60f, "new meadow scene after the transition", () =>
+            // 전환 요청부터 도착 연출 페이드 인 시작까지 렌더된 모든 카메라 프레임이 완전 암전인지(씬 사이 공유 화면을 가정하지 않고 실제 프레임으로 확인).
+            int blackFrames = 0, litFrames = 0, multiCameraFrames = 0;
+            bool grFadeInSeen = false;
+            string firstLit = null;
+            void OnCamera(ScriptableRenderContext _, Camera cam)
             {
-                if (oldEntry != null && oldEntry.State == Chapter0RabbitHoleState.Dialogue && runner != null && runner.LineIndex == 0)
+                if (restartAt < 0f || cam.cameraType != CameraType.Game || cam.targetTexture != null) return; // 화면 카메라만(반사·RT 카메라 제외)
+                bool grScene = cam.gameObject.scene.path == GiantRoomPath;
+                if (grScene && grDirector != null && grDirector.Opening != null && grDirector.Opening.State == Chapter0OpeningState.FadingIn) grFadeInSeen = true;
+                if (grFadeInSeen) return;
+                var f = grScene ? (grHud != null ? grHud.ScreenFader : null) : (fader != null ? fader : null);
+                float a = f != null ? f.Alpha : 0f;
+                if (a >= 0.999f) blackFrames++;
+                else { litFrames++; firstLit ??= $"frame {Time.frameCount} scene '{cam.gameObject.scene.path}' alpha {a:F3}"; }
+                if (Camera.allCameras.Count(c => c.targetTexture == null && c.cameraType == CameraType.Game) > 1) multiCameraFrames++;
+            }
+            RenderPipelineManager.beginCameraRendering += OnCamera;
+            try
+            {
+                yield return WaitUntil(() => giantRoomLoads >= 1, 90f, "Giant's Room scene after the transition", () =>
                 {
-                    sawRh01 = true;
-                    Assert.That(fader.Alpha, Is.EqualTo(0f), "clear during RH-01");
-                }
-                if (oldDirector != null && oldDirector.IsLoadRequested && oldProgress.RabbitHoleEntered) recordedBeforeUnload = true;
-            });
-            Assert.That(sawRh01, Is.True);
-            Assert.That(rh02At, Is.GreaterThanOrEqualTo(0f));
-            Assert.That(endAt, Is.GreaterThan(rh02At));
-            Assert.That(restartAt, Is.GreaterThanOrEqualTo(0f), "transition requested");
-            float bothDone = Mathf.Max(endAt, rh02At + 1f);
-            Assert.That(restartAt - bothDone, Is.GreaterThanOrEqualTo(3f - 1e-3f), "3 s hold after the dialogue end and the fade end");
-            Assert.That(restartAt - bothDone, Is.LessThanOrEqualTo(3f + 4f / 60f), "no extra wait");
-            Assert.That(oldProgress.RabbitHoleEntered, Is.True, "recorded when the load request was accepted");
-            Assert.That(recordedBeforeUnload, Is.True, "recorded while the old scene was still there");
+                    if (oldEntry != null && oldEntry.State == Chapter0RabbitHoleState.Dialogue && runner != null && runner.LineIndex == 0)
+                    {
+                        sawRh01 = true;
+                        Assert.That(fader.Alpha, Is.EqualTo(0f), "clear during RH-01");
+                    }
+                    if (oldDirector != null && oldDirector.IsLoadRequested && oldProgress.RabbitHoleEntered) recordedBeforeUnload = true;
+                });
+                Assert.That(sawRh01, Is.True);
+                Assert.That(rh02At, Is.GreaterThanOrEqualTo(0f));
+                Assert.That(endAt, Is.GreaterThan(rh02At));
+                Assert.That(restartAt, Is.GreaterThanOrEqualTo(0f), "transition requested");
+                float bothDone = Mathf.Max(endAt, rh02At + 1f);
+                Assert.That(restartAt - bothDone, Is.GreaterThanOrEqualTo(3f - 1e-3f), "3 s hold after the dialogue end and the fade end");
+                Assert.That(restartAt - bothDone, Is.LessThanOrEqualTo(3f + 4f / 60f), "no extra wait");
+                Assert.That(oldProgress.RabbitHoleEntered, Is.True, "recorded when the load request was accepted");
+                Assert.That(recordedBeforeUnload, Is.True, "recorded while the old scene was still there");
+                Assert.That(loads, Is.EqualTo(1), "the meadow was not reloaded");
 
-            // 새 씬: 오프닝 생략(정상 오프닝 세션), 진행 초기화, 화면 투명, 입력 가능
-            Assert.That(director, Is.Not.SameAs(oldDirector));
-            Assert.That(director.StartMode, Is.EqualTo(Chapter0StartMode.Direct), "opening skipped (session kept)");
-            yield return WaitUntil(() => director.HasGameplayStarted && !gate.IsBlocked, 10f, "free control in the new scene");
-            Assert.That(director.Progress.RabbitHoleEntered || director.Progress.ForestLineDone || director.Progress.InteractTutorialDone, Is.False, "progress starts fresh");
-            Assert.That(hud.ScreenFader.Alpha, Is.EqualTo(0f), "no black screen left");
-            Assert.That(reader.GameplayBlocked, Is.False);
-            Assert.That(entry.State, Is.EqualTo(Chapter0RabbitHoleState.Idle));
-            Assert.That(hole.IsAvailable, Is.True);
+                // 거인의 방: 도착 연출 준비(첫 프레임 암전) → 페이드 인 → GR-01~03 → 조작
+                Assert.That(grDirector, Is.Not.Null);
+                Assert.That(grDirector.StartMode, Is.EqualTo(Chapter0StartMode.Opening), "arrival plays (not seen this session)");
+                yield return WaitUntil(() => grFadeInSeen || grDirector.Opening.State >= Chapter0OpeningState.FadingIn, 30f, "arrival fade-in");
+            }
+            finally { RenderPipelineManager.beginCameraRendering -= OnCamera; }
+            Assert.That(litFrames, Is.Zero, "no lit frame between the transition and the arrival fade-in: " + firstLit);
+            Assert.That(blackFrames, Is.GreaterThan(0), "frames were rendered while black");
+            Assert.That(multiCameraFrames, Is.Zero, "one camera at a time");
+            yield return WaitUntil(() => grDirector.HasGameplayStarted && !grGate.IsBlocked, 60f, "free control in the Giant's Room");
+            Assert.That(grDirector.Opening.Result, Is.EqualTo(Chapter0OpeningResult.Completed));
+            Assert.That(GameSessionState.GiantRoomArrivalSeen, Is.True);
+            Assert.That(GameSessionState.OpeningSeen, Is.True, "session kept");
+            Assert.That(grDirector.Progress.CurrentObjectiveId, Is.EqualTo(Chapter0ObjectiveIds.GiantRoomOpenDoor));
+            Assert.That(grHud.ScreenFader.Alpha, Is.EqualTo(0f), "no black screen left");
+            Assert.That(Object.FindObjectsByType<AudioListener>(FindObjectsSortMode.None).Count(l => l.isActiveAndEnabled), Is.EqualTo(1), "one audio listener");
         }
 
         // ------------------------------------------------------------------ 23. 연출 중 재시작

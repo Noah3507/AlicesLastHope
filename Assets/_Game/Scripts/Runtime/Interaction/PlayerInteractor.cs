@@ -347,17 +347,26 @@ namespace AlicesLastHope.Interaction
             Vector3 feet = transform.position;
             Vector3 center = target.ApproachCenter;
             if (!InteractionMath.InCylinder(feet, center, target.ApproachRadius, target.HeightBelow, target.HeightAbove)) return false;
-            Vector3 look = target.LookPoint;
             Transform camT = cam.transform;
-            float angle = InteractionMath.AimAngle(camT.position, camT.forward, look);
             Vector3 eye = EyePosition;
-            if (target.RequireCameraAim)
+            // 기준점이 여럿이면(큰 대상) 조건을 모두 만족하는 점 중 시선각이 가장 작은 점을 쓴다. 기본 대상은 기준점 하나다.
+            float angle = float.PositiveInfinity;
+            int points = target.LookPointCount;
+            for (int i = 0; i < points; i++)
             {
-                if (angle > maxAimAngle) return false;
-                if (!InteractionMath.InView(cam.WorldToViewportPoint(look), cam.nearClipPlane)) return false;
-                if (!InteractionMath.NotBehindPlayer(camT.position, camT.forward, eye, look, behindPlayerTolerance)) return false;
+                Vector3 look = target.GetLookPoint(i);
+                float a = InteractionMath.AimAngle(camT.position, camT.forward, look);
+                if (a >= angle) continue;
+                if (target.RequireCameraAim)
+                {
+                    if (a > maxAimAngle) continue;
+                    if (!InteractionMath.InView(cam.WorldToViewportPoint(look), cam.nearClipPlane)) continue;
+                    if (!InteractionMath.NotBehindPlayer(camT.position, camT.forward, eye, look, behindPlayerTolerance)) continue;
+                }
+                if (target.RequireLineOfSight && !HasLineOfSight(eye, target, look)) continue;
+                angle = a;
             }
-            if (target.RequireLineOfSight && !HasLineOfSight(eye, target)) return false;
+            if (float.IsPositiveInfinity(angle)) return false;
             candidate = new InteractionCandidate
             {
                 id = target.GetInstanceID(),
@@ -372,9 +381,12 @@ namespace AlicesLastHope.Interaction
         /// 결과가 거리순이라고 가정하지 않고 모든 충돌을 본다. 버퍼가 가득 차면 키워 다시 확인하고, 최대 크기에서도 가득 차면 확인할 수 없으므로 가려진 것으로 본다.
         /// 다른 상호작용 대상의 콜라이더도 장애물이다(락온의 임시 예외 정책과 다름).
         /// </summary>
-        public bool HasLineOfSight(Vector3 eye, Interactable target)
+        public bool HasLineOfSight(Vector3 eye, Interactable target) => HasLineOfSight(eye, target, target.LookPoint);
+
+        /// <summary>eye에서 대상의 지정 시선 기준점까지 장애물이 없는지(규칙은 위와 같다).</summary>
+        public bool HasLineOfSight(Vector3 eye, Interactable target, Vector3 point)
         {
-            Vector3 delta = target.LookPoint - eye;
+            Vector3 delta = point - eye;
             float distance = delta.magnitude;
             if (distance < 1e-4f) return true;
             Vector3 dir = delta / distance;

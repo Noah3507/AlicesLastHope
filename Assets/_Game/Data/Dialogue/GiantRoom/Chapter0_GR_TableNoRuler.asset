@@ -1,0 +1,40 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d2195e44fd3c26f43b9a431cb974bbfd, type: 3}
+  m_Name: Chapter0_GR_TableNoRuler
+  m_EditorClassIdentifier: AlicesLastHope.Runtime::AlicesLastHope.Dialogue.DialogueSequence
+  sequenceId: C0-GR-TABLE-NORULER
+  defaultMode: 1
+  developmentOnly: 0
+  lines:
+  - id: C0-GR-TABLE-NORULER-01
+    speakerDisplayName: "\uC568\uB9AC\uC2A4"
+    originalText: "\uC568\uB9AC\uC2A4: \uAE30\uB2E4\uB780 \uBB34\uC5B8\uAC00\uAC00
+      \uC788\uC5B4\uC57C \uAC74\uB110 \uC218 \uC788\uC744 \uAC83 \uAC19\uC544\u2026.
+      (\uC790\uB3D9)"
+    displayText: "\uAE30\uB2E4\uB780 \uBB34\uC5B8\uAC00\uAC00 \uC788\uC5B4\uC57C
+      \uAC74\uB110 \uC218 \uC788\uC744 \uAC83 \uAC19\uC544\u2026"
+    mode: 1
+    voiceClip: {fileID: 0}
+    showAdvanceHint: 0
+    directionNote: "\uBD84\uAE30 1: \uC6D0\uD615 \uD0C1\uC790 \uC55E(\uC790 \uC5C6\uC74C,
+      \uC790\uB97C \uBCF4\uAE30 \uC804)"
+  - id: C0-GR-TABLE-NORULER-02
+    speakerDisplayName: "\uC568\uB9AC\uC2A4"
+    originalText: "\uC568\uB9AC\uC2A4: \uB2E4\uB9AC\uB85C \uC4F8\uB9CC\uD55C \uAC83\uC744
+      \uCC3E\uC544\uBCF4\uC790. (\uC790\uB3D9)"
+    displayText: "\uB2E4\uB9AC\uB85C \uC4F8 \uB9CC\uD55C \uAC83\uC744 \uCC3E\uC544\uBCF4\uC790."
+    mode: 1
+    voiceClip: {fileID: 0}
+    showAdvanceHint: 0
+    directionNote: "\uBAA9\uD45C '\uB2E4\uB9AC\uB85C \uC4F8 \uB9CC\uD55C \uBB3C\uCCB4\uB97C
+      \uCC3E\uC790' 3\uCD08"

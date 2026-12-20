@@ -49,8 +49,16 @@ namespace AlicesLastHope.Tests.EditMode
             Assert.That(player.id.ToString(), Is.EqualTo("df70fa95-8a34-4494-b137-73ab6b9c7d37"));
             Assert.That(asset.FindActionMap("UI", true).id.ToString(), Is.EqualTo("272f6d14-89ba-496f-b7ff-215263d3219f"));
             CollectionAssert.AreEqual(
-                new[] { "Move", "Look", "Attack", "Interact", "Crouch", "Jump", "Previous", "Next", "Sprint", "RecenterCamera", "SwitchTarget", "ShowObjective" },
-                player.actions.Select(a => a.name).ToArray(), "only Player/ShowObjective (T) is added in step 4; step 5 reuses Player/Interact for F (no new action)");
+                new[] { "Move", "Look", "Attack", "Interact", "Crouch", "Jump", "Previous", "Next", "Sprint", "RecenterCamera", "SwitchTarget", "ShowObjective", "Inventory" },
+                player.actions.Select(a => a.name).ToArray(),
+                "only Player/ShowObjective (T) is added in step 4; step 5 reuses Player/Interact for F (no new action); step 7-2 appends Player/Inventory (I)");
+            // 7-2: 인벤토리 I(새 액션 ID). I는 다른 Player 액션에 묶여 있지 않다.
+            var inventory = player.FindAction("Inventory", true);
+            Assert.That(inventory.id.ToString(), Is.EqualTo("4d2a9c71-6b3e-4f58-9a1d-c7e05b8f2a63"));
+            Assert.That(inventory.type, Is.EqualTo(InputActionType.Button));
+            Assert.That(inventory.bindings.Select(b => b.path).ToArray(), Is.EqualTo(new[] { "<Keyboard>/i" }));
+            Assert.That(inventory.bindings[0].groups, Is.EqualTo("Keyboard&Mouse"));
+            Assert.That(player.actions.Where(a => a != inventory).SelectMany(a => a.bindings).Select(b => b.path), Has.None.EqualTo("<Keyboard>/i"));
             var jump = player.FindAction("Jump", true);
             Assert.That(jump.id.ToString(), Is.EqualTo("f1ba0d36-48eb-4cd5-b651-1c94a6531f70"));
             Assert.That(jump.bindings.Select(b => b.path), Does.Contain("<Keyboard>/space"));
@@ -197,8 +205,46 @@ namespace AlicesLastHope.Tests.EditMode
             Assert.That(font.atlasHeight, Is.EqualTo(2048));
             Assert.That(new SerializedObject(font).FindProperty("m_ClearDynamicDataOnBuild").boolValue, Is.True);
             Assert.That(font.sourceFontFile, Is.Not.Null, "dynamic font keeps its source font for runtime glyphs");
-            Assert.That(font.atlasTextures[0].width, Is.LessThanOrEqualTo(1), "committed asset holds no generated glyph atlas (dynamic data cleared)");
-            Assert.That(font.characterTable.Count, Is.Zero, "committed asset holds no generated characters");
+            // 커밋되는 파일(디스크)을 본다. 메모리의 글꼴 에셋은 같은 실행에서 먼저 돈 테스트가 한글을 그리면 동적 글자가 채워져
+            // (빌드·에디터 종료 때 비워지는 정상 동작) 실행 순서에 따라 결과가 달라졌다(7-3 조사). 단언 내용은 같다.
+            string yaml = File.ReadAllText(path);
+            var textures = Regex.Matches(yaml, @"--- !u!28 &-?\d+[\s\S]*?m_Width: (\d+)\s+m_Height: (\d+)");
+            Assert.That(textures.Count, Is.GreaterThanOrEqualTo(1), "committed asset keeps its atlas texture sub-asset");
+            foreach (Match m in textures)
+            {
+                Assert.That(int.Parse(m.Groups[1].Value), Is.LessThanOrEqualTo(1), "committed asset holds no generated glyph atlas (dynamic data cleared)");
+                Assert.That(int.Parse(m.Groups[2].Value), Is.LessThanOrEqualTo(1), "committed asset holds no generated glyph atlas (dynamic data cleared)");
+            }
+            Assert.That(Regex.IsMatch(yaml, @"(?m)^  m_CharacterTable: \[\]\s*$"), Is.True, "committed asset holds no generated characters");
+            Assert.That(Regex.IsMatch(yaml, @"(?m)^  m_GlyphTable: \[\]\s*$"), Is.True, "committed asset holds no generated glyphs");
+        }
+
+        /// <summary>
+        /// 실행 순서 무관성 확인: 같은 실행에서 글꼴에 글자가 생겨도(다른 테스트가 한글을 그린 상황) 위 검사는 디스크 기준이라 결과가 같다.
+        /// 메모리 쪽은 실제로 글자가 생기는지 확인하고, 테스트가 만든 글자는 지워 이후 테스트에 남기지 않는다.
+        /// </summary>
+        [TestCase(DialogueUiBuilder.BodyFontAssetPath)]
+        public void FontAssets_CommittedCheck_IndependentOfRuntimeGlyphs(string path)
+        {
+            var font = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(path);
+            Assert.That(font, Is.Not.Null);
+            bool hadGlyph = font.HasCharacter('가');
+            Assert.That(font.TryAddCharacters("가나다", out _), Is.True, "dynamic font generates runtime glyphs");
+            try
+            {
+                Assert.That(font.HasCharacter('가'), Is.True);
+                FontAssets_AreDynamicMultiAtlas_ClearedOnBuild(path);
+            }
+            finally
+            {
+                if (!hadGlyph)
+                {
+                    // 테스트가 만든 글자를 지우고, 지운 메모리 상태가 저장되지 않게 더러움 표시를 지운 뒤 내려 다음 로드가 디스크에서 오게 한다.
+                    font.ClearFontAssetData(true);
+                    EditorUtility.ClearDirty(font);
+                    Resources.UnloadAsset(font);
+                }
+            }
         }
 
         [Test]

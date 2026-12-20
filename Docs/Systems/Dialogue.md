@@ -309,3 +309,12 @@ ChatGPT와 일반 Claude 채팅에서 최신 수정 커밋을 각각 독립 검�
 - 오프닝 표시 문장 15줄을 사용자 승인 문구로 교정했다(DD-072, 전후 표는 [Chapter0_Spec 4.4](../Story/Chapter0_Spec.md)). 재생 시간은 글자 수에 따라 달라질 수 있다(타이핑 속도·자동 대기 규칙은 그대로).
 - **소유 식별**: 컷신 재생은 Play 직후의 `GateToken`(재생마다 새 객체)으로 자기 재생을 식별한다(토끼굴 연출, 오프닝과 같은 규칙). 게임플레이 재생은 토큰이 null이므로 숲 트리거는 종료 콜백과 `CurrentSequence`·`CurrentMode`로 식별하고, 완료 기록은 재생 수락 시점에 끝내 이후 식별이 필요 없게 했다.
 - 숲 대사(게임플레이) 중 토끼굴 F 수락은 `Interrupt`로 숲 대사를 즉시 끝낸다(음성 포함, DD-037). 토끼굴 대사(컷신) 중에는 진행 입력이 없고(자동 줄) 일반 HUD는 숨는다(DD-066). 대화창은 페이더 위에 그려져 비명이 검은 화면 위에 보이고, 대사가 끝나면 3초 동안 순수한 검은 화면이 된다.
+
+## 거인의 방 대사 데이터 (7-2, DD-078)
+
+`GiantRoomDataBuilder`가 `Assets/_Game/Data/Dialogue/GiantRoom/Chapter0_GR_*.asset` 25개를 만든다(같은 에셋 갱신, GUID 유지). 표시 문장은 요청서 부록 A, 원문은 `originalText`. 두 문·다리 "읏챠!"·절망·쿠키·물약·침수·티스푼·티컵·탈출은 컷신 방식, 두 문 뒤 3줄·탁자·책상·자 근처·다리 뒤 한 줄은 게임플레이 방식(이동 가능, 모두 자동). 탈출 마지막 줄만 SPACE. 연출 메모는 `directionNote`(모션·사운드 자리, Q-092). "이!!"는 "이!"로만 교정(Q-097).
+
+### 7-2 사용자 검수 교정 (DD-084)
+
+- 기획서 원문 오기 3곳을 생성기(`GiantRoomDataBuilder`)에서 고치고 대사 에셋을 다시 만들었다: "이!"→"아!" 두 줄(C0-GR-TABLE-NORULER-SEEN-02, C0-GR-TABLE-RULER-FIRST-02), "찾ㅇ…"→"찾…"(C0-GR-POTION-02). 전체 목록은 [거인의 방 문서](../Levels/Chapter0-2_GiantRoom.md#7-2-사용자-검수-수정-2026-12-20-dd-084).
+- 회귀 방지: EditMode `AllDisplayTexts_NoStrayJamo_NoDoubleSpaces_CorrectedLinesStay`가 모든 대사·UI 문구를 검사한다(예외는 오프닝 첫 대사 메아리 자모와 같은 문구의 개발용 견본).

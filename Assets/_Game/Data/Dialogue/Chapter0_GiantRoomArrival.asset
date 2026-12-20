@@ -1,0 +1,50 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d2195e44fd3c26f43b9a431cb974bbfd, type: 3}
+  m_Name: Chapter0_GiantRoomArrival
+  m_EditorClassIdentifier: AlicesLastHope.Runtime::AlicesLastHope.Dialogue.DialogueSequence
+  sequenceId: C0-GR-ARRIVAL
+  defaultMode: 0
+  developmentOnly: 0
+  lines:
+  - id: C0-GR-01
+    speakerDisplayName: "\uC568\uB9AC\uC2A4"
+    originalText: "\uC568\uB9AC\uC2A4: \uC73C\uC73C\u2026.\uC5EC\uAE34 \uC5B4\uB514\uC9C0?
+      \uB09C \uBD84\uBA85 \uADF8 \uB140\uC11D\uC744 \uCAD3\uC544\uC654\uB294\uB370?
+      (\uC790\uB3D9)"
+    displayText: "\uC73C\uC73C\u2026 \uC5EC\uAE34 \uC5B4\uB514\uC9C0? \uB09C \uBD84\uBA85
+      \uADF8 \uB140\uC11D\uC744 \uCAD3\uC544\uC654\uB294\uB370?"
+    mode: 1
+    voiceClip: {fileID: 0}
+    showAdvanceHint: 0
+    directionNote: "\uD479\uC2E0\uD55C \uCFE0\uC158 \uC704\uC5D0 \uC548\uCC29\uD558\uB294
+      \uC0AC\uC6B4\uB4DC \u2192 1\uC778\uCE6D \uC2DC\uC810 \uB208\uC744 \uB728\uB294
+      \uC5F0\uCD9C(\uC784\uC2DC: \uD398\uC774\uB4DC \uC778)"
+  - id: C0-GR-02
+    speakerDisplayName: "\uC568\uB9AC\uC2A4"
+    originalText: "\uC568\uB9AC\uC2A4: \uC5EC\uAE30\uB294 \uC65C \uC774\uB807\uAC8C\u2026
+      \uBC29\uC774 \uD06C\uC9C0\u2026? \uB0B4\uAC00 \uC791\uC544\uC9C4\uAC74\uAC00\u2026?(\uC790\uB3D9)"
+    displayText: "\uC5EC\uAE30\uB294 \uC65C \uC774\uB807\uAC8C\u2026 \uBC29\uC774
+      \uD06C\uC9C0\u2026? \uB0B4\uAC00 \uC791\uC544\uC9C4 \uAC74\uAC00\u2026?"
+    mode: 1
+    voiceClip: {fileID: 0}
+    showAdvanceHint: 0
+    directionNote: "1\uC778\uCE6D \uC2DC\uC810\uC73C\uB85C \uC568\uB9AC\uC2A4\uAC00
+      \uB450\uB9AC\uBC88 \uAC70\uB9B0\uB2E4"
+  - id: C0-GR-03
+    speakerDisplayName: "\uC568\uB9AC\uC2A4"
+    originalText: "\uC568\uB9AC\uC2A4: \uC6B0\uC120 \uC774 \uBC29\uC744 \uB098\uAC00\uC790.(\uC790\uB3D9)"
+    displayText: "\uC6B0\uC120 \uC774 \uBC29\uC744 \uB098\uAC00\uC790."
+    mode: 1
+    voiceClip: {fileID: 0}
+    showAdvanceHint: 0
+    directionNote: 
