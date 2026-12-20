@@ -25,6 +25,21 @@ namespace AlicesLastHope.Player
         public float lockStabilizeDistance;
     }
 
+    /// <summary>강제 이동이 끝난 이유.</summary>
+    public enum ForcedMotionEnd
+    {
+        /// <summary>진행 중이거나 아직 없음.</summary>
+        None,
+        /// <summary>지정 시간을 다 채웠다(충돌로 실제 거리가 줄었어도 시간 기준).</summary>
+        Completed,
+        /// <summary>걸을 수 있는 지면을 벗어나 정상 낙하로 넘어갔다.</summary>
+        LostGround,
+        /// <summary>외부 요청(<see cref="PlayerController.EndForcedMotion"/>, 새 강제 이동)으로 끝났다.</summary>
+        Cancelled,
+        /// <summary>순간 이동으로 끝났다.</summary>
+        Teleported,
+    }
+
     /// <summary>
     /// CharacterController 기반 플레이어 이동·점프. 입력 장치, 카메라, 모델·애니메이션에 의존하지 않는다.
     /// 매 프레임 <see cref="SetCommand"/>로 명령을 받고 <see cref="Simulate"/>에서 한 번만 이동을 처리한다.
@@ -94,6 +109,19 @@ namespace AlicesLastHope.Player
         public float TimeWithoutContact => grounded ? 0f : noContactTime;
         public float FacingYaw => facingYaw;
         public float AirSpeedCap => airSpeedCap;
+        /// <summary>
+        /// 강제 이동(Step 9 공격 전진·회피·넉백) 진행 중인지. 진행 중에는 일반 이동·회전·점프 입력을 쓰지 않고, 지정한 거리 곡선만큼 CharacterController로 움직인다.
+        /// 중력·지면 밀착·계단 스냅·충돌은 기존 규칙 그대로다.
+        /// </summary>
+        public bool IsForcedMotionActive => forcedActive;
+        /// <summary>마지막 강제 이동이 끝난 이유(진행 중이면 이전 값). 전투 상태가 매 프레임 읽는다(이벤트 재진입 없음).</summary>
+        public ForcedMotionEnd LastForcedMotionEnd { get; private set; }
+        /// <summary>강제 이동을 시작할 때마다 1씩 오른다. 끝난 이유가 어느 강제 이동의 것인지 구분할 때 쓴다.</summary>
+        public int ForcedMotionSerial { get; private set; }
+        /// <summary>현재(또는 마지막) 강제 이동이 지금까지 요청한 거리 m(곡선 기준). 실제 이동량은 충돌에 막히면 더 작다.</summary>
+        public float ForcedMotionRequested => forcedCovered;
+        /// <summary>현재(또는 마지막) 강제 이동에서 CharacterController가 실제로 움직인 수평 거리 m.</summary>
+        public float ForcedMotionActual { get; private set; }
         /// <summary>마지막으로 시작한 점프의 발 높이(월드 y).</summary>
         public float LastJumpStartY { get; private set; }
         public bool ManualSimulation { get => manualSimulation; set => manualSimulation = value; }
@@ -141,6 +169,89 @@ namespace AlicesLastHope.Player
             command.sprint = false;
             command.jumpPressed = false;
             command.lockInput = Vector2.zero;
+        }
+
+        // ------------------------------------------------------------------ 강제 이동(Step 9, 요청서 7장)
+
+        bool forcedActive;
+        Vector3 forcedDirection;
+        float forcedDistance, forcedDuration, forcedElapsed, forcedCovered;
+        AnimationCurve forcedCurve;
+
+        /// <summary>몸 방향(yaw, 도)을 즉시 정한다. 공격·회피 시작 방향 확정에 쓴다. 이동 속도·상태는 바꾸지 않는다.</summary>
+        public void SetFacingImmediate(float yaw)
+        {
+            if (!float.IsFinite(yaw)) return;
+            facingYaw = yaw;
+            transform.rotation = Quaternion.Euler(0f, yaw, 0f);
+            lastMoveDirection = Quaternion.Euler(0f, yaw, 0f) * Vector3.forward;
+        }
+
+        /// <summary>
+        /// 강제 이동을 시작한다: duration 초 동안 direction(수평)으로 distance m. curve는 정규화 시간(0~1) → 정규화 거리(0~1)이며 null이면 등속이다.
+        /// 프레임마다 누적 목표 거리의 차분만 움직이므로 프레임률과 하위 단계 수에 관계없이 같은 거리를 요청한다. 충돌에 막히면 실제 거리는 줄어든다(보상 이동 없음).
+        /// 걸을 수 있는 지면(<see cref="IsGrounded"/>) 위에서만 시작하며 일반 지상 속도는 0으로 둔다(달리던 속도가 더해지지 않음). 시작했으면 true.
+        /// 진행 중인 강제 이동이 있으면 <see cref="ForcedMotionEnd.Cancelled"/>로 끝내고 새로 시작한다.
+        /// </summary>
+        public bool BeginForcedMotion(Vector3 direction, float distance, float duration, AnimationCurve curve = null)
+        {
+            if (forcedActive) FinishForcedMotion(ForcedMotionEnd.Cancelled);
+            direction.y = 0f;
+            if (!grounded || !controller.enabled || !float.IsFinite(distance) || !float.IsFinite(duration) || distance <= 0f || duration <= 0f
+                || direction.sqrMagnitude < 1e-8f || !float.IsFinite(direction.x) || !float.IsFinite(direction.z))
+                return false;
+            forcedActive = true;
+            forcedDirection = direction.normalized;
+            forcedDistance = distance;
+            forcedDuration = duration;
+            forcedElapsed = 0f;
+            forcedCovered = 0f;
+            ForcedMotionActual = 0f;
+            forcedCurve = curve;
+            ForcedMotionSerial++;
+            LastForcedMotionEnd = ForcedMotionEnd.None;
+            StopHorizontal();
+            return true;
+        }
+
+        /// <summary>진행 중인 강제 이동을 끝낸다(취소). 지상이면 수평 속도를 0으로 둬 남는 속도·예약 이동이 없다. 공중이면 이미 일반 낙하 중이다.</summary>
+        public void EndForcedMotion()
+        {
+            if (forcedActive) FinishForcedMotion(ForcedMotionEnd.Cancelled);
+        }
+
+        /// <summary>지상 수평 속도를 즉시 0으로 둔다(공격·회복·사망 시작 때 달리던 속도를 끊는다). 공중이면 아무것도 하지 않는다(낙하 규칙 유지).</summary>
+        public void StopHorizontal()
+        {
+            if (!grounded) return;
+            groundSpeed = 0f;
+            horizontalVelocity = Vector3.zero;
+        }
+
+        void FinishForcedMotion(ForcedMotionEnd reason)
+        {
+            forcedActive = false;
+            LastForcedMotionEnd = reason;
+            if (reason == ForcedMotionEnd.LostGround)
+            {
+                // 지면을 벗어나면 정상 낙하로 돌아간다. 회피 속력(약 8.6m/s)이 공중으로 이어져 점프맵 거리가 늘지 않게 달리기 속력 이하로 자르고,
+                // 코요테 점프도 주지 않는다(코요테는 걸어서 떨어질 때의 점프 규칙이다, 요청서 7장).
+                horizontalVelocity = Vector3.ClampMagnitude(horizontalVelocity, tuning.runSpeed);
+                airSpeedCap = LocomotionMath.AirSpeedCap(horizontalVelocity.magnitude, tuning);
+                timeSinceGrounded = float.MaxValue;
+                jumpUsed = true;
+            }
+            else if (grounded || reason == ForcedMotionEnd.Teleported)
+            {
+                groundSpeed = 0f;
+                horizontalVelocity = Vector3.zero;
+            }
+        }
+
+        float ForcedFraction(float u)
+        {
+            if (forcedCurve == null || forcedCurve.length == 0) return u;
+            return u >= 1f ? 1f : Mathf.Clamp01(forcedCurve.Evaluate(u));
         }
 
         /// <summary>다음 Simulate에 쓸 명령. 점프 입력은 다음 Simulate 한 번에서만 처리되고 저장되지 않는다.</summary>
@@ -199,8 +310,10 @@ namespace AlicesLastHope.Player
             if (!grounded) timeSinceGrounded += dt;
 
             // 점프: 이번 프레임에 새로 누른 입력만 처리한다. 착지 전 입력은 저장하지 않는다(점프 버퍼 없음).
-            bool canJump = !jumpUsed && (grounded || timeSinceGrounded <= tuning.coyoteTime);
+            bool canJump = !jumpUsed && !forcedActive && (grounded || timeSinceGrounded <= tuning.coyoteTime);
             if (jumpPressed && canJump) StartJump();
+            // 공중에서 시작된 하위 단계에 강제 이동이 남아 있으면(직전 단계에서 지면을 벗어남) 정상 낙하로 넘긴다.
+            if (forcedActive && !grounded) FinishForcedMotion(ForcedMotionEnd.LostGround);
 
             bool lockMove = command.lockOn;
             if (!lockMove) hasLockMoveLocal = false;
@@ -217,10 +330,25 @@ namespace AlicesLastHope.Player
                 move.y = 0f;
                 if (move.sqrMagnitude > 1f) move.Normalize();
             }
-            bool hasInput = move.sqrMagnitude > 1e-6f;
+            bool hasInput = move.sqrMagnitude > 1e-6f && !forcedActive;
 
             Vector3 displacement;
-            if (grounded)
+            if (grounded && forcedActive)
+            {
+                // 강제 이동: 누적 목표 거리의 차분만 움직인다(프레임률 독립). 일반 가감속·회전·락온 이동은 쓰지 않는다.
+                forcedElapsed += dt;
+                float u = Mathf.Clamp01(forcedElapsed / forcedDuration);
+                float target = forcedDistance * ForcedFraction(u);
+                float delta = Mathf.Max(0f, target - forcedCovered);
+                forcedCovered = Mathf.Max(forcedCovered, target);
+                groundSpeed = 0f;
+                horizontalVelocity = forcedDirection * (delta / dt);
+                // 경사를 따라 붙는 속도. 한 단계 0.45m 이하로 제한해 계단 내려가기 판정(0.5m)보다 큰 실제 낙하를 계단으로 오인하지 않게 한다(빠른 회피 튜닝 대비).
+                float forcedStick = Mathf.Min(tuning.groundStickSpeed + (delta / dt) * Mathf.Tan(tuning.slopeLimit * Mathf.Deg2Rad), 0.45f / dt);
+                verticalVelocity = 0f;
+                displacement = forcedDirection * delta + Vector3.down * (forcedStick * dt);
+            }
+            else if (grounded)
             {
                 float target = hasInput ? (command.sprint ? tuning.runSpeed : tuning.walkSpeed) * move.magnitude : 0f;
                 if (hasInput)
@@ -270,6 +398,7 @@ namespace AlicesLastHope.Player
             hadSteepContact = false;
             CollisionFlags flags = controller.Move(displacement);
             Vector3 actual = transform.position - before;
+            if (forcedActive) ForcedMotionActual += new Vector2(actual.x, actual.z).magnitude;
             if (!grounded && hadSteepContact && actual.y > displacement.y + 1e-4f)
             {
                 // CharacterController가 가파른 면을 따라 위로 밀어 올린 만큼은 되돌린다(가파른 면으로 높이를 얻지 않음).
@@ -349,7 +478,12 @@ namespace AlicesLastHope.Player
                 timeSinceGrounded = 0f;
                 verticalVelocity = 0f;
                 airSpeedCap = LocomotionMath.AirSpeedCap(horizontalVelocity.magnitude, tuning);
+                // 강제 이동 중 지면을 벗어남: 강제 이동을 끝내고 속력 상한·코요테 없음으로 정상 낙하한다.
+                if (forcedActive) FinishForcedMotion(ForcedMotionEnd.LostGround);
             }
+
+            if (forcedActive && grounded && forcedElapsed >= forcedDuration - 1e-6f)
+                FinishForcedMotion(ForcedMotionEnd.Completed);
 
             UpdateFacing(hasInput ? move : Vector3.zero, dt, lockMove, lockStabilize);
         }
@@ -531,6 +665,7 @@ namespace AlicesLastHope.Player
             lastMoveDirection = Quaternion.Euler(0f, yaw, 0f) * Vector3.forward;
             lockForward = lastMoveDirection;
             hasLockMoveLocal = false;
+            if (forcedActive) FinishForcedMotion(ForcedMotionEnd.Teleported);
             Teleported?.Invoke();
         }
     }

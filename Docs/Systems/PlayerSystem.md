@@ -60,6 +60,8 @@ PlayerCameraRig
 | Look | `<Pointer>/delta` | 카메라 회전(감도 0.1도/픽셀) |
 | Sprint | Left Shift | 달리기(지상만) |
 | Jump | Space | 점프(누른 순간만) |
+| Attack | `<Mouse>/leftButton` | 공격(Step 9, 누른 순간만). Enter 바인딩은 Step 9에서 제거(D-8, 대사·완료 화면 전용). [PlayerCombat.md](PlayerCombat.md) |
+| Dodge | `<Keyboard>/r` | 회피(Step 9 새 액션, 누른 순간만). [PlayerCombat.md](PlayerCombat.md) |
 | RecenterCamera | `<Mouse>/middleButton` | 락온 토글. 락온하지 않았고 대상이 없을 때만 시점 정리(DD-022, [LockOnSystem.md](LockOnSystem.md)) |
 | SwitchTarget | `<Mouse>/scroll/y` | 락온 중 대상 전환(Phase 2 추가) |
 | ShowObjective | `<Keyboard>/t`(Keyboard&Mouse, 게임패드 없음) | 현재 목표 3초 다시 표시(챕터 0 4단계, DD-056). 자유 조작 중에만 받는다. 이동 코드는 읽지 않고 `Chapter0HudPresenter`가 읽는다([목표 안내 UI](ObjectiveHud.md)) |
@@ -318,3 +320,9 @@ unity command test status --project-path . -- --detail summary
 | 낮음 | 개발용 스크립트가 실행 빌드에 포함됨 | 모든 빌드 | 테스트 씬에서만 사용되어 실제 영향 없음 | Dev 어셈블리 분리 검토 |
 | 낮음(알려진 제한) | 극단적인 프레임 지연에서 하위 스텝이 0.04초를 넘음 | 한 프레임이 0.8초(최대 20개 × 0.04초)를 넘을 때. 로딩 직후나 일시 정지 후 첫 프레임 등 | 스텝마다 지면 밀착 하강량이 커져, 더 긴 프레임에서는 낮은 턱 낙하가 다시 지상 이동으로 처리될 수 있음(미측정) | 이번 단계에서는 코드 변경 없음. 필요하면 하위 스텝 상한 조정 또는 긴 프레임 처리 방식을 검토 |
 
+## Step 9 전투 연결 (2026-12-21)
+
+- Player 프리팹 루트에 `PlayerHealth`·`PlayerCombat`(조정 데이터 `Data/Player/PlayerCombatTuning.asset`)을 더했다(빌더 `Apply Alice Model + Combat`). 씬에 `CombatScenePolicy`가 없으면 아무 동작도 하지 않는다(초원·거인의 방).
+- `PlayerController` 강제 이동 최소 확장: `BeginForcedMotion`/`EndForcedMotion`/`StopHorizontal`/`SetFacingImmediate`, `IsForcedMotionActive`, `LastForcedMotionEnd`(Completed·LostGround·Cancelled·Teleported). 강제 이동 중 이동 입력·점프를 쓰지 않고, 공중이 되면 달리기 속도 이하로 제한하고 코요테 점프 없이 끝낸다. 강제 이동이 없을 때 기존 이동·점프·경사·계단 처리는 바뀌지 않았다(기존 PlayMode 회귀 통과).
+- 실행 순서: 게이트 −200 → 입력 −100 → 상호작용 −90 → **전투 −80** → 이동 −50 → 카메라 −40 → 애니메이터 브리지 10 → 무기 표시 20.
+- 자세한 규칙·수치·테스트: [PlayerCombat.md](PlayerCombat.md).

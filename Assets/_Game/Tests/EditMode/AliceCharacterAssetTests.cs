@@ -268,7 +268,7 @@ namespace AlicesLastHope.Tests
         }
 
         [Test]
-        public void Controller_SevenBaseClips_BlendTreeA_JumpStates_NoCombatClips()
+        public void Controller_SevenBaseClips_BlendTreeA_JumpStates_PlusStep9CombatClips()
         {
             var ac = AssetDatabase.LoadAssetAtPath<AnimatorController>(ControllerPath);
             var sm = ac.layers[0].stateMachine;
@@ -302,8 +302,10 @@ namespace AlicesLastHope.Tests
             Assert.That(any.Single(t => t.destinationState.name == "JumpRun").offset, Is.EqualTo(8f / 73f).Within(1e-3f), "starts at takeoff frame 8");
 
             var used = ac.animationClips.Select(c => c.name).Distinct().OrderBy(n => n).ToArray();
-            var expectedClips = AliceCharacterImport.LocomotionClips.Select(n => n == "ALC_Jump" || n == "ALC_Jump_Run" ? n + "_InPlace" : n);
-            Assert.That(used, Is.EquivalentTo(expectedClips), "only the 7 base motions are connected in Step 8 (jumps via in-place derived clips)");
+            var expectedClips = AliceCharacterImport.LocomotionClips.Select(n => n == "ALC_Jump" || n == "ALC_Jump_Run" ? n + "_InPlace" : n)
+                // Step 9: 공격 3종·앞/뒤 회피는 제자리 파생, 피격·사망·회복은 원본. 측면·대각선 회피 6종은 연결하지 않는다.
+                .Concat(new[] { "ALC_Attack_01_InPlace", "ALC_Attack_02_InPlace", "ALC_Attack_03_InPlace", "ALC_Dodge_F_InPlace", "ALC_Dodge_B_InPlace", "ALC_Hit_F", "ALC_Death", "ALC_Item_Heal" });
+            Assert.That(used, Is.EquivalentTo(expectedClips), "the 7 base motions (Step 8, jumps via in-place derived clips) plus the Step 9 combat clips");
             foreach (var c in ac.animationClips) Assert.That(AssetDatabase.GetAssetPath(c), Does.StartWith(AliceCharacterImport.AnimationFolder));
 
             var b = AssetDatabase.LoadAssetAtPath<AnimatorController>(PlayerPrototypeBuilder.WalkCompareControllerPath);
@@ -321,6 +323,9 @@ namespace AlicesLastHope.Tests
                 PlayerPrefabPath, ControllerPath, PlayerPrototypeBuilder.WalkCompareControllerPath,
                 AliceCharacterImport.ModelPath + ".meta", AliceCharacterImport.AnimationPath("ALC_Jump") + ".meta",
                 AliceCharacterImport.InPlaceJumpPath("ALC_Jump"), AliceCharacterImport.InPlaceJumpPath("ALC_Jump_Run"),
+                // Step 9: 전투 제자리 파생 클립과 전투 조정 데이터도 반복 적용에 바뀌지 않는다
+                AliceCharacterImport.InPlaceCombatPath("ALC_Attack_01"), AliceCharacterImport.InPlaceCombatPath("ALC_Attack_02"), AliceCharacterImport.InPlaceCombatPath("ALC_Attack_03"),
+                AliceCharacterImport.InPlaceCombatPath("ALC_Dodge_F"), AliceCharacterImport.InPlaceCombatPath("ALC_Dodge_B"), PlayerPrototypeBuilder.CombatTuningPath,
             };
             var before = paths.Select(File.ReadAllBytes).ToArray();
             var guid = AssetDatabase.AssetPathToGUID(ControllerPath);

@@ -73,6 +73,7 @@ namespace AlicesLastHope.Editor
             if (avatar == null || !avatar.isValid) { log.AppendLine("Model avatar missing or invalid"); return log.ToString(); }
             foreach (var clip in AllClips) ConfigureClip(clip, avatar, log);
             BuildInPlaceJumpClips(log);
+            BuildInPlaceCombatClips(log);
             AssetDatabase.SaveAssets();
             return log.ToString();
         }
@@ -386,6 +387,110 @@ namespace AlicesLastHope.Editor
                 }
             }
             finally { Object.DestroyImmediate(model); }
+        }
+
+        // ------------------------------------------------------------------ Step 9 전투 제자리 파생 클립(Q-106 B안)
+
+        /// <summary>제자리 파생을 만드는 전투 클립(공격 3종, 앞·뒤 회피). 측면·대각선 회피 6종과 피격·사망·회복은 원본 그대로 둔다.</summary>
+        public static readonly string[] InPlaceCombatClipNames = { "ALC_Attack_01", "ALC_Attack_02", "ALC_Attack_03", "ALC_Dodge_F", "ALC_Dodge_B" };
+        public static string InPlaceCombatPath(string clip) => $"{DerivedFolder}/{clip}_InPlace.anim";
+        public static AnimationClip LoadInPlaceCombat(string clip) => AssetDatabase.LoadAssetAtPath<AnimationClip>(InPlaceCombatPath(clip));
+
+        /// <summary>
+        /// 전투 클립의 hips 수평 이동을 뺀 파생 클립(.anim)을 만든다(Q-106 B안, 요청서 10.3). 원본 FBX·클립·무기 크기 곡선은 그대로 둔다.
+        /// 실측(Step 9, CombatClipAnalysis): applyRootMotion=false에서 공격 3종 hips가 모델 기준 0.25/0.73/0.73m, Dodge_F/B 2.46/2.62m 수평으로 움직였다
+        /// (Bake·Root Motion 설정만으로 빠지지 않음, Step 8 점프와 같은 현상). 물리 이동은 CharacterController 강제 이동이 하므로 시각 이동이 두 번 더해진다.
+        /// 각 프레임에서 hips의 모델 기준 수평 위치를 0프레임 위치로 되돌리는 만큼 부모(Alice) 공간 hips 위치 곡선을 고친다. 높이(구르기·숙임)와 회전(공격 자세의 몸 비틀기)은 남긴다.
+        /// 이미 같으면 다시 쓰지 않는다(반복 실행 0바이트 변경).
+        /// </summary>
+        static void BuildInPlaceCombatClips(StringBuilder log)
+        {
+            if (!AssetDatabase.IsValidFolder(DerivedFolder)) AssetDatabase.CreateFolder(AnimationFolder, "Derived");
+            var model = Object.Instantiate(AssetDatabase.LoadAssetAtPath<GameObject>(ModelPath));
+            model.hideFlags = HideFlags.HideAndDontSave;
+            try
+            {
+                Transform root = model.transform;
+                Transform hips = root.Find(HipsPath);
+                Transform parent = hips.parent;
+                foreach (var name in InPlaceCombatClipNames)
+                {
+                    var src = LoadClip(name);
+                    if (src == null) { log.AppendLine("Missing combat clip " + name); continue; }
+                    var bindings = AnimationUtility.GetCurveBindings(src);
+                    var axes = new[] { "m_LocalPosition.x", "m_LocalPosition.y", "m_LocalPosition.z" };
+                    var hipsBindings = axes.Select(a => bindings.FirstOrDefault(b => b.path == HipsPath && b.propertyName == a)).ToArray();
+                    if (hipsBindings.Any(b => string.IsNullOrEmpty(b.propertyName))) { log.AppendLine("Hips position curves missing in " + name); continue; }
+                    var srcCurves = hipsBindings.Select(b => AnimationUtility.GetEditorCurve(src, b)).ToArray();
+                    int frames = Mathf.RoundToInt(src.length * 60f);
+                    var keys = new Keyframe[3][];
+                    for (int a = 0; a < 3; a++) keys[a] = new Keyframe[frames + 1];
+                    var maxDelta = new float[3];
+                    float maxRemoved = 0f;
+                    src.SampleAnimation(model, 0f);
+                    Vector3 start = root.InverseTransformPoint(hips.position);
+                    for (int f = 0; f <= frames; f++)
+                    {
+                        float time = f / 60f;
+                        src.SampleAnimation(model, time);
+                        Vector3 p = root.InverseTransformPoint(hips.position);
+                        Vector3 drift = new Vector3(p.x - start.x, 0f, p.z - start.z);
+                        maxRemoved = Mathf.Max(maxRemoved, drift.magnitude);
+                        Vector3 local = parent.InverseTransformVector(root.TransformVector(drift));
+                        for (int a = 0; a < 3; a++)
+                        {
+                            maxDelta[a] = Mathf.Max(maxDelta[a], Mathf.Abs(local[a]));
+                            keys[a][f] = new Keyframe(time, (float)System.Math.Round(srcCurves[a].Evaluate(time) - local[a], 5));
+                        }
+                    }
+                    var overrides = new Dictionary<EditorCurveBinding, AnimationCurve>();
+                    for (int a = 0; a < 3; a++)
+                    {
+                        if (maxDelta[a] < 1e-5f) continue; // 이 축은 원본 곡선 그대로(높이 곡선 보존)
+                        var curve = new AnimationCurve(keys[a]);
+                        for (int i = 0; i < keys[a].Length; i++) curve.SmoothTangents(i, 0f);
+                        overrides[hipsBindings[a]] = curve;
+                    }
+
+                    string path = InPlaceCombatPath(name);
+                    var existing = AssetDatabase.LoadAssetAtPath<AnimationClip>(path);
+                    if (existing != null && SameDerived(existing, src, overrides)) continue;
+                    var clip = existing != null ? existing : new AnimationClip { name = name + "_InPlace" };
+                    if (existing != null) clip.ClearCurves();
+                    clip.frameRate = src.frameRate;
+                    foreach (var b in bindings)
+                        AnimationUtility.SetEditorCurve(clip, b, overrides.TryGetValue(b, out var o) ? o : AnimationUtility.GetEditorCurve(src, b));
+                    var settings = AnimationUtility.GetAnimationClipSettings(src);
+                    settings.loopTime = false;
+                    AnimationUtility.SetAnimationClipSettings(clip, settings);
+                    if (existing == null) AssetDatabase.CreateAsset(clip, path);
+                    else EditorUtility.SetDirty(clip);
+                    log.AppendLine($"In-place combat clip {path}: removed up to {maxRemoved:F3} m of hips horizontal travel");
+                }
+            }
+            finally { Object.DestroyImmediate(model); }
+        }
+
+        static bool SameDerived(AnimationClip existing, AnimationClip src, Dictionary<EditorCurveBinding, AnimationCurve> overrides)
+        {
+            if (existing.frameRate != src.frameRate || !SameSettings(existing, src)) return false;
+            var srcBindings = AnimationUtility.GetCurveBindings(src);
+            if (AnimationUtility.GetCurveBindings(existing).Length != srcBindings.Length) return false;
+            foreach (var binding in srcBindings)
+            {
+                var expected = overrides.TryGetValue(binding, out var o) ? o : AnimationUtility.GetEditorCurve(src, binding);
+                if (!SameCurve(AnimationUtility.GetEditorCurve(existing, binding), expected)) return false;
+            }
+            return true;
+        }
+
+        static bool SameSettings(AnimationClip existing, AnimationClip src)
+        {
+            var a = AnimationUtility.GetAnimationClipSettings(existing);
+            var b = AnimationUtility.GetAnimationClipSettings(src);
+            return !a.loopTime && a.loopBlend == b.loopBlend && a.keepOriginalPositionY == b.keepOriginalPositionY && a.keepOriginalPositionXZ == b.keepOriginalPositionXZ
+                && a.keepOriginalOrientation == b.keepOriginalOrientation && a.loopBlendPositionY == b.loopBlendPositionY && a.loopBlendPositionXZ == b.loopBlendPositionXZ
+                && a.loopBlendOrientation == b.loopBlendOrientation && Mathf.Abs(a.stopTime - b.stopTime) <= 1e-5f;
         }
 
         /// <summary>파생 클립이 지금 원본으로 다시 만든 것과 같은지: 보정한 hips Y, 나머지 모든 곡선의 키, 클립 설정(반복 제외).</summary>

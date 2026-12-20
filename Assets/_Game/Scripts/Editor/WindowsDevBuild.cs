@@ -33,6 +33,9 @@ namespace AlicesLastHope.Editor
         {
             string[] scenes = EditorBuildSettings.scenes.Where(s => s.enabled).Select(s => s.path).ToArray();
             if (scenes.Length == 0) throw new InvalidOperationException("No enabled scenes in Build Settings");
+            // Step 9: 개발 빌드에만 CombatTest를 덧붙인다(-alh-combat-smoke 점검용). Build Settings(배포 씬 목록)는 바꾸지 않는다.
+            if (File.Exists(CombatTestBuilder.ScenePath) && !scenes.Contains(CombatTestBuilder.ScenePath))
+                scenes = scenes.Append(CombatTestBuilder.ScenePath).ToArray();
             Directory.CreateDirectory(outputFolder);
             var options = new BuildPlayerOptions
             {

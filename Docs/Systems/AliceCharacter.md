@@ -87,13 +87,17 @@ Player                CharacterController(1.65/0.25/중심 0.85), PlayerControll
 - 대사·컷신·인벤토리: 입력 제한 중 `PlayerInputReader`가 이동 명령 0을 계속 넘겨 감속·중력·착지가 그대로 돈다 → 실제 속도가 0이 되면 Idle. 공중이면 떨어지는 자세를 유지한다.
 - 티컵 탑승: 기존 연출 코드가 그대로 Transform을 옮긴다(ManualSimulation, CC 끔, 경로·타이밍 변경 없음). 브리지는 CharacterController가 꺼져 있는 동안 Speed 0·Grounded·VerticalSpeed 0으로 서 있는 자세를 준다(달리던 중 꺼져도 달리는 자세가 남지 않음, 독립 검수 반영). 탑승 중 Speed 0.3 미만, 점프·낙하 상태 없음(거인의 방 전체 흐름 테스트).
 
-## 티스푼 (DD-089)
+## 티스푼 (DD-089 → Step 9 DD-097)
+
+> Step 9부터 티스푼 보유 + 공격 1~3타 중에만 손에 보인다(DD-097, Q-104 결정). 아래는 Step 8 기록이다.
 
 - `PlayerWeaponVisual`(Visual)이 무기 Renderer(`Teaspoon`) 표시를 혼자 맡는다. Step 8은 항상 숨김(`forceRenderingOff`): 초원 시작, 거인의 방, 획득 전후, 티컵, 완료 화면, 새 게임.
 - 아이템 보유는 바꾸지 않고 읽기만 한다: `HasWeaponItem` = `PlayerInventory.FirstOfKind(ItemKind.Weapon) != null`. Step 9에서 보유·전투 허용·공격 상태에 따라 `SetVisible`을 부르도록 넓힌다.
 - 공격 클립의 무기 Scale 곡선(공격 1, 나머지 0)과 무기 뼈는 보존했다. 등에 메는 표시는 구현하지 않았다(Q-104).
 
 ## Step 9 준비 정보 (Import·검증만, 게임플레이 연결 없음)
+
+> Step 9에서 연결했다: 공격 3종·Dodge_F/B는 제자리 파생 클립, Hit_F·Death·Item_Heal은 원본(아래 "Step 9 전투 클립 연결"). 측면·대각선 회피 6종은 연결하지 않았다(Q-113). 아래 표의 "원본" 이동량은 Step 8 측정 기록이다.
 
 | 클립 | 프레임 | 루트 이동(hips, 원본) | Import |
 | --- | --- | --- | --- |
@@ -185,3 +189,11 @@ Step 9에서 공격·회피 루트 이동을 쓰려면 Animator의 `deltaPositio
 - Q-035(정지 시 발 뜸): 평지 Idle에서 낮은 발끝이 지면 위 0.022m(측정). 발 IK가 없어 경사에서는 한쪽 발이 뜰 수 있는 구조는 그대로다. 초원에서 사용자 확인 필요.
 - Q-037(뿌리 카메라 가림): 카메라 회전 중심·거리·충돌을 바꾸지 않아 조건이 같다. 근접 반투명은 앨리스 재질 13개 모두 동작(측정: `M_Hair (Fade)`). 사용자 확인 필요.
 - Q-038(구역 12 머리 겹침): 키(1.65m)·회전 중심(1.2m)이 같아 구도 판정 결과가 같다(락온 구도 테스트 통과). 락온 보류 중이라 실제 플레이 영향 없음.
+
+## Step 9 전투 클립 연결 (2026-12-21, DD-098)
+
+- Q-106 B안: `applyRootMotion=false`, 물리는 CharacterController 강제 이동만. Step 9 실측(`CombatClipAnalysis`, 모델 기준 hips 수평 이동 최대값): Attack_01 0.251m, Attack_02 0.726m, Attack_03 0.728m(1.2초 이후 꼬리에서 0.23m 되돌아옴), Dodge_F 2.460m, Dodge_B 2.608m(최대 지점). Bake·Root Motion 설정만으로는 빠지지 않는다(deltaPosition 0이어도 모델 공간 hips가 움직임, Step 8 점프와 같은 현상).
+- `AliceCharacterImport.BuildInPlaceCombatClips`: `Animations/Derived/ALC_{Attack_01,Attack_02,Attack_03,Dodge_F,Dodge_B}_InPlace.anim`. 프레임마다 hips 모델 기준 수평 위치를 0프레임 값으로 되돌리는 만큼 부모 공간 hips 위치 곡선을 고친다. 높이·회전(공격 자세의 몸 비틀기, 약 +75°에서 시작하는 옆으로 선 자세)·무기 Scale 곡선·나머지 곡선은 원본 그대로. 원본 FBX·Import 설정 불변, 이미 같으면 다시 쓰지 않는다(빌더 재실행 0바이트, EditMode 멱등 테스트).
+- 파생 결과: 5종 모두 수평 이동 0.000m, 높이 차 0.0000m(EditMode). 실제 Player 1타 재생 중 hips 모델 기준 이동 0.004m(PlayMode).
+- 원본 유지: Hit_F(0.11m 흔들림 후 0으로 복귀), Death(쓰러지며 0.775m, 자연스러운 쓰러짐), Item_Heal(이동 없음).
+- Animator A/B 공통 전투 상태 11개·`Combat`·`CombatSpeed` 파라미터, AnyState 점프 전이 `Combat == false` 조건: [PlayerCombat.md](PlayerCombat.md#애니메이션-q-106-b안).

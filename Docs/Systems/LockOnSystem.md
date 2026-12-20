@@ -375,3 +375,8 @@ PR #14는 위 4개 실패가 남은 상태(전체 PlayMode 316/319, 315/319)로 
 - **수정(테스트만)**: 완료 상태 기반 대기 + 실제 시간 상한([게임 진행 시스템 테스트 시간 원칙](GameFlow.md#테스트-대기-시간-원칙) 참고). D는 `captureDeltaTime = 1/60`으로 초당 300도·90프레임(450도)을 고정하고 이전 값을 `finally`에서 복원한다. 단언과 허용 오차는 바꾸지 않았다.
 - **검증(Editor `-runTests`, 로그는 저장소 밖 `_Verification/ClockRobust/`)**: 대상 5건이 실측 약 30·60·113~120·233~253 fps에서 모두 통과(낙하 복구 구간은 무거운 초원 씬이라 제한 없이도 약 110 fps). 관련 5개 클래스 84/84. 전체 EditMode 132/132, 전체 PlayMode(`^AlicesLastHope\.`) **319/319 ×2**. 모든 테스트 뒤 `captureDeltaTime` 0, `timeScale` 1 복원 확인.
 - **카메라 감쇠 관련 기술 부채**: [플레이어 시스템 카메라 설정](PlayerSystem.md#카메라-벽-당김-감쇠-기술-부채-2026-12-12) 참고.
+
+## Step 9 전투 씬 차단 (2026-12-21)
+
+- `CombatScenePolicy`(blockLockOn 기본 켬)가 있는 씬에서는 매 프레임 `PlayerLockOn.SetLockOnBlocked(true)`를 유지한다(CombatTest). 실제 대상(`LockOnTarget`)이 있어도 락온되지 않고, 가운데 버튼은 기존대로 시점 정리만 한다(PlayMode `CombatScene_BlocksLockOn_EvenWithCandidate`). 새 개발 더미에는 `LockOnTarget`을 붙이지 않았다.
+- 락온 코드·데이터·LockOnTest 씬(개발용 R 포함)·기존 락온 테스트는 그대로다(전체 PlayMode 회귀 통과). Step 9 회피 R은 `Player/Dodge` 액션이며 LockOnTest의 개발 R과 같은 씬에 있지 않다.

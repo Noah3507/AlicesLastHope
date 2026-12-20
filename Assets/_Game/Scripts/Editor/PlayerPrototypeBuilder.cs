@@ -4,6 +4,7 @@ using AlicesLastHope.Dev;
 using AlicesLastHope.Player;
 using AlicesLastHope.PlayerCamera;
 using Unity.Cinemachine;
+using AlicesLastHope.Combat;
 using UnityEditor;
 using UnityEditor.Animations;
 using UnityEditor.SceneManagement;
@@ -21,6 +22,7 @@ namespace AlicesLastHope.Editor
         public const string ModelPath = AliceCharacterImport.ModelPath;
         public const string MovementTuningPath = "Assets/_Game/Data/Player/PlayerMovementTuning.asset";
         public const string CameraTuningPath = "Assets/_Game/Data/Player/PlayerCameraTuning.asset";
+        public const string CombatTuningPath = "Assets/_Game/Data/Player/PlayerCombatTuning.asset";
         public const string BalancedPresetPath = "Assets/_Game/Data/Player/Presets/PlayerMovementTuning_Balanced.asset";
         public const string SmoothPresetPath = "Assets/_Game/Data/Player/Presets/PlayerMovementTuning_Smooth.asset";
         public const string CandidatePresetPath = "Assets/_Game/Data/Player/Presets/PlayerMovementTuning_CandidateD.asset";
@@ -351,6 +353,8 @@ namespace AlicesLastHope.Editor
             ac.AddParameter(new AnimatorControllerParameter { name = "Grounded", type = AnimatorControllerParameterType.Bool, defaultBool = true });
             ac.AddParameter("VerticalSpeed", AnimatorControllerParameterType.Float);
             ac.AddParameter("Jump", AnimatorControllerParameterType.Trigger);
+            ac.AddParameter(CombatStates.CombatParameter, AnimatorControllerParameterType.Bool);
+            ac.AddParameter(new AnimatorControllerParameter { name = "CombatSpeed", type = AnimatorControllerParameterType.Float, defaultFloat = 1f });
 
             var sm = ac.layers[0].stateMachine;
             float scale = VisualScale;
@@ -382,12 +386,14 @@ namespace AlicesLastHope.Editor
             var anyJump = sm.AddAnyStateTransition(jumpStart);
             anyJump.AddCondition(AnimatorConditionMode.If, 0, "Jump");
             anyJump.AddCondition(AnimatorConditionMode.Less, JumpRunMinSpeed, "Speed");
+            anyJump.AddCondition(AnimatorConditionMode.IfNot, 0, CombatStates.CombatParameter); // 전투 상태 우선권(Step 9)
             Setup(anyJump, 0.05f, false);
             anyJump.offset = JumpTakeoffFrame / JumpFrames;
             anyJump.canTransitionToSelf = false;
             var anyJumpRun = sm.AddAnyStateTransition(jumpRun);
             anyJumpRun.AddCondition(AnimatorConditionMode.If, 0, "Jump");
             anyJumpRun.AddCondition(AnimatorConditionMode.Greater, JumpRunMinSpeed - 0.0001f, "Speed");
+            anyJumpRun.AddCondition(AnimatorConditionMode.IfNot, 0, CombatStates.CombatParameter);
             Setup(anyJumpRun, 0.08f, false);
             anyJumpRun.offset = JumpRunTakeoffFrame / JumpRunFrames;
             anyJumpRun.canTransitionToSelf = false;
@@ -425,10 +431,46 @@ namespace AlicesLastHope.Editor
             landFall.AddCondition(AnimatorConditionMode.Less, FallPoseVerticalSpeed, "VerticalSpeed");
             Setup(landFall, 0.1f, false);
 
+            int combatStates = AddCombatStates(sm);
+
             var sb = new System.Text.StringBuilder(walkB ? "walk B: " : "walk A: ");
             foreach (var b in blend) sb.Append($"{b.clip}@{b.threshold:F2}m/s x{b.timeScale:F2} ");
             sb.Append($"| jump x{standSpeed:F2} from f{JumpTakeoffFrame}, jump run x{runSpeed:F2} from f{JumpRunTakeoffFrame}, visual scale {scale:F4}");
+            sb.Append($" | combat states {combatStates}");
             return sb.ToString();
+        }
+
+        /// <summary>
+        /// Step 9 전투 상태(A/B 컨트롤러 공통). 나가는 전이가 없다: 들어가기·나가기·재생 위치는 PlayerAnimatorBridge가 PlayerCombat의 논리 상태를 보고 CrossFade로 정한다
+        /// (애니메이션이 판정·무적·이동·행동 종료를 정하지 않음). 재생 배속은 CombatSpeed 파라미터(조정 데이터 PlayerCombatTuning의 구간·논리 시간에서 계산)다.
+        /// 공격 3종·Dodge_F/B는 hips 수평 이동을 뺀 제자리 파생 클립(Q-106 B안), 피격·사망·회복은 원본 클립이다(제자리·쓰러짐 자세 보존).
+        /// </summary>
+        static int AddCombatStates(AnimatorStateMachine sm)
+        {
+            var entries = new (string state, AnimationClip clip)[]
+            {
+                (CombatStates.Attack1, AliceCharacterImport.LoadInPlaceCombat("ALC_Attack_01")),
+                (CombatStates.Attack2, AliceCharacterImport.LoadInPlaceCombat("ALC_Attack_02")),
+                (CombatStates.Attack3, AliceCharacterImport.LoadInPlaceCombat("ALC_Attack_03")),
+                (CombatStates.ComboRecovery, AliceCharacterImport.LoadInPlaceCombat("ALC_Attack_03")),
+                (CombatStates.DodgeF, AliceCharacterImport.LoadInPlaceCombat("ALC_Dodge_F")),
+                (CombatStates.DodgeB, AliceCharacterImport.LoadInPlaceCombat("ALC_Dodge_B")),
+                (CombatStates.DodgeGetUpF, AliceCharacterImport.LoadInPlaceCombat("ALC_Dodge_F")),
+                (CombatStates.DodgeGetUpB, AliceCharacterImport.LoadInPlaceCombat("ALC_Dodge_B")),
+                (CombatStates.Hit, AliceCharacterImport.LoadClip("ALC_Hit_F")),
+                (CombatStates.Death, AliceCharacterImport.LoadClip("ALC_Death")),
+                (CombatStates.Heal, AliceCharacterImport.LoadClip("ALC_Item_Heal")),
+            };
+            for (int i = 0; i < entries.Length; i++)
+            {
+                if (entries[i].clip == null) Debug.LogError($"[PlayerPrototypeBuilder] Combat clip for state '{entries[i].state}' is missing (in-place clips not built?). The state will have no motion.");
+                var s = sm.AddState(entries[i].state, new Vector3(900, -170 + i * 60));
+                s.motion = entries[i].clip;
+                s.speedParameter = "CombatSpeed";
+                s.speedParameterActive = true;
+                s.tag = "Combat";
+            }
+            return entries.Length;
         }
 
         /// <summary>
@@ -574,7 +616,7 @@ namespace AlicesLastHope.Editor
 
         public const string ModelInstanceName = "Model_Alice";
 
-        [MenuItem("AlicesLastHope/Dev/Player Prototype/Apply Alice Model (Step 8)")]
+        [MenuItem("AlicesLastHope/Dev/Player Prototype/Apply Alice Model + Combat (Step 8-9)")]
         static void ApplyAliceModelMenu() => Debug.Log("[PlayerPrototypeBuilder] " + ApplyAliceModel());
 
         public static void ApplyAliceModelFromCommandLine()
@@ -599,6 +641,7 @@ namespace AlicesLastHope.Editor
                 var visual = contents.transform.Find("Visual");
                 if (visual == null) { log.AppendLine("Visual not found in " + PlayerPrefabPath); return log.ToString(); }
                 bool dirty = InstallModel(visual, contents.GetComponent<PlayerController>(), controller, compare, log);
+                dirty |= EnsureCombatComponents(contents, log);
                 if (dirty) { PrefabUtility.SaveAsPrefabAsset(contents, PlayerPrefabPath); log.AppendLine("Saved " + PlayerPrefabPath); }
                 else log.AppendLine("Player prefab already uses the Alice model");
             }
@@ -684,6 +727,25 @@ namespace AlicesLastHope.Editor
             if (visual.GetComponent<DevLocomotionCompare>() == null) { visual.gameObject.AddComponent<DevLocomotionCompare>(); dirty = true; }
             dirty |= EnsureComponentRef<DevLocomotionCompare>(visual.gameObject, "bridge", visual.GetComponent<PlayerAnimatorBridge>());
             dirty |= EnsureComponentRef<DevLocomotionCompare>(visual.gameObject, "variantB", compare);
+            return dirty;
+        }
+
+        /// <summary>
+        /// Step 9: Player 루트에 PlayerHealth·PlayerCombat을 두고 전투 조정 데이터(없으면 승인 초기안으로 만든다)를 연결한다.
+        /// 전투는 씬의 CombatScenePolicy가 있어야 켜지므로 초원·거인의 방 등 기존 씬은 바꿀 필요가 없다. 이미 맞으면 아무것도 바꾸지 않는다.
+        /// 사람이 고친 조정 데이터는 덮어쓰지 않는다(없을 때만 만든다).
+        /// </summary>
+        public static bool EnsureCombatComponents(GameObject root, System.Text.StringBuilder log)
+        {
+            bool dirty = false;
+            var tuning = EnsureAsset<PlayerCombatTuning>(CombatTuningPath, log);
+            var health = root.GetComponent<PlayerHealth>();
+            if (health == null) { health = root.AddComponent<PlayerHealth>(); dirty = true; log.AppendLine("Added PlayerHealth"); }
+            var combat = root.GetComponent<PlayerCombat>();
+            if (combat == null) { combat = root.AddComponent<PlayerCombat>(); dirty = true; log.AppendLine("Added PlayerCombat"); }
+            dirty |= EnsureComponentRef<PlayerHealth>(root, "tuning", tuning);
+            dirty |= EnsureComponentRef<PlayerCombat>(root, "tuning", tuning);
+            dirty |= EnsureComponentRef<PlayerCombat>(root, "health", health);
             return dirty;
         }
 

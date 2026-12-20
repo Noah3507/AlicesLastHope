@@ -22,12 +22,20 @@ namespace AlicesLastHope.GameFlow
         /// <summary>거인의 방 탈출을 마쳤는지(7-2, 티컵 탈출 확정 시점). 다음 스테이지가 없어 임시 완료 화면만 이 값을 본다(U-9). 새 게임에서 초기화.</summary>
         public static bool GiantRoomCompleted { get; private set; }
 
+        /// <summary>
+        /// 이번 세션에서 전투 조작이 해금됐는지(Step 9, 최신 스토리 기획 11p: 마력숲 첫 잡몹 조우 때 해금 예정). 새 게임에서 초기화, 스테이지 재시작·씬 전환에서는 유지.
+        /// 이 값만으로 전투가 켜지지 않는다: 씬의 전투 허용 정책(<c>CombatScenePolicy</c>)이 있어야 하며 초원·거인의 방에는 없다.
+        /// </summary>
+        public static bool CombatUnlocked { get; private set; }
+
         /// <summary>현재 세션 번호. 새 게임마다 1씩 오른다(진단용).</summary>
         public static int SessionSerial { get; private set; }
 
         public static void MarkOpeningSeen() => OpeningSeen = true;
         public static void MarkGiantRoomArrivalSeen() => GiantRoomArrivalSeen = true;
         public static void MarkGiantRoomCompleted() => GiantRoomCompleted = true;
+        /// <summary>전투 해금 연결점(후속 마력숲 첫 조우 트리거가 호출한다). Step 9에서는 실제 게임 경로에서 호출하지 않는다.</summary>
+        public static void UnlockCombat() => CombatUnlocked = true;
 
         /// <summary>앱을 끄지 않고 새 게임을 시작할 때 세션 상태를 처음으로 돌린다.</summary>
         public static void StartNewGame()
@@ -35,6 +43,7 @@ namespace AlicesLastHope.GameFlow
             OpeningSeen = false;
             GiantRoomArrivalSeen = false;
             GiantRoomCompleted = false;
+            CombatUnlocked = false;
             SessionSerial++;
         }
 
@@ -47,6 +56,7 @@ namespace AlicesLastHope.GameFlow
             OpeningSeen = false;
             GiantRoomArrivalSeen = false;
             GiantRoomCompleted = false;
+            CombatUnlocked = false;
             SessionSerial = 0;
         }
     }
