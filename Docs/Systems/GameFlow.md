@@ -522,3 +522,12 @@ Ctrl+Shift+U/G/H/B/N/M/P/Y/X 단계 이동, Z 같은 세션 재시작, Q 진단 
 - 게이트: 사망은 `PlayerCombat` 자신을 소유자로 제한하고 사망 중 매 프레임 다시 확인한다. 다른 소유자(대사·컷씬·낙하 복구 등)의 해제로 풀리지 않는다. 전투 행동은 게이트 제한이 시작되면 즉시 취소되고, 제한을 지나 누르고 있던 공격·회피 키는 다시 눌러야 한다(점프 누수 방지와 같은 규칙).
 - 사망 재시작(D-5 임시): 쓰러짐 4.3초 + 1초 뒤 한 번, 씬의 `IDeathRestartHandler`가 있으면 그것(CombatTest는 같은 씬 리셋), 없으면 `StageSceneLoader.LoadSingle(현재 씬)`. 실패하면 사망 상태와 제한을 유지하고 오류를 남긴다. `Chapter0Director.RequestRestart`와는 별개 경로다(초원·거인의 방에서는 전투가 열리지 않아 쓰이지 않음, 실제 연결은 Q-110).
 - 낙하 복구·순간 이동은 진행 중 전투 행동(사망 제외)을 정리하고 HP를 유지한다. 컷씬 직접 제어(`ManualSimulation`)·CharacterController 끔도 행동을 취소한다.
+
+## 마력숲 진행 (Step 11, DD-110~DD-117)
+
+- 거인의 방 탈출 확정 → 인벤토리 ID 저장(`GameSessionState.SaveInventory`) → `RequestLoad(Chapter1-1_MagicForest)`. 거절·실패가 확인된 뒤에만 기존 임시 완료 화면으로 대체(D10).
+- `Chapter0IntroPolicy.StageFlow`: 디렉터 도입 연출 없이 바로 게임플레이 시작, 도착 연출은 `ForestFlow`가 세션 기록(`ForestArrivalSeen`)으로 맡는다.
+- 세션 기록 추가: `CarriedItemIds`·`InventoryUnlocked`, `ForestArrivalSeen`·`ForestNpcMet`·`CombatTutorialShown`·`ForestCheckpoint`·`ForestClearedEncounters`·조우 대사 기록·`ForestRewardClaimed`·`HeartPotionCount`·`ForestCompleted`. `StartNewGame`·실행 초기화가 모두 지운다(D12).
+- `StageCutsceneRunner`: 컷씬 동안 `EnemyActivity.Suspend`·`PlayerHealth.SuppressDamage`(완료·롤백·중단 모든 경로 해제), 플레이어 사망 중 새 컷씬 거절("player is dead").
+- `StageCompletionView.ShowCompletion(title, body, prompt)`: 스테이지별 완료 문구(마력숲 '프로토타입 완료'). 기존 무인자 호출은 거인의 방 문구 그대로.
+- 자세한 흐름·배치·대사 교정은 [마력숲](../Levels/Chapter1_MagicForest.md).

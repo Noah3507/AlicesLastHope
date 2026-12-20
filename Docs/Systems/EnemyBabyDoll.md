@@ -88,3 +88,10 @@
 - 다수 적: 각자 독립. 동시 공격 수 제한 없음.
 - 처치 이벤트: `BabyDollController.Defeated`(재화·진행·카운트는 미연결).
 - 리셋: CombatTest는 `DevCombatTestTools.ResetPerformed`로 재생성. 정식 스테이지는 씬 재로드(Q-110).
+
+## 마력숲 배치 (Step 11, DD-114·DD-116)
+
+- `ForestEncounter`가 프리팹 인스턴스를 비활성으로 두었다가 구역 진입 확정 때 켜고 `SetTarget(PlayerHealth)`, `Defeated`를 구독한다. 전원 `Defeated`일 때만 정리 확정(비활성·파괴는 처치 아님). 조우 5곳 2/2/3/2/3마리([마력숲](../Levels/Chapter1_MagicForest.md)).
+- 컷씬·씬 전환 중 정지: `StageCutsceneRunner`와 마력숲 도착 전환이 `EnemyActivity.Suspend`를 잡고 모든 경로에서 푼다(Q-118 결정). 인벤토리·게임플레이 대사는 적을 멈추지 않는다.
+- 리셋: 정식 스테이지는 사망 때 씬 재로드. 정리한 조우는 다시 나오지 않고 진행 중이던 조우는 모두 HP 가득·대기로 다시 시작한다.
+- 아기 AI·수치·애니메이션은 Step 10 그대로다(변경 없음).

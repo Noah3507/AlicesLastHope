@@ -95,7 +95,8 @@
 
 ## 씬 정책과 세션
 
-- `GameSessionState.UnlockCombat()`: 스토리 해금 플래그(마력숲 첫 조우에서 호출 예정, 후속). `StartNewGame`·실행 시 false.
+- `GameSessionState.UnlockCombat()`: 스토리 해금 플래그. Step 11부터 마력숲 첫 조우 진입 확정 때 `ForestFlow`가 호출한다(DD-115). `StartNewGame`·실행 시 false.
+- 마력숲(Step 11): `CombatScenePolicy`(전투 허용·로컬 해금 없음·락온 차단)가 있어 세션 해금 뒤에만 공격·회피가 켜진다. 티스푼은 거인의 방에서 아이템 ID로 이월된다(DD-112). 사망 재시작은 씬의 `IDeathRestartHandler`인 `ForestFlow`가 조우 입구 체크포인트로 처리한다(DD-116).
 - 초원·거인의 방에는 `CombatScenePolicy`가 없어 세션 해금이 true여도 공격·회피가 반응하지 않는다(PlayMode `StoryScenes_NeverAllowCombat…`).
 - CombatTest는 정책의 **로컬 해금**만 쓴다(세션 플래그를 바꾸지 않음). 시험용 티스푼은 그 씬의 인벤토리에만 넣는다. 다른 씬으로 새지 않는다.
 - 락온(DD-090 보류): 전투 정책이 있는 씬에서 `SetLockOnBlocked(true)`를 유지한다. 가운데 버튼 시점 정리는 그대로. LockOnTest의 R·락온은 영향 없음.
