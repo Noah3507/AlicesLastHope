@@ -20,8 +20,8 @@ MonoBehaviour:
     speakerDisplayName: "\uC568\uB9AC\uC2A4"
     originalText: "\uC568\uB9AC\uC2A4: \uB3C4\uB300\uCCB4 \uB0B4\uAC00 \uBB58 \uD588\uB2E4\uACE0!!
       \uC774\uB7EC\uB294\uAC70\uC57C!!(\uC790\uB3D9)"
-    displayText: "\uB3C4\uB300\uCCB4 \uB0B4\uAC00 \uBB58 \uD588\uB2E4\uACE0!! \uC774\uB7EC\uB294
-      \uAC70\uC57C!!"
+    displayText: "\uB3C4\uB300\uCCB4 \uB0B4\uAC00 \uBB58 \uD588\uB2E4\uACE0 \uC774\uB7EC\uB294
+      \uAC70\uC57C!"
     mode: 1
     voiceClip: {fileID: 0}
     showAdvanceHint: 0

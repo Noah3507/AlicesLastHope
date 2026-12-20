@@ -21,7 +21,7 @@ MonoBehaviour:
     originalText: "\uC568\uB9AC\uC2A4: \uB108\uC5B4! \uB0B4\uAC70 \uD6D4\uCE58\uACE0
       \uC5B4\uB51C \uADF8\uB807\uAC8C \uB3C4\uB9DD\uAC00!! (\uC790\uB3D9)"
     displayText: "\uB108\uC5B4! \uB0B4 \uAC70 \uD6D4\uCE58\uACE0 \uC5B4\uB51C \uADF8\uB807\uAC8C
-      \uB3C4\uB9DD\uAC00!!"
+      \uB3C4\uB9DD\uAC00!"
     mode: 1
     voiceClip: {fileID: 0}
     showAdvanceHint: 0
@@ -42,8 +42,8 @@ MonoBehaviour:
     speakerDisplayName: "\uD754\uB4E4\uB9D0"
     originalText: "\uD754\uB4E4\uB9D0: \uC5D0\uC774\uC2A4. \uC774 \uCE5C\uAD6C\uB294
       \uB204\uAD6C\uC57C? \uB108\uAC00 \uC544\uB294 \uCE5C\uAD6C\uC57C? (\uC790\uB3D9)"
-    displayText: "\uC5D0\uC774\uC2A4. \uC774 \uCE5C\uAD6C\uB294 \uB204\uAD6C\uC57C?
-      \uB108\uAC00 \uC544\uB294 \uCE5C\uAD6C\uC57C?"
+    displayText: "\uC5D0\uC774\uC2A4, \uC774 \uCE5C\uAD6C\uB294 \uB204\uAD6C\uC57C?
+      \uB124\uAC00 \uC544\uB294 \uCE5C\uAD6C\uC57C?"
     mode: 1
     voiceClip: {fileID: 0}
     showAdvanceHint: 0
@@ -54,7 +54,7 @@ MonoBehaviour:
       \uC124\uBA85\uD574\uC904\uAC8C!!! \uC77C\uB2E8 \uB3C4\uB9DD\uAC00\uC57C \uB3FC!!!
       (\uC790\uB3D9)"
     displayText: "\uC5B4\u2026 \uC5B4\u2026 \uB098\uC911\uC5D0 \uC124\uBA85\uD574
-      \uC904\uAC8C!!! \uC77C\uB2E8 \uB3C4\uB9DD\uAC00\uC57C \uB3FC!!!"
+      \uC904\uAC8C! \uC77C\uB2E8 \uB3C4\uB9DD\uAC00\uC57C \uB3FC!"
     mode: 1
     voiceClip: {fileID: 0}
     showAdvanceHint: 0
@@ -64,8 +64,8 @@ MonoBehaviour:
     speakerDisplayName: "\uC568\uB9AC\uC2A4"
     originalText: "\uC568\uB9AC\uC2A4: \uC57C!! \uC57C!!!!! \uB108!! \uAC70\uAE30
       \uC11C!!! \uACA8\uC6B0 \uC7A1\uC740 \uC904 \uC54C\uC558\uB294\uB370\u2026.(\uC790\uB3D9)"
-    displayText: "\uC57C!! \uC57C!!!!! \uB108!! \uAC70\uAE30 \uC11C!!! \uACA8\uC6B0
-      \uC7A1\uC740 \uC904 \uC54C\uC558\uB294\uB370\u2026"
+    displayText: "\uC57C! \uC57C! \uB108, \uAC70\uAE30 \uC11C! \uACA8\uC6B0 \uC7A1\uC740
+      \uC904 \uC54C\uC558\uB294\uB370\u2026"
     mode: 1
     voiceClip: {fileID: 0}
     showAdvanceHint: 0
