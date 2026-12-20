@@ -138,12 +138,15 @@ namespace AlicesLastHope.Dev
             Log($"DevAdvanceTo(Cookie) = {flow.DevAdvanceTo(GiantRoomFlow.DevStage.Cookie)}");
             yield return null;
             var t = flow.InteractionTargets;
-            yield return Teleport(player, cam, t.cookie.ApproachCenter, 0f);
-            yield return new WaitForSecondsRealtime(1.5f);
+            // 대조: 접근 원기둥 중심(바닥이 아닐 수 있음)에 바로 세웠을 때. 1차 점검에서 이 자리가 CPU 338ms였다.
+            LogOverlaps("cookie approach center", t.cookie.ApproachCenter, player);
+            yield return Measure("cookie_center_idle (fixed view, control)", t.cookie.ApproachCenter, 0f, player, cam, 4f, rotate: false);
+            yield return StandNear(t.cookie, player, cam);
+            yield return Measure("cookie_floor_idle (fixed view, test placement)", player.transform.position, player.FacingYaw, player, cam, 4f, rotate: false);
             yield return Interact(flow, t.cookie, "cookie", 8f, runner, flow.Dialogues.cookie, "cookie_dialogue");
 
             // 4. 침수 전환
-            yield return Teleport(player, cam, t.potion.ApproachCenter, 0f);
+            yield return StandNear(t.potion, player, cam);
             yield return new WaitForSecondsRealtime(1f);
             yield return Interact(flow, t.potion, "potion+flood", 45f, runner, flow.Dialogues.floodB, "flood_dialogue");
             Log($"flooded={flow.Progress.Flooded} objective={flow.Director.Progress?.CurrentObjectiveId}");
@@ -155,10 +158,10 @@ namespace AlicesLastHope.Dev
             }
 
             // 5. 티스푼 → 티컵 탈출 → 완료 화면 → Enter 새 게임
-            yield return Teleport(player, cam, t.teaspoon.ApproachCenter, 0f);
+            yield return StandNear(t.teaspoon, player, cam);
             yield return Interact(flow, t.teaspoon, "teaspoon", 8f, runner, null, "teaspoon_notice");
             Log($"teaspoon held={flow.PlayerInventory.Has(flow.TeaspoonItem)}");
-            yield return Teleport(player, cam, t.teacup.ApproachCenter, 0f);
+            yield return StandNear(t.teacup, player, cam);
             yield return new WaitForSecondsRealtime(1f);
             yield return Interact(flow, t.teacup, "teacup ride", 60f, runner, flow.Dialogues.escape, "escape_dialogue", () => flow.TeacupRideCompleted);
             Log($"teacup ride completed={flow.TeacupRideCompleted} distance={flow.TeacupRideDistance:F1}m");
@@ -177,6 +180,38 @@ namespace AlicesLastHope.Dev
             Log($"after Enter: active scene {SceneManager.GetActiveScene().name}, opening seen={GameSessionState.OpeningSeen}, giant room completed={GameSessionState.GiantRoomCompleted}");
             yield return new WaitForSecondsRealtime(4f);
             yield return Shot("meadow_new_game");
+        }
+
+        void LogOverlaps(string what, Vector3 feet, PlayerController player)
+        {
+            var cc = player.GetComponent<CharacterController>();
+            float r = cc != null ? cc.radius : 0.3f, h = cc != null ? cc.height : 1.6f;
+            var hits = Physics.OverlapCapsule(feet + Vector3.up * r, feet + Vector3.up * (h - r), r, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
+                .Where(c => !c.transform.IsChildOf(player.transform))
+                .Select(c => $"{c.name}({c.GetType().Name}{(c is MeshCollider mc && mc.sharedMesh != null ? $" mesh {mc.sharedMesh.name} {mc.sharedMesh.vertexCount} verts, convex {mc.convex}" : "")})");
+            Log($"{what} {feet}: capsule overlaps [{string.Join(", ", hits)}]");
+        }
+
+        /// <summary>PlayMode 테스트의 StandAt과 같은 방식: 접근 원기둥 안 링에서 아래로 쏴 실제 바닥을 찾아 그 위에 대상을 보며 선다.</summary>
+        IEnumerator StandNear(Interactable target, PlayerController player, PlayerCameraController cam)
+        {
+            Physics.SyncTransforms();
+            Vector3 c = target.ApproachCenter;
+            for (float r = 0.5f; r <= target.ApproachRadius * 0.85f; r += 0.3f)
+            for (int i = 0; i < 16; i++)
+            {
+                float a = i * Mathf.PI * 2f / 16f;
+                Vector3 top = c + new Vector3(Mathf.Sin(a) * r, target.HeightAbove + 0.6f, Mathf.Cos(a) * r);
+                if (!Physics.Raycast(top, Vector3.down, out var hit, target.HeightAbove + target.HeightBelow + 0.6f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) continue;
+                if (hit.collider.transform.IsChildOf(player.transform)) continue;
+                float dy = hit.point.y - c.y;
+                if (dy < -target.HeightBelow + 0.05f || dy > target.HeightAbove - 0.05f) continue;
+                yield return Teleport(player, cam, hit.point, Yaw(hit.point, target.LookPoint));
+                Log($"stand near {target.name}: {hit.point} on {hit.collider.name}");
+                yield break;
+            }
+            Log($"stand near {target.name}: no floor found, using the approach center");
+            yield return Teleport(player, cam, c, 0f);
         }
 
         static float Yaw(Vector3 from, Vector3 to) => Mathf.Atan2(to.x - from.x, to.z - from.z) * Mathf.Rad2Deg;
@@ -217,7 +252,7 @@ namespace AlicesLastHope.Dev
 
         static float Pct(List<float> sorted, float p) => sorted.Count == 0 ? 0f : sorted[Mathf.Clamp(Mathf.RoundToInt((sorted.Count - 1) * p), 0, sorted.Count - 1)];
 
-        IEnumerator Measure(string name, Vector3 pos, float yaw, PlayerController player, PlayerCameraController cam, float sample = 8f)
+        IEnumerator Measure(string name, Vector3 pos, float yaw, PlayerController player, PlayerCameraController cam, float sample = 8f, bool rotate = true)
         {
             yield return Teleport(player, cam, pos, yaw);
             yield return new WaitForSecondsRealtime(2f);
@@ -231,7 +266,7 @@ namespace AlicesLastHope.Dev
             float start = Time.realtimeSinceStartup;
             while (Time.realtimeSinceStartup - start < sample)
             {
-                if (cam != null) cam.SnapBehind(yaw + 360f * Mathf.Clamp01((Time.realtimeSinceStartup - start) / sample));
+                if (cam != null && rotate) cam.SnapBehind(yaw + 360f * Mathf.Clamp01((Time.realtimeSinceStartup - start) / sample));
                 yield return null;
                 ms.Add(Time.unscaledDeltaTime * 1000f);
                 FrameTimingManager.CaptureFrameTimings();
