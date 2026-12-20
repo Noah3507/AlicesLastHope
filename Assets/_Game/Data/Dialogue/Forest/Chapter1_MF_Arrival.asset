@@ -1,0 +1,29 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d2195e44fd3c26f43b9a431cb974bbfd, type: 3}
+  m_Name: Chapter1_MF_Arrival
+  m_EditorClassIdentifier: AlicesLastHope.Runtime::AlicesLastHope.Dialogue.DialogueSequence
+  sequenceId: C1-MF-ARRIVAL
+  defaultMode: 1
+  developmentOnly: 0
+  lines:
+  - id: C1-MF-ARRIVAL-01
+    speakerDisplayName: "\uC568\uB9AC\uC2A4"
+    originalText: "\uC568\uB9AC\uC2A4: \uC800\uAE30 \uC788\uB124. \uB4DC\uB514\uC5B4
+      \uC7A1\uC558\uB2E4! (\uC790\uB3D9)"
+    displayText: "\uC800\uAE30 \uC788\uB124. \uB4DC\uB514\uC5B4 \uC7A1\uC558\uB2E4!"
+    mode: 1
+    voiceClip: {fileID: 0}
+    showAdvanceHint: 0
+    directionNote: "\uB3C4\uCC29 \uD398\uC774\uB4DC \uC778 \u2192 \uBAA9\uD45C '\uD770
+      \uD1A0\uB07C\uC5D0\uAC8C\uC11C \uC2DC\uACC4\uB97C \uB3CC\uB824\uBC1B\uC790'
+      3\uCD08 \u2192 \uC870\uC791 \uBCF5\uAD6C \uB4A4 \uC790\uB3D9"

@@ -1,0 +1,27 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d2195e44fd3c26f43b9a431cb974bbfd, type: 3}
+  m_Name: Chapter1_MF_Encounter4
+  m_EditorClassIdentifier: AlicesLastHope.Runtime::AlicesLastHope.Dialogue.DialogueSequence
+  sequenceId: C1-MF-ENC4
+  defaultMode: 1
+  developmentOnly: 0
+  lines:
+  - id: C1-MF-ENC4-01
+    speakerDisplayName: "\uC568\uB9AC\uC2A4"
+    originalText: "\uC568\uB9AC\uC2A4: \uB300\uCCB4 \uC774\uB7EC\uB294 \uC774\uC720\uAC00
+      \uBB50\uC57C\u2026..(\uC790\uB3D9)"
+    displayText: "\uB300\uCCB4 \uC774\uB7EC\uB294 \uC774\uC720\uAC00 \uBB50\uC57C\u2026"
+    mode: 1
+    voiceClip: {fileID: 0}
+    showAdvanceHint: 0
+    directionNote: 

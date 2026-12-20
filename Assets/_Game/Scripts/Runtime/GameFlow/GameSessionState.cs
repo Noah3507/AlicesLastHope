@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace AlicesLastHope.GameFlow
@@ -31,20 +32,97 @@ namespace AlicesLastHope.GameFlow
         /// <summary>현재 세션 번호. 새 게임마다 1씩 오른다(진단용).</summary>
         public static int SessionSerial { get; private set; }
 
+        // ---------------------------------------------------------------- Step 11 마력숲(DD-110). 모두 세션 범위, 새 게임·앱 실행에서 초기화.
+
+        static readonly List<string> carriedItemIds = new();
+        static readonly HashSet<string> clearedEncounters = new();
+        static readonly HashSet<string> encounterLines = new();
+
+        /// <summary>스테이지를 넘어 이어 가는 인벤토리 아이템 식별자(<c>ItemDefinition.id</c>, 획득 순서). 티컵 탈출 확정 때 저장한다(D13).</summary>
+        public static IReadOnlyList<string> CarriedItemIds => carriedItemIds;
+        /// <summary>이어 가는 인벤토리가 해금돼 있었는지(I 키 사용 가능).</summary>
+        public static bool InventoryUnlocked { get; private set; }
+        /// <summary>인벤토리를 한 번이라도 저장했는지(저장 전 마력숲 직접 실행과 구분).</summary>
+        public static bool HasCarriedInventory { get; private set; }
+        /// <summary>마력숲 도착 연출(암전 → 목표 → 발견 대사)을 봤는지. 체크포인트 재시작에서는 생략한다.</summary>
+        public static bool ForestArrivalSeen { get; private set; }
+        /// <summary>흰 토끼·흔들말 대화(NPC 상호작용)를 마쳤는지.</summary>
+        public static bool ForestNpcMet { get; private set; }
+        /// <summary>전투 조작 안내(30초, D6)를 이번 세션에서 이미 보였는지.</summary>
+        public static bool CombatTutorialShown { get; private set; }
+        /// <summary>마지막 유효 체크포인트(조우 식별자). 비었으면 도착 지점.</summary>
+        public static string ForestCheckpoint { get; private set; } = string.Empty;
+        /// <summary>완전히 정리한 조우 식별자(D2: 다시 생성하지 않는다).</summary>
+        public static IReadOnlyCollection<string> ForestClearedEncounters => clearedEncounters;
+        /// <summary>3번째 조우 보상(하트 물약 5개)을 받았는지(D7, 세션 1회).</summary>
+        public static bool ForestRewardClaimed { get; private set; }
+        /// <summary>세션 하트 물약 수(D7). 사용·단축키는 Step 15.</summary>
+        public static int HeartPotionCount { get; private set; }
+        /// <summary>경기장 입구 연출까지 마쳤는지(D12).</summary>
+        public static bool ForestCompleted { get; private set; }
+
         public static void MarkOpeningSeen() => OpeningSeen = true;
         public static void MarkGiantRoomArrivalSeen() => GiantRoomArrivalSeen = true;
         public static void MarkGiantRoomCompleted() => GiantRoomCompleted = true;
-        /// <summary>전투 해금 연결점(후속 마력숲 첫 조우 트리거가 호출한다). Step 9에서는 실제 게임 경로에서 호출하지 않는다.</summary>
+        /// <summary>전투 해금(Step 11: 마력숲 첫 조우 진입 때 <c>ForestFlow</c>가 호출한다).</summary>
         public static void UnlockCombat() => CombatUnlocked = true;
+
+        /// <summary>인벤토리를 안정 식별자로 저장한다(티컵 탈출 확정, D13). 빈 식별자·중복은 건너뛴다.</summary>
+        public static void SaveInventory(IEnumerable<string> itemIds, bool unlocked)
+        {
+            carriedItemIds.Clear();
+            if (itemIds != null)
+                foreach (var id in itemIds)
+                    if (!string.IsNullOrEmpty(id) && !carriedItemIds.Contains(id)) carriedItemIds.Add(id);
+            InventoryUnlocked = unlocked;
+            HasCarriedInventory = true;
+        }
+
+        public static void MarkForestArrivalSeen() => ForestArrivalSeen = true;
+        public static void MarkForestNpcMet() => ForestNpcMet = true;
+        public static void MarkCombatTutorialShown() => CombatTutorialShown = true;
+        public static void SetForestCheckpoint(string encounterId) => ForestCheckpoint = encounterId ?? string.Empty;
+        public static bool IsEncounterCleared(string encounterId) => !string.IsNullOrEmpty(encounterId) && clearedEncounters.Contains(encounterId);
+        /// <summary>조우 정리를 기록한다. 처음 기록이면 true(정리 확정은 한 번).</summary>
+        public static bool MarkEncounterCleared(string encounterId) => !string.IsNullOrEmpty(encounterId) && clearedEncounters.Add(encounterId);
+        /// <summary>조우 진입 대사를 이번 세션에서 처음 보이는지. 처음이면 기록하고 true.</summary>
+        public static bool TryMarkEncounterLine(string encounterId) => !string.IsNullOrEmpty(encounterId) && encounterLines.Add(encounterId);
+        public static bool EncounterLineShown(string encounterId) => !string.IsNullOrEmpty(encounterId) && encounterLines.Contains(encounterId);
+        /// <summary>보상을 한 번만 지급한다. 처음이면 물약 수를 더하고 true.</summary>
+        public static bool TryClaimForestReward(int heartPotions)
+        {
+            if (ForestRewardClaimed) return false;
+            ForestRewardClaimed = true;
+            HeartPotionCount += Mathf.Max(0, heartPotions);
+            return true;
+        }
+        public static void MarkForestCompleted() => ForestCompleted = true;
 
         /// <summary>앱을 끄지 않고 새 게임을 시작할 때 세션 상태를 처음으로 돌린다.</summary>
         public static void StartNewGame()
+        {
+            ResetValues();
+            SessionSerial++;
+        }
+
+        static void ResetValues()
         {
             OpeningSeen = false;
             GiantRoomArrivalSeen = false;
             GiantRoomCompleted = false;
             CombatUnlocked = false;
-            SessionSerial++;
+            carriedItemIds.Clear();
+            InventoryUnlocked = false;
+            HasCarriedInventory = false;
+            ForestArrivalSeen = false;
+            ForestNpcMet = false;
+            CombatTutorialShown = false;
+            ForestCheckpoint = string.Empty;
+            clearedEncounters.Clear();
+            encounterLines.Clear();
+            ForestRewardClaimed = false;
+            HeartPotionCount = 0;
+            ForestCompleted = false;
         }
 
         /// <summary>테스트 전용: 실행 직후 상태로 되돌린다(정적 상태가 테스트 순서에 영향을 주지 않게 TearDown에서 쓴다).</summary>
@@ -53,10 +131,7 @@ namespace AlicesLastHope.GameFlow
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ResetOnLaunch()
         {
-            OpeningSeen = false;
-            GiantRoomArrivalSeen = false;
-            GiantRoomCompleted = false;
-            CombatUnlocked = false;
+            ResetValues();
             SessionSerial = 0;
         }
     }

@@ -22,6 +22,8 @@ namespace AlicesLastHope.GiantRoom
     public sealed class GiantRoomFlow : MonoBehaviour
     {
         public const string MeadowScenePath = "Assets/_Game/Scenes/Levels/Chapter0-1_Meadow.unity";
+        /// <summary>탈출 뒤 불러올 다음 스테이지(Step 11 D10). 거절·실패하면 기존 임시 완료 화면으로 대체한다.</summary>
+        public const string ForestScenePath = "Assets/_Game/Scenes/Levels/Chapter1-1_MagicForest.unity";
         public const string RulerNotice = "접이식 자를 획득하였습니다.";
         public const string TeaspoonNotice = "무기: 티스푼을 획득하였습니다.";
         public const string TutorialOpenHint = "I키를 눌러 인벤토리를 확인할 수 있습니다.";
@@ -82,6 +84,8 @@ namespace AlicesLastHope.GiantRoom
         [SerializeField] List<Transform> escapeWaypoints = new();
         [Tooltip("새 게임 시작 씬(초원).")]
         [SerializeField] string newGameScenePath = MeadowScenePath;
+        [Tooltip("탈출 확정 뒤 불러올 다음 스테이지(마력숲, Step 11 D10). 비우면 임시 완료 화면을 보인다.")]
+        [SerializeField] string nextStageScenePath = ForestScenePath;
 
         [Header("연출 수치 [임시]")]
         [SerializeField, Min(0f)] float blackoutHoldSeconds = 3f;
@@ -136,6 +140,11 @@ namespace AlicesLastHope.GiantRoom
         public float BlackoutHoldSeconds { get => blackoutHoldSeconds; set => blackoutHoldSeconds = Mathf.Max(0f, value); }
         public float FloodHazardY => floodHazardY;
         public string NewGameScenePath => newGameScenePath;
+        public string NextStageScenePath { get => nextStageScenePath; set => nextStageScenePath = value; }
+        /// <summary>다음 스테이지 로드가 거절·실패해 임시 완료 화면으로 대체했는지(진단·테스트, D10).</summary>
+        public bool UsedCompletionFallback { get; private set; }
+        /// <summary>다음 스테이지 로드 요청이 받아들여졌는지(진단·테스트).</summary>
+        public bool NextStageLoadRequested { get; private set; }
         /// <summary>마지막 구역 대사·게임플레이 대사 식별자(진단).</summary>
         public string LastGameplayLine { get; private set; }
         public int GameplayLineCount { get; private set; }
@@ -461,6 +470,17 @@ namespace AlicesLastHope.GiantRoom
         {
             Progress.MarkEscaped();
             GameSessionState.MarkGiantRoomCompleted();
+            SaveInventoryToSession();
+        }
+
+        /// <summary>인벤토리를 안정 식별자로 세션에 저장한다(D13, 탈출 확정 시점). 다음 스테이지가 ItemDefinition으로 복원한다.</summary>
+        public void SaveInventoryToSession()
+        {
+            if (inventory == null) return;
+            var ids = new List<string>();
+            foreach (var item in inventory.Items)
+                if (item != null && !string.IsNullOrEmpty(item.id)) ids.Add(item.id);
+            GameSessionState.SaveInventory(ids, inventory.IsUnlocked);
         }
 
         // ------------------------------------------------------------------ 대본(요청서 4.4)
@@ -608,7 +628,7 @@ namespace AlicesLastHope.GiantRoom
             s.Add(CutsceneStep.Dialogue(dialogues.escape));
             s.Add(CutsceneStep.FadeOut(whiteFadeSeconds));
             s.Add(CutsceneStep.Commit("escaped", CommitEscape));
-            s.Add(CutsceneStep.Custom("completion screen", CompletionScreen));
+            s.Add(CutsceneStep.Custom("next stage", NextStage));
             s.AfterCommitFailure = () =>
             {
                 CommitEscape();
@@ -719,7 +739,30 @@ namespace AlicesLastHope.GiantRoom
             return d.sqrMagnitude < 1e-6f ? fallback : Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg;
         }
 
-        /// <summary>임시 완료 화면(U-9): Enter로 초원 새 게임을 요청한다. 요청 뒤에는 씬 전환을 기다린다.</summary>
+        /// <summary>
+        /// 탈출 확정 뒤 다음 스테이지(마력숲)를 불러온다(Step 11 D10). 요청이 거절되거나 로드가 실패하면 기존 임시 완료 화면(U-9)으로 대체한다.
+        /// 둘을 함께 보이지 않는다: 로드 요청이 받아들여진 동안에는 완료 화면을 띄우지 않고, 실패가 확인된 뒤에만 띄운다.
+        /// 화면은 탈출 암전(흰 화면 → 검은 화면) 그대로 넘기며, 마력숲은 첫 프레임부터 암전으로 시작한다.
+        /// </summary>
+        IEnumerator NextStage(CutsceneContext ctx)
+        {
+            if (director != null && !string.IsNullOrEmpty(nextStageScenePath))
+            {
+                ctx.ExpectsStageLeave = true;
+                if (director.RequestLoad(nextStageScenePath))
+                {
+                    NextStageLoadRequested = true;
+                    while (director != null && (director.IsRestarting || director.IsLoadRequested)) yield return null;
+                }
+                ctx.ExpectsStageLeave = false;
+                Debug.LogWarning("[GiantRoomFlow] next stage load was refused or failed (" + (director != null ? director.LastRestartError : "director destroyed") + "); showing the temporary completion screen instead.", this);
+            }
+            UsedCompletionFallback = true;
+            var e = CompletionScreen(ctx);
+            while (e.MoveNext()) yield return e.Current;
+        }
+
+        /// <summary>임시 완료 화면(U-9): Enter로 초원 새 게임을 요청한다. 요청 뒤에는 씬 전환을 기다린다. Step 11부터는 다음 스테이지 로드 실패 때의 대체 경로.</summary>
         IEnumerator CompletionScreen(CutsceneContext ctx)
         {
             if (completion != null)

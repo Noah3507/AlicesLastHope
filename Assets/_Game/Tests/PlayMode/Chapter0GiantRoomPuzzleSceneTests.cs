@@ -30,12 +30,15 @@ namespace AlicesLastHope.Tests.PlayMode
     {
         const string GiantRoomPath = "Assets/_Game/Scenes/Levels/Chapter0-2_GiantRoom.unity";
         const string MeadowPath = "Assets/_Game/Scenes/Levels/Chapter0-1_Meadow.unity";
+        const string ForestPath = GiantRoomFlow.ForestScenePath;
+        const string TeaspoonId = "item.teaspoon";
+        const string UnregisteredPath = "Assets/_Game/Scenes/Levels/__NotInBuildSettings.unity";
 
         readonly InputTestFixture input = new();
         Keyboard keyboard;
         bool fixtureActive;
         readonly HashSet<Key> held = new();
-        int loads, meadowLoads;
+        int loads, meadowLoads, forestLoads;
 
         Chapter0Director director;
         GameHud hud;
@@ -76,6 +79,7 @@ namespace AlicesLastHope.Tests.PlayMode
             sequencesStarted.Clear();
             loads = 0;
             meadowLoads = 0;
+            forestLoads = 0;
             SceneManager.sceneLoaded += OnSceneLoaded;
             Time.captureDeltaTime = 1f / 60f;
             yield return null;
@@ -128,6 +132,7 @@ namespace AlicesLastHope.Tests.PlayMode
         void OnSceneLoaded(Scene scene, LoadSceneMode mode)
         {
             if (scene.path == MeadowPath) { meadowLoads++; return; }
+            if (scene.path == ForestPath) { forestLoads++; return; }
             if (scene.path != GiantRoomPath) return;
             loads++;
             director = InScene<Chapter0Director>(scene);
@@ -476,12 +481,21 @@ namespace AlicesLastHope.Tests.PlayMode
             Assert.That(mapState.bridgePlaced, Is.True);
         }
 
-        // ------------------------------------------------------------------ 절망 → 쿠키 → 물약 → 침수 → 티스푼 → 티컵 → 탈출 → 새 게임
+        // ------------------------------------------------------------------ 절망 → 쿠키 → 물약 → 침수 → 티스푼 → 티컵 → 탈출 → 마력숲(또는 대체 완료 화면 → 새 게임)
 
+        /// <summary>
+        /// Step 11(D10): 탈출 뒤 목적지가 마력숲으로 바뀌었다. 0은 마력숲 로드(티스푼 이월, 완료 화면 없음), 1은 미등록 경로로 요청이 거절될 때,
+        /// 2는 요청이 받아들여진 뒤 로드 시작이 실패할 때 기존 임시 완료 화면 → Enter → 초원 새 게임(기존 단언 그대로)으로 대체되는지 본다.
+        /// </summary>
         [UnityTest]
-        public IEnumerator Despair_Cookie_Potion_Flood_Teaspoon_Teacup_Escape_NewGame()
+        public IEnumerator Despair_Cookie_Potion_Flood_Teaspoon_Teacup_Escape_NewGame([Values(0, 1, 2)] int nextStage)
         {
+            // 0: 마력숲 로드, 1: 미등록 경로 → 요청 거절, 2: 요청은 받아들여졌지만 로드 시작 실패 → 둘 다 임시 완료 화면 대체
+            bool forestRegistered = nextStage == 0;
             yield return LoadGiantRoom();
+            Assert.That(flow.NextStageScenePath, Is.EqualTo(ForestPath), "escape destination is the Magic Forest (Step 11 D10)");
+            if (nextStage == 1) flow.NextStageScenePath = UnregisteredPath;
+            if (nextStage == 2) director.SceneLoaderForTests = _ => null;
             Assert.That(flow.DevAdvanceTo(GiantRoomFlow.DevStage.Despair), Is.True, "setup: doors, ruler, bridge (commit methods)");
             yield return null;
             var d = flow.Dialogues;
@@ -563,8 +577,34 @@ namespace AlicesLastHope.Tests.PlayMode
             Assert.That(flow.TeacupRideDistance, Is.GreaterThan(20f), "cup actually travelled");
             Assert.That(Vector3.Distance(flow.Teacup.position, cupStart), Is.GreaterThan(20f));
             Assert.That(Vector3.Distance(new Vector3(flow.Teacup.position.x, 0, flow.Teacup.position.z), new Vector3(flow.MainDoor.position.x, 0, flow.MainDoor.position.z)), Is.LessThan(0.5f), "reached the main door");
+            if (nextStage == 1) LogAssert.Expect(LogType.Error, new System.Text.RegularExpressions.Regex("Stage load refused"));
+            if (nextStage == 2) LogAssert.Expect(LogType.Error, new System.Text.RegularExpressions.Regex("Restart failed"));
             yield return AdvanceManualDialogue(d.escape);
+            if (forestRegistered)
+            {
+                bool completionShown = false;
+                yield return WaitUntil(() => forestLoads > 0, 120f, "Magic Forest load",
+                    () => { if (flow != null && flow.Completion != null && flow.Completion.CompletionVisible) completionShown = true; });
+                Assert.That(completionShown, Is.False, "no completion screen when the next stage loads (never both)");
+                Assert.That(GameSessionState.GiantRoomCompleted, Is.True, "session kept into the forest");
+                Assert.That(GameSessionState.CarriedItemIds, Does.Contain(TeaspoonId), "teaspoon carried over by id (D13)");
+                Assert.That(GameSessionState.InventoryUnlocked, Is.True);
+                Assert.That(meadowLoads, Is.Zero);
+                yield return Frames(5);
+                var forestInventory = UnityEngine.Object.FindAnyObjectByType<PlayerInventory>();
+                Assert.That(forestInventory, Is.Not.Null);
+                Assert.That(forestInventory.Items.Any(i => i != null && i.id == TeaspoonId), Is.True, "teaspoon restored in the forest inventory");
+                Assert.That(forestInventory.IsUnlocked, Is.True);
+                var forestWeapon = UnityEngine.Object.FindAnyObjectByType<PlayerWeaponVisual>();
+                Assert.That(forestWeapon.HasWeaponItem, Is.True, "weapon hookup sees the carried teaspoon");
+                Assert.That(forestWeapon.Renderers[0].forceRenderingOff, Is.True, "teaspoon hidden while not attacking (Step 8 policy)");
+                yield break;
+            }
             yield return WaitUntil(() => flow.WaitingForNewGame && flow.Completion.CompletionVisible, 20f, "completion screen");
+            Assert.That(flow.UsedCompletionFallback, Is.True, "fallback when the forest load is refused or fails");
+            Assert.That(forestLoads, Is.Zero);
+            if (nextStage == 2) Assert.That(flow.NextStageLoadRequested, Is.True, "accepted, then failed");
+            director.SceneLoaderForTests = null; // 새 게임은 실제 로드
             Assert.That(flow.Progress.Escaped && GameSessionState.GiantRoomCompleted, Is.True);
             Assert.That(director.Progress.CurrentObjectiveId, Is.EqualTo(Chapter0ObjectiveIds.None));
             Assert.That((player.transform.localScale, cc.height, cc.radius, cc.center, cc.stepOffset), Is.EqualTo(size), "Alice size unchanged after the ride");

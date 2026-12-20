@@ -4,7 +4,7 @@ using UnityEngine;
 namespace AlicesLastHope.UI
 {
     /// <summary>
-    /// 탈출 연출용 흰 화면과 임시 완료 화면(7-2, U-9). 다음 스테이지가 없어 "챕터 0 완료 → Enter로 초원부터 새 게임"을 보여 준다.
+    /// 탈출 연출용 흰 화면과 완료 화면(7-2 U-9, Step 11 D9). 기본 문구는 거인의 방 임시 완료 화면이며, 마력숲은 문구를 주입한다.
     /// 흰 화면은 대사보다 아래(GameHud 캔버스 아래), 완료 화면은 모든 HUD 위에 그린다. 문구는 실행 중에 채운다.
     /// </summary>
     [DisallowMultipleComponent]
@@ -48,13 +48,21 @@ namespace AlicesLastHope.UI
             if (whiteGroup != null) whiteGroup.alpha = Mathf.Clamp01(alpha);
         }
 
-        public void ShowCompletion()
+        /// <summary>기본 문구(거인의 방 임시 완료 화면, 마력숲 로드 실패 대체 경로 D10)로 보인다.</summary>
+        public void ShowCompletion() => ShowCompletion(TitleText, BodyText, PromptText);
+
+        /// <summary>주입한 문구로 보인다(Step 11 마력숲 프로토타입 완료 화면 D9). null 항목은 기본 문구를 쓴다.</summary>
+        public void ShowCompletion(string title, string body, string prompt)
         {
-            if (titleText != null) titleText.text = TitleText;
-            if (bodyText != null) bodyText.text = BodyText;
-            if (promptText != null) promptText.text = PromptText;
+            LastPrompt = prompt ?? PromptText;
+            if (titleText != null) titleText.text = title ?? TitleText;
+            if (bodyText != null) bodyText.text = body ?? BodyText;
+            if (promptText != null) promptText.text = LastPrompt;
             if (completionGroup != null) completionGroup.alpha = 1f;
         }
+
+        /// <summary>마지막으로 보인 안내 문구(불러오기 실패 뒤 되돌릴 때 쓴다).</summary>
+        public string LastPrompt { get; private set; } = PromptText;
 
         public void ShowLoading()
         {
