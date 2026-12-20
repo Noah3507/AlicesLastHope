@@ -185,9 +185,9 @@ namespace AlicesLastHope.Tests.EditMode
             ("doorSmall", "C0-GR-DOOR-SMALL", new[] { "문이 잠겨 있어…" }),
             ("afterDoors", "C0-GR-AFTERDOORS", new[] { "다른 방법을 찾아보자.", "이 방에는 온통 커다란 것들뿐인걸? 나만 빼고 말이야!", "우선, 높은 곳에 올라가서 둘러봐야 할 것 같아." }),
             ("tableNoRuler", "C0-GR-TABLE-NORULER", new[] { "기다란 무언가가 있어야 건널 수 있을 것 같아…", "다리로 쓸 만한 것을 찾아보자." }),
-            ("tableNoRulerSeen", "C0-GR-TABLE-NORULER-SEEN", new[] { "너무 멀어서 건널 수가 없네… 어떡하지…", "이! 아까 책상 위에 있던 그 자를 이용하면…" }),
+            ("tableNoRulerSeen", "C0-GR-TABLE-NORULER-SEEN", new[] { "너무 멀어서 건널 수가 없네… 어떡하지…", "아! 아까 책상 위에 있던 그 자를 이용하면…" }),
             ("tableRuler", "C0-GR-TABLE-RULER", new[] { "아까 챙긴 자로 건널 수 있을 것 같아." }),
-            ("tableRulerFirst", "C0-GR-TABLE-RULER-FIRST", new[] { "너무 멀어서 건널 수가 없네… 어떡하지…", "이! 아까 챙겼던 자를 이용하면…?", "아까 챙긴 자로 건널 수 있을 것 같아." }),
+            ("tableRulerFirst", "C0-GR-TABLE-RULER-FIRST", new[] { "너무 멀어서 건널 수가 없네… 어떡하지…", "아! 아까 챙겼던 자를 이용하면…?", "아까 챙긴 자로 건널 수 있을 것 같아." }),
             ("tableRulerLate", "C0-GR-TABLE-RULER-LATE", new[] { "휴, 미리 챙겨 놓을걸!", "아까 챙긴 자로 건널 수 있을 것 같아." }),
             ("desk", "C0-GR-DESK", new[] { "여기에 있으려나…" }),
             ("deskKey", "C0-GR-DESK-KEY", new[] { "열쇠 같은 게 여기에 있으려나…" }),
@@ -199,7 +199,7 @@ namespace AlicesLastHope.Tests.EditMode
             ("despairCry", "C0-GR-DESPAIR-CRY", new[] { "어떡해…" }),
             ("despairB", "C0-GR-DESPAIR-B", new[] { "후… 아니야… 나갈 방법은 있을 거야…", "배가 너무 고프네… 일단 먹을 거 뭐 없을까…" }),
             ("cookie", "C0-GR-COOKIE", new[] { "냠냠… 그래도 맛있네.", "윽… 배불러… 목도 너무 말라…" }),
-            ("potion", "C0-GR-POTION", new[] { "(꿀꺽꿀꺽) 캬아, 이제 살 것 같아!", "이제 다시 나갈 방법을 찾ㅇ… 어?" }),
+            ("potion", "C0-GR-POTION", new[] { "(꿀꺽꿀꺽) 캬아, 이제 살 것 같아!", "이제 다시 나갈 방법을 찾… 어?" }),
             ("floodA", "C0-GR-FLOOD-A", new[] { "내 눈이 왜 이러지? 너무 따가워! 으앙!" }),
             ("floodB", "C0-GR-FLOOD-B", new[] { "으… 드디어 눈물이 멈췄어…", "뭐야… 내가 울어서 방이 잠긴 거야…?", "도대체 얼마나 운 거야…" }),
             ("floodC", "C0-GR-FLOOD-C", new[] { "어라…? 닫혀 있던 문이 열렸어!", "어떻게 보면 다행인 걸까…?" }),
@@ -362,6 +362,56 @@ namespace AlicesLastHope.Tests.EditMode
                 Assert.That(worldMax, Is.GreaterThan(0.1f).And.LessThanOrEqualTo(0.3f), "moved onto the door face within the 0.3 m validation limit (world)");
             }
             finally { EditorSceneManager.CloseScene(scene, true); }
+        }
+
+        /// <summary>
+        /// 7-2 사용자 검수 교정 회귀 방지: 모든 대사·UI 문구에 떠돌이 자모(예: '찾ㅇ…'), 겹친 띄어쓰기, 앞뒤 공백, 교정 전 문구가 없다.
+        /// 예외는 승인된 오프닝 첫 대사의 메아리 자모(DD-072, OP-01)와 같은 문구의 개발용 견본뿐이다.
+        /// </summary>
+        [Test]
+        public void AllDisplayTexts_NoStrayJamo_NoDoubleSpaces_CorrectedLinesStay()
+        {
+            var texts = new List<(string where, string text)>();
+            foreach (var guid in AssetDatabase.FindAssets("t:DialogueSequence", new[] { "Assets/_Game/Data" }))
+            {
+                var path = AssetDatabase.GUIDToAssetPath(guid);
+                var seq = AssetDatabase.LoadAssetAtPath<DialogueSequence>(path);
+                if (seq == null || seq.lines == null) continue;
+                for (int i = 0; i < seq.lines.Count; i++)
+                {
+                    // 승인된 메아리 자모: 오프닝 첫 대사와 같은 문구를 쓰는 개발용 대사창 견본(DialogueUiBuilder)만.
+                    bool approvedEcho = i == 0 && (path.EndsWith("/Chapter0_Opening.asset") || seq.sequenceId == "DEV-C0-OP-SAMPLE");
+                    texts.Add(($"{seq.sequenceId}[{i}]{(approvedEcho ? "*" : "")}", seq.lines[i].displayText));
+                    texts.Add(($"{seq.sequenceId}[{i}] speaker", seq.lines[i].speakerDisplayName));
+                }
+            }
+            foreach (var kv in Chapter0ObjectiveTexts.All) texts.Add((kv.Key, kv.Value));
+            foreach (var (k, v) in new[]
+            {
+                ("RulerNotice", GiantRoomFlow.RulerNotice), ("TeaspoonNotice", GiantRoomFlow.TeaspoonNotice),
+                ("TutorialOpenHint", GiantRoomFlow.TutorialOpenHint), ("TutorialInfoHint", GiantRoomFlow.TutorialInfoHint), ("TutorialCloseHint", GiantRoomFlow.TutorialCloseHint),
+                ("RecallHint", Chapter0ObjectiveTexts.RecallHint), ("InventoryTitle", InventoryView.TitleText), ("InventoryEmpty", InventoryView.EmptyText),
+                ("Loading", StageLoadingIndicator.Text), ("CompletionTitle", StageCompletionView.TitleText), ("CompletionBody", StageCompletionView.BodyText),
+                ("CompletionPrompt", StageCompletionView.PromptText), ("CompletionLoading", StageCompletionView.LoadingText),
+            }) texts.Add((k, v));
+            foreach (var item in new[] { GiantRoomDataBuilder.LoadRuler(), GiantRoomDataBuilder.LoadTeaspoon() })
+            {
+                Assert.That(item, Is.Not.Null);
+                texts.Add((item.id + " name", item.displayName));
+                texts.Add((item.id + " description", item.description));
+            }
+
+            var problems = new List<string>();
+            foreach (var (where, text) in texts)
+            {
+                if (string.IsNullOrEmpty(text)) continue;
+                if (!where.Contains("*") && text.Any(c => c >= '\u3131' && c <= '\u318E')) problems.Add($"{where}: stray jamo in '{text}'");
+                if (text.Contains("  ")) problems.Add($"{where}: double space in '{text}'");
+                if (text != text.Trim()) problems.Add($"{where}: leading/trailing space in '{text}'");
+                if (text.Contains("이! 아까") || text.Contains("이!! 아까")) problems.Add($"{where}: uncorrected '이!' in '{text}'");
+            }
+            Assert.That(problems, Is.Empty, string.Join("\n", problems));
+            Assert.That(texts.Count, Is.GreaterThan(100), "scanned every dialogue line and UI string");
         }
     }
 }

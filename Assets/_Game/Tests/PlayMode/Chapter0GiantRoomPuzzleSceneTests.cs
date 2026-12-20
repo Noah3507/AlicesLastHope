@@ -607,6 +607,493 @@ namespace AlicesLastHope.Tests.PlayMode
 
         // ------------------------------------------------------------------ 스테이지 로드: 우선순위·"불러오는 중…"
 
+        // ------------------------------------------------------------------ 7-2 사용자 검수 수정 확인
+
+        /// <summary>
+        /// 큰 문: 문에 바짝 붙어(가운데·왼쪽·오른쪽 가장자리) 문을 보면 안내가 뜬다. 등지면, 멀면, 가운데 가림막이 있으면 뜨지 않는다.
+        /// 다른 대상(작은 문 등)은 기존 바라보는 지점 하나 그대로다.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator BigDoor_PromptPressedAgainst_CenterAndEdges_NotFacingAway_NotFar_NotThroughOccluder()
+        {
+            yield return LoadGiantRoom();
+            var door = flow.InteractionTargets.bigDoor;
+            Assert.That(door.LookPointCount, Is.EqualTo(7), "big door: main + 6 face look points");
+            foreach (var other in new[] { flow.InteractionTargets.smallDoor, flow.InteractionTargets.ruler, flow.InteractionTargets.bridge, flow.InteractionTargets.cookie, flow.InteractionTargets.potion, flow.InteractionTargets.teaspoon, flow.InteractionTargets.teacup })
+                Assert.That(other.LookPointCount, Is.EqualTo(1), other.name + " keeps its single look point");
+            Assert.That(door.RequireLineOfSight && door.RequireCameraAim, Is.True, "line of sight and aim checks stay on");
+            Assert.That(flow.InteractionTargets.smallDoor.ApproachRadius, Is.EqualTo(3f), "small door radius unchanged");
+
+            float faceZ = door.GetLookPoint(0).z;
+            float minX = float.MaxValue, maxX = float.MinValue;
+            for (int i = 0; i < door.LookPointCount; i++) { minX = Mathf.Min(minX, door.GetLookPoint(i).x); maxX = Mathf.Max(maxX, door.GetLookPoint(i).x); }
+            var cc = player.GetComponent<CharacterController>();
+            float radius = cc.radius * player.transform.lossyScale.x;
+            float floorY = door.ApproachCenter.y;
+
+            IEnumerator Check(Vector3 feet, float yaw, bool expect, string what)
+            {
+                Teleport(feet, yaw);
+                yield return Frames(6);
+                Assert.That(interactor.DisplayedTarget == door, Is.EqualTo(expect), $"{what}: feet {feet:F2} {Explain(door)} {Diag()}");
+            }
+
+            float face = YawTo(Vector3.zero, Vector3.back);
+            // 바라보는 지점이 문·문틀 콜라이더 안에 묻혀 있으면 가까이서 가시선이 막힌다.
+            for (int i = 0; i < door.LookPointCount; i++)
+                Assert.That(Physics.CheckSphere(door.GetLookPoint(i), 0.02f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore), Is.False, $"look point {i} {door.GetLookPoint(i):F2} is not inside a collider");
+
+            // 실제 문짝 가장자리(렌더러 경계)에서 몸이 문짝 안에 들어가는 x, 그리고 충돌로 막힐 때까지 문으로 밀어 붙인 위치
+            var leaf = GameObject.Find("Door_Main_Leaf");
+            Assert.That(leaf, Is.Not.Null, "Door_Main_Leaf in the scene");
+            var leafBounds = leaf.GetComponentInChildren<Renderer>().bounds;
+            IEnumerator PressAgainst(float x, string name)
+            {
+                Teleport(new Vector3(x, floorY, faceZ + 1.5f), face);
+                yield return Frames(2);
+                float lastZ = float.MaxValue;
+                for (int i = 0; i < 120 && lastZ - player.transform.position.z > 0.0005f; i++)
+                {
+                    lastZ = player.transform.position.z;
+                    cc.Move(Vector3.back * 0.05f);
+                }
+                Physics.SyncTransforms();
+                float z = player.transform.position.z;
+                Assert.That(z, Is.LessThan(faceZ + radius + 0.35f), $"{name}: pushed up against the door (z {z:F3}, face {faceZ:F3})");
+                Assert.That(z, Is.GreaterThan(leafBounds.min.z), $"{name}: blocked by the door, not through it");
+                camCtl.SnapBehind(face);
+                yield return Frames(6);
+                Assert.That(interactor.DisplayedTarget == door, Is.True, $"{name}: prompt while touching the door at x {x:F2}, z {z:F3} {Explain(door)} {Diag()}");
+            }
+            foreach (var (x, name) in new[] { (leafBounds.center.x, "center"), (leafBounds.min.x + radius + 0.05f, "left leaf edge"), (leafBounds.max.x - radius - 0.05f, "right leaf edge") })
+                yield return PressAgainst(x, "pressed against door, " + name);
+
+            // 작은 문 앞에서는 작은 문이 안내된다(큰 문 영역이 넓어져도 경쟁에서 이기지 않음)
+            var small = flow.InteractionTargets.smallDoor;
+            Vector3 smallFeet = new Vector3(small.LookPoint.x, floorY, small.LookPoint.z + 1.6f);
+            Teleport(smallFeet, YawTo(smallFeet, small.LookPoint));
+            yield return Frames(6);
+            Assert.That(interactor.DisplayedTarget, Is.EqualTo(small), $"small door wins in front of the small door {Explain(small)} {Diag()}");
+
+            yield return Check(new Vector3((minX + maxX) * 0.5f, floorY, faceZ + 2.5f), face, true, "normal approach");
+            // 등지기: 공통 규칙(DD-061·063)은 플레이어 뒤 0.5m까지의 대상을 허용하므로, 문에 등을 바짝 댄 경우(문 면이 약 0.3m 뒤)는 모든 대상과 같이 표시될 수 있다.
+            // 그 허용 범위를 넘는 거리에서 등지면 표시되지 않아야 한다.
+            yield return Check(new Vector3((minX + maxX) * 0.5f, floorY, faceZ + radius + 1.0f), YawTo(Vector3.zero, Vector3.forward), false, "facing away from the door (beyond the shared 0.5 m behind tolerance)");
+            yield return Check(new Vector3((minX + maxX) * 0.5f, floorY, faceZ + 7f), face, false, "too far in front");
+            yield return Check(new Vector3(maxX + 5.5f, floorY, faceZ + 1.2f), YawTo(new Vector3(maxX + 5.5f, 0f, 0f), new Vector3((minX + maxX) * 0.5f, 0f, -1f)), false, "too far to the side");
+
+            var wall = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            try
+            {
+                wall.name = "Test_Occluder";
+                wall.GetComponent<Renderer>().enabled = false;
+                wall.transform.position = new Vector3((minX + maxX) * 0.5f, floorY + 6f, faceZ + 1.4f);
+                wall.transform.localScale = new Vector3(14f, 12f, 0.2f);
+                Physics.SyncTransforms();
+                yield return Check(new Vector3((minX + maxX) * 0.5f, floorY, faceZ + 3f), face, false, "solid wall between player and door");
+            }
+            finally { UnityEngine.Object.Destroy(wall); }
+            yield return null;
+            yield return Check(new Vector3((minX + maxX) * 0.5f, floorY, faceZ + 3f), face, true, "same spot without the wall");
+
+            // 실제 F 입력으로 조사 확정까지
+            yield return PressAgainst(leafBounds.min.x + radius + 0.05f, "edge before F");
+            int before = door.SuccessCount;
+            yield return Tap(Key.F);
+            yield return WaitUntil(() => door.SuccessCount > before, 3f, "F accepted at the door edge");
+            yield return WaitUntil(() => flow.Progress.BigDoor, 10f, "big door checked from the edge");
+        }
+
+        /// <summary>등록된 모든 목표 문구가 양피지 안전 영역(밀랍 봉인·오른쪽 장식 안쪽, 안쪽 테두리선 안)에 들어가고 다시 확인 안내와 겹치지 않는다.</summary>
+        [UnityTest]
+        public IEnumerator ObjectiveTexts_All_FitParchmentSafeArea_NoHintOverlap_ShortOnesUnchanged()
+        {
+            yield return LoadGiantRoom();
+            var view = hud.ObjectiveView;
+            var title = view.TitleLabel;
+            var hint = view.HintLabel;
+            var parchment = (RectTransform)title.rectTransform.parent;
+            string original = view.Text;
+            view.SetHint(Chapter0ObjectiveTexts.RecallHint); // 안내 문구가 채워진 상태에서 겹침을 본다
+            var baseSize = title.rectTransform.sizeDelta;
+            float baseFont = title.fontSize;
+            var baseHint = hint.rectTransform.anchoredPosition;
+            int checkedCount = 0, twoLines = 0;
+            var report = new List<string>();
+            try
+            {
+                foreach (var kv in Chapter0ObjectiveTexts.All.Concat(new[] { new KeyValuePair<string, string>("test.long", "목표: 아주 길게 늘어난 시험용 목표 문구가 양피지 안에서 두 줄로 나뉘는지 확인하자") }))
+                {
+                    view.SetText(kv.Value);
+                    yield return null;
+                    Assert.That(view.Text, Is.EqualTo(kv.Value), "logical text unchanged");
+                    var t = InkIn(parchment, title);
+                    var h = InkIn(parchment, hint);
+                    var r = parchment.rect;
+                    var safe = Rect.MinMaxRect(r.xMin + ObjectiveSafeLeft, r.yMax - ObjectiveFrameBottom, r.xMin + ObjectiveSafeRight, r.yMax - ObjectiveFrameTop);
+                    report.Add($"{kv.Key} layout={view.Layout} font={title.fontSize} title={t} hint={h}");
+                    Assert.That(t.xMin >= safe.xMin && t.xMax <= safe.xMax, Is.True, $"{kv.Key} '{kv.Value}' stays between seal and right ornament: {t} vs {safe}");
+                    Assert.That(t.yMin >= safe.yMin && t.yMax <= safe.yMax, Is.True, $"{kv.Key} title inside inner frame: {t} vs {safe}");
+                    Assert.That(h.yMin >= safe.yMin && h.yMax <= safe.yMax && h.xMin >= safe.xMin && h.xMax <= safe.xMax, Is.True, $"{kv.Key} hint inside inner frame: {h}");
+                    Assert.That(t.yMin, Is.GreaterThanOrEqualTo(h.yMax), $"{kv.Key} title does not overlap the recall hint");
+                    Assert.That(title.fontSize, Is.GreaterThanOrEqualTo(24f), kv.Key + " readable size");
+                    Assert.That(title.isTextTruncated, Is.False, kv.Key + " not truncated");
+                    if (view.Layout == ObjectiveView.TitleLayout.SingleLine)
+                    {
+                        Assert.That(title.fontSize, Is.EqualTo(baseFont), kv.Key + " short text keeps the approved size");
+                        Assert.That(hint.rectTransform.anchoredPosition, Is.EqualTo(baseHint), kv.Key + " hint stays");
+                    }
+                    if (view.Layout == ObjectiveView.TitleLayout.TwoLines) { twoLines++; Assert.That(title.textInfo.lineCount, Is.EqualTo(2), kv.Key + " two lines"); }
+                    checkedCount++;
+                }
+            }
+            finally { view.SetText(original); }
+            Debug.Log("[ObjectiveFit] " + string.Join("\n", report));
+            Assert.That(checkedCount, Is.GreaterThanOrEqualTo(10));
+            Assert.That(twoLines, Is.GreaterThanOrEqualTo(1), "the long test text uses two lines");
+            yield return null;
+            Assert.That(title.fontSize, Is.EqualTo(baseFont));
+            Assert.That(title.rectTransform.sizeDelta.y, Is.EqualTo(baseSize.y));
+        }
+
+        /// <summary>인벤토리: 접이식 자·티스푼 설명이 말줄임 없이 여러 줄로 다 보이고 패널 안에 있다. 두 아이템을 함께 가져도 행 영역 안이다.</summary>
+        [UnityTest]
+        public IEnumerator Inventory_Descriptions_Wrap_FullyVisible_InsidePanel()
+        {
+            yield return LoadGiantRoom();
+            var ic = flow.InventoryController;
+            Assert.That(flow.DevAdvanceTo(GiantRoomFlow.DevStage.Bridge), Is.True);
+            yield return Tap(Key.I);
+            yield return WaitUntil(() => ic.IsOpen, 2f, "open (ruler)");
+            yield return null;
+            AssertRowsReadable(ic.View, 1);
+            yield return Tap(Key.I);
+            yield return WaitUntil(() => !ic.IsOpen, 2f, "close");
+
+            Assert.That(flow.DevAdvanceTo(GiantRoomFlow.DevStage.Teacup), Is.True);
+            yield return null;
+            yield return Tap(Key.I);
+            yield return WaitUntil(() => ic.IsOpen, 2f, "open (teaspoon)");
+            yield return null;
+            AssertRowsReadable(ic.View, 1);
+            yield return Tap(Key.Escape);
+            yield return WaitUntil(() => !ic.IsOpen, 2f, "ESC close");
+
+            // 두 아이템을 함께 가진 경우(현재 흐름에는 없지만 행 배치 한계 확인)
+            flow.PlayerInventory.Add(flow.RulerItem);
+            yield return Tap(Key.I);
+            yield return WaitUntil(() => ic.IsOpen, 2f, "open (both)");
+            yield return null;
+            AssertRowsReadable(ic.View, 2);
+            yield return Tap(Key.I);
+            yield return WaitUntil(() => !ic.IsOpen, 2f, "close");
+        }
+
+        static void AssertRowsReadable(InventoryView view, int expectedRows)
+        {
+            Canvas.ForceUpdateCanvases();
+            var panel = view.Panel;
+            var rows = view.Rows.Where(r => r.gameObject.activeSelf).ToList();
+            Assert.That(rows.Count, Is.EqualTo(expectedRows));
+            var p = panel.rect;
+            Rect prev = default;
+            for (int i = 0; i < rows.Count; i++)
+            {
+                var row = rows[i];
+                var desc = row.DescriptionLabel;
+                desc.ForceMeshUpdate();
+                Assert.That(desc.text.Replace('\n', ' '), Is.EqualTo(row.Item.description), "full description bound (line breaks only at spaces)");
+                Assert.That(desc.textInfo.lineCount, Is.EqualTo(desc.text.Split('\n').Length), row.Item.id + " no automatic break inside a word");
+                Assert.That(desc.isTextTruncated, Is.False, $"{row.Item.id} description not truncated ({desc.textInfo.lineCount} lines)");
+                Assert.That(desc.textInfo.characterCount, Is.EqualTo(desc.text.Length), row.Item.id + " every character laid out");
+                Assert.That(desc.text.Split('\n').All(l => l.Length > 0 && !l.StartsWith(" ")), Is.True, row.Item.id + " clean lines: " + desc.text);
+                Assert.That(desc.textInfo.lineCount, Is.GreaterThanOrEqualTo(2), row.Item.id + " wraps onto more lines");
+                var d = BoundsIn(panel, desc);
+                var n = BoundsIn(panel, row.NameLabel);
+                var rr = RectIn(panel, (RectTransform)row.transform);
+                Assert.That(p.Contains(d.min) && p.Contains(d.max), Is.True, $"{row.Item.id} description inside panel: {d} vs {p}");
+                Assert.That(d.yMin >= rr.yMin - 0.5f && d.yMax <= rr.yMax + 0.5f, Is.True, $"{row.Item.id} description inside its row: {d} vs {rr}");
+                Assert.That(n.yMin, Is.GreaterThanOrEqualTo(d.yMax), row.Item.id + " name above description");
+                if (i > 0) Assert.That(rr.yMax, Is.LessThanOrEqualTo(prev.yMin + 0.5f), "rows do not overlap");
+                prev = rr;
+            }
+        }
+
+        const float ObjectiveSafeLeft = 80f, ObjectiveSafeRight = 605f, ObjectiveFrameTop = 21f, ObjectiveFrameBottom = 144f;
+
+        static Rect BoundsIn(RectTransform space, TMPro.TMP_Text t)
+        {
+            t.ForceMeshUpdate();
+            var b = t.textBounds;
+            var a = space.InverseTransformPoint(t.transform.TransformPoint(b.min));
+            var c = space.InverseTransformPoint(t.transform.TransformPoint(b.max));
+            return Rect.MinMaxRect(Mathf.Min(a.x, c.x), Mathf.Min(a.y, c.y), Mathf.Max(a.x, c.x), Mathf.Max(a.y, c.y));
+        }
+
+        /// <summary>보이는 글자 잉크 영역(글리프 크기 기준, 셰이더 여백 제외)을 space 좌표로.</summary>
+        static Rect InkIn(RectTransform space, TMPro.TMP_Text t)
+        {
+            t.ForceMeshUpdate();
+            var info = t.textInfo;
+            float xMin = float.MaxValue, yMin = float.MaxValue, xMax = float.MinValue, yMax = float.MinValue;
+            for (int i = 0; i < info.characterCount; i++)
+            {
+                var ch = info.characterInfo[i];
+                if (!ch.isVisible || ch.textElement == null) continue;
+                var m = ch.textElement.glyph.metrics;
+                float left = ch.origin + m.horizontalBearingX * ch.scale;
+                float top = ch.baseLine + m.horizontalBearingY * ch.scale;
+                foreach (var p in new[] { new Vector3(left, top - m.height * ch.scale), new Vector3(left + m.width * ch.scale, top) })
+                {
+                    var q = space.InverseTransformPoint(t.transform.TransformPoint(p));
+                    xMin = Mathf.Min(xMin, q.x); xMax = Mathf.Max(xMax, q.x); yMin = Mathf.Min(yMin, q.y); yMax = Mathf.Max(yMax, q.y);
+                }
+            }
+            return xMin > xMax ? default : Rect.MinMaxRect(xMin, yMin, xMax, yMax);
+        }
+
+        static Rect RectIn(RectTransform space, RectTransform rt)
+        {
+            var corners = new Vector3[4];
+            rt.GetWorldCorners(corners);
+            var a = space.InverseTransformPoint(corners[0]);
+            var c = space.InverseTransformPoint(corners[2]);
+            return Rect.MinMaxRect(Mathf.Min(a.x, c.x), Mathf.Min(a.y, c.y), Mathf.Max(a.x, c.x), Mathf.Max(a.y, c.y));
+        }
+
+        /// <summary>
+        /// 침수 뒤 원형 탁자 투명벽: 그대로 켜져 있고(24개, 고리가 닫혀 있음) 물에 빠지면(개발용 순간 이동) 탁자 위 안전 지점으로 복구되며 진행·인벤토리가 유지된다.
+        /// 사용자 검수에서는 벽 때문에 직접 떨어질 수 없어 '해당 없음'으로 분류된 항목을 자동 테스트로 확인한다.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator Flood_TableWallsKept_WaterFallRecovers_ProgressAndInventoryKept()
+        {
+            yield return LoadGiantRoom();
+            Assert.That(flow.DevAdvanceTo(GiantRoomFlow.DevStage.Teaspoon), Is.True);
+            yield return Frames(3);
+            var walls = GameObject.Find("GiantRoom/FloodedState/InvisibleWalls_RoundTable_Flooded");
+            Assert.That(walls, Is.Not.Null);
+            Assert.That(walls.activeInHierarchy, Is.True, "flooded table walls on after the flood");
+            var cols = walls.GetComponentsInChildren<BoxCollider>();
+            Assert.That(cols.Length, Is.EqualTo(24));
+            Vector3 center = Vector3.zero;
+            foreach (var c in cols) { Assert.That(c.enabled && !c.isTrigger, Is.True, c.name); center += c.bounds.center; }
+            center /= cols.Length;
+            var ordered = cols.OrderBy(c => Mathf.Atan2(c.bounds.center.z - center.z, c.bounds.center.x - center.x)).ToList();
+            for (int i = 0; i < ordered.Count; i++)
+            {
+                var a = ordered[i];
+                var b = ordered[(i + 1) % ordered.Count];
+                float gap = Vector3.Distance(Flat(a.transform.position), Flat(b.transform.position));
+                Assert.That(gap, Is.LessThan(a.size.x * a.transform.lossyScale.x + 0.05f), $"no gap between {a.name} and {b.name}");
+            }
+            Assert.That(Flat(flow.FloodSafeSpot.position - center).magnitude, Is.LessThan(Flat(cols[0].transform.position - center).magnitude), "safe spot inside the ring");
+            Assert.That(flow.PlayerInventory.Has(flow.TeaspoonItem), Is.False);
+
+            int n = recovery.RecoveryCount;
+            foreach (var water in new[] { new Vector3(-30f, -9.5f, 33f), new Vector3(-44f, -9.5f, 45f), new Vector3(-20f, -9.5f, 20f) })
+            {
+                Teleport(water, 0f);
+                yield return WaitUntil(() => recovery.RecoveryCount > n && !recovery.IsRecovering && !gate.IsBlocked, 20f, "water recovery from " + water);
+                n = recovery.RecoveryCount;
+                var feet = player.transform.position;
+                Assert.That(feet.y, Is.GreaterThan(flow.FloodHazardY), "back above the water");
+                Assert.That(Flat(feet - center).magnitude, Is.LessThan(Flat(cols[0].transform.position - center).magnitude), "back inside the table ring");
+                Assert.That(flow.Progress.Flooded && flow.Progress.CookieEaten && !flow.Progress.TeaspoonAcquired, Is.True, "progress kept");
+                Assert.That(walls.activeInHierarchy, Is.True, "walls still on");
+                // 같은 지점 반복 복구 감지(5초 안 2회면 자동 복구 중단, 기존 설계)에 걸리지 않게 실제 플레이처럼 간격을 둔다.
+                yield return new WaitForSeconds(recovery.Settings.repeatWindow + 0.5f);
+            }
+        }
+
+        static Vector3 Flat(Vector3 v) => new Vector3(v.x, 0f, v.z);
+
+        /// <summary>
+        /// 화면비별 HUD 배치 확인과 비교 캡처(측정용, 기본 실행 제외): 목표 안내(긴 문구)와 인벤토리(설명 두 줄 이상)를 16:9·16:10·4:3·21:9·1280x720에서 렌더링해 PNG로 남기고,
+        /// 패널·목표 안내가 화면 안에 있는지 확인한다. '수정 전' 캡처는 이전 배치 값(제목 36px 한 줄·넘침 허용, 행 104/간격 112)을 그대로 재현한 것이다.
+        /// </summary>
+        [UnityTest, Explicit("captures"), Category("Measurement")]
+        public IEnumerator HudCaptures_AllAspects()
+        {
+            yield return LoadGiantRoom();
+            Assert.That(flow.DevAdvanceTo(GiantRoomFlow.DevStage.Bridge), Is.True);
+            yield return Frames(5);
+            hud.ObjectiveView.SetAlpha(1f);
+            const string longText = "목표: 자를 이용해 건널 수 있는 곳을 찾자";
+            string dir = "C:/UnityProjects/_Verification/Step7_2/shots";
+            System.IO.Directory.CreateDirectory(dir);
+            var ic = flow.InventoryController;
+            var canvases = UnityEngine.Object.FindObjectsByType<Canvas>(FindObjectsSortMode.None).Where(c => c.isRootCanvas && c.renderMode == RenderMode.ScreenSpaceOverlay).ToList();
+            var main = Camera.main;
+            var camGo = new GameObject("Test_CaptureCamera");
+            var cam = camGo.AddComponent<Camera>();
+            cam.CopyFrom(main);
+            cam.enabled = false;
+            try
+            {
+                foreach (var c in canvases) { c.renderMode = RenderMode.ScreenSpaceCamera; c.worldCamera = cam; c.planeDistance = cam.nearClipPlane + 0.05f; }
+                // '수정 전' 재현은 행 크기를 바꾸므로 맨 마지막에 한 번만 찍는다.
+                var shots = new[] { (1920, 1080, "after"), (1920, 1200, "after"), (1440, 1080, "after"), (2560, 1080, "after"), (1280, 720, "after"), (1920, 1080, "before") };
+                foreach (var (w, h, shotMode) in shots)
+                {
+                    var rt = new RenderTexture(w, h, 24, RenderTextureFormat.ARGB32);
+                    cam.targetTexture = rt;
+                    foreach (var mode in new[] { shotMode })
+                    {
+                        // 목표 안내
+                        if (ic.IsOpen) { yield return Tap(Key.I); yield return WaitUntil(() => !ic.IsOpen, 2f, "close"); }
+                        hud.ObjectiveView.SetText(longText);
+                        if (mode == "before") ReproduceOldObjective(hud.ObjectiveView);
+                        yield return Frames(3);
+                        Canvas.ForceUpdateCanvases();
+                        hud.ObjectiveView.SetAlpha(1f); // 표시 시간이 지나 흐려진 경우에도 캡처에는 보이게
+                        AssertInsideCanvas(hud.ObjectiveView.TitleLabel.rectTransform.parent as RectTransform, $"objective {w}x{h}");
+                        Save(cam, rt, $"{dir}/objective_{mode}_{w}x{h}.png");
+                        if (mode == "before") { hud.ObjectiveView.SetText(""); hud.ObjectiveView.SetText(longText); }
+                        // 인벤토리
+                        yield return Tap(Key.I);
+                        yield return WaitUntil(() => ic.IsOpen, 2f, "open");
+                        yield return Frames(2);
+                        if (mode == "before") ReproduceOldInventory(ic.View);
+                        Canvas.ForceUpdateCanvases();
+                        AssertInsideCanvas(ic.View.Panel, $"inventory {w}x{h}");
+                        Save(cam, rt, $"{dir}/inventory_{mode}_{w}x{h}.png");
+                        yield return Tap(Key.I);
+                        yield return WaitUntil(() => !ic.IsOpen, 2f, "close");
+                    }
+                    cam.targetTexture = null;
+                    rt.Release();
+                    UnityEngine.Object.Destroy(rt);
+                }
+            }
+            finally
+            {
+                foreach (var c in canvases) if (c != null) { c.renderMode = RenderMode.ScreenSpaceOverlay; c.worldCamera = null; }
+                UnityEngine.Object.Destroy(camGo);
+            }
+        }
+
+        static void ReproduceOldObjective(ObjectiveView view)
+        {
+            var t = view.TitleLabel;
+            t.text = "목표: 자를 이용해 건널 수 있는 곳을 찾자";
+            t.fontSize = 36f;
+            t.rectTransform.sizeDelta = new Vector2(520f, 48f);
+            t.textWrappingMode = TMPro.TextWrappingModes.NoWrap;
+            t.overflowMode = TMPro.TextOverflowModes.Overflow;
+        }
+
+        static void ReproduceOldInventory(InventoryView view)
+        {
+            int i = 0;
+            foreach (var row in view.Rows.Where(r => r.gameObject.activeSelf))
+            {
+                var rt = (RectTransform)row.transform;
+                rt.sizeDelta = new Vector2(rt.sizeDelta.x, 104f);
+                rt.anchoredPosition = new Vector2(rt.anchoredPosition.x, -i * 112f);
+                row.DescriptionLabel.text = row.Item.description; // 이전에는 띄어쓰기 줄바꿈 없이 그대로 넣었다
+                i++;
+            }
+        }
+
+        static void AssertInsideCanvas(RectTransform rt, string what)
+        {
+            var canvas = rt.GetComponentInParent<Canvas>().rootCanvas;
+            var space = (RectTransform)canvas.transform;
+            var r = RectIn(space, rt);
+            var c = space.rect;
+            Assert.That(r.xMin >= c.xMin - 0.5f && r.xMax <= c.xMax + 0.5f && r.yMin >= c.yMin - 0.5f && r.yMax <= c.yMax + 0.5f, Is.True, $"{what}: {r} inside canvas {c}");
+        }
+
+        static void Save(Camera cam, RenderTexture rt, string path)
+        {
+            cam.Render();
+            var prev = RenderTexture.active;
+            RenderTexture.active = rt;
+            var tex = new Texture2D(rt.width, rt.height, TextureFormat.RGB24, false);
+            tex.ReadPixels(new Rect(0, 0, rt.width, rt.height), 0, 0);
+            tex.Apply();
+            RenderTexture.active = prev;
+            System.IO.File.WriteAllBytes(path, tex.EncodeToPNG());
+            UnityEngine.Object.Destroy(tex);
+        }
+
+        // ------------------------------------------------------------------ 측정(수동 실행): 쿠키 상호작용 프레임 시간
+
+        /// <summary>
+        /// 7-2 사용자 검수 "쿠키 먹을 때 순간 렉" 재현 시도. 실제 F 입력부터 쿠키 대사가 끝날 때까지 프레임마다 실제 시간(Stopwatch)·GC 횟수를 남긴다.
+        /// 회차: 첫 회(글자 아틀라스 비움: 빌드 첫 실행처럼 새 글자 생성) → 반복 2회(아틀라스 유지). 맵 상태 재적용 비용도 따로 잰다.
+        /// 결과는 _Verification 폴더 파일로 남기고 단언은 하지 않는다(측정용, 기본 실행 제외).
+        /// </summary>
+        /// 주의: 첫 회는 에디터의 동적 글꼴 에셋(NotoSansKR SDF)의 생성 글자를 비운다. 이 글꼴 파일은 커밋 대상이 아니며(빌드 때 비움 설정) 검증 절차가 실행 뒤 원래 파일로 되돌린다.
+        /// 결과는 저장소 밖 검증 폴더(_Verification)에 쓴다.
+        [UnityTest, Explicit("measurement only"), Category("Measurement")]
+        public IEnumerator CookiePerf_Measure()
+        {
+            Time.captureDeltaTime = 0f;
+            var report = new System.Text.StringBuilder();
+            report.AppendLine($"Cookie interaction frame-time measurement {DateTime.Now:yyyy-MM-dd HH:mm} (Editor PlayMode, {Screen.width}x{Screen.height}, vSync {QualitySettings.vSyncCount}, targetFrameRate {Application.targetFrameRate})");
+            string[] runs = { "cold-glyphs", "warm-1", "warm-2" };
+            foreach (var run in runs)
+            {
+                // 첫 회는 글자 아틀라스를 비우고 씬을 불러온다(빌드 첫 실행과 같은 조건, 스테이지 시작의 글자 미리 만들기도 포함).
+                if (run == runs[0])
+                    foreach (var f in Resources.FindObjectsOfTypeAll<TMPro.TMP_FontAsset>().Where(f => f.atlasPopulationMode == TMPro.AtlasPopulationMode.Dynamic))
+                        f.ClearFontAssetData(true);
+                yield return LoadGiantRoom();
+                var pre = GlyphPrewarm.LastResult;
+                report.AppendLine($"[{run}] stage-start glyph prewarm: {pre.characters} chars, {pre.added} added, {pre.ms:F1} ms (during arrival blackout)");
+                Assert.That(flow.DevAdvanceTo(GiantRoomFlow.DevStage.Cookie), Is.True);
+                yield return Frames(30);
+                // 맵 상태 재적용 비용(같은 상태를 다시 적용: 쿠키 확정이 부르는 경로와 같다)
+                var swApply = System.Diagnostics.Stopwatch.StartNew();
+                flow.View.Apply(flow.View.Current);
+                swApply.Stop();
+                var swState = System.Diagnostics.Stopwatch.StartNew();
+                mapState.SetState(mapState.flooded, mapState.bridgePlaced);
+                swState.Stop();
+                yield return StandAt(flow.InteractionTargets.cookie);
+                yield return Frames(30);
+                var frames = new List<(int frame, double ms, int gc, string ev)>();
+                string pending = null;
+                void OnChanged(string what) => pending = (pending == null ? "" : pending + ";") + "progress:" + what;
+                flow.Progress.Changed += OnChanged;
+                int seqBefore = sequencesStarted.Count;
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                double last = 0;
+                int gc0 = GC.CollectionCount(0);
+                Press(Key.F);
+                bool released = false;
+                float cap = Time.realtimeSinceStartup + 30f;
+                while (Time.realtimeSinceStartup < cap)
+                {
+                    yield return null;
+                    if (!released) { Release(Key.F); released = true; }
+                    double now = sw.Elapsed.TotalMilliseconds;
+                    if (sequencesStarted.Count > seqBefore) { pending = (pending == null ? "" : pending + ";") + "line:" + sequencesStarted[sequencesStarted.Count - 1]; seqBefore = sequencesStarted.Count; }
+                    frames.Add((Time.frameCount, now - last, GC.CollectionCount(0) - gc0, pending));
+                    pending = null;
+                    last = now;
+                    if (flow.Progress.CookieEaten && Idle && frames.Count > 10) break;
+                }
+                flow.Progress.Changed -= OnChanged;
+                var ordered = frames.Select(f => f.ms).OrderBy(x => x).ToList();
+                double p50 = ordered[ordered.Count / 2], p95 = ordered[(int)(ordered.Count * 0.95)];
+                var worst = frames.OrderByDescending(f => f.ms).Take(5).ToList();
+                report.AppendLine($"[{run}] frames {frames.Count}, total {sw.Elapsed.TotalMilliseconds:F0} ms, median {p50:F1} ms, p95 {p95:F1} ms, max {ordered[ordered.Count - 1]:F1} ms, >50ms frames {frames.Count(f => f.ms > 50)}, gen0 GCs {frames[frames.Count - 1].gc}; view.Apply(same) {swApply.Elapsed.TotalMilliseconds:F2} ms, GiantRoomState.SetState(same) {swState.Elapsed.TotalMilliseconds:F2} ms");
+                foreach (var w in worst)
+                {
+                    int i = frames.FindIndex(f => f.frame == w.frame);
+                    string near = string.Join(" ", frames.Skip(Math.Max(0, i - 2)).Take(3).Where(f => f.ev != null).Select(f => $"[{f.frame}:{f.ev}]"));
+                    report.AppendLine($"    worst frame {w.frame} (#{i}) {w.ms:F1} ms; events at/before: {near}");
+                }
+                foreach (var f in frames.Where(f => f.ev != null)) report.AppendLine($"    event frame {f.frame}: {f.ms:F1} ms {f.ev}");
+            }
+            System.IO.Directory.CreateDirectory("C:/UnityProjects/_Verification/Step7_2/perf");
+            System.IO.File.WriteAllText($"C:/UnityProjects/_Verification/Step7_2/perf/cookie_{DateTime.Now:HHmmss}.txt", report.ToString());
+            Debug.Log(report.ToString());
+        }
+
         [UnityTest]
         public IEnumerator StageLoad_RaisesPriority_RestoresIt_ShowsLoadingNoticeOnlyWhileLoading()
         {
