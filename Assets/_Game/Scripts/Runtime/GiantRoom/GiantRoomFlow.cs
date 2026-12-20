@@ -99,8 +99,22 @@ namespace AlicesLastHope.GiantRoom
         [Tooltip("티컵 안에서 발 위치(컵 중심 기준 높이).")]
         [SerializeField] float teacupFeetOffset = -0.25f;
 
+        [Header("절망 연출 재시도 [임시, 7-3 기술 부채 정리]")]
+        [Tooltip("절망 연출이 확정 전에 실패하면 이 시간 뒤에 다시 시도한다(구역 안에서 매 프레임 재시작 방지).")]
+        [SerializeField, Min(0f)] float despairRetryCooldownSeconds = 2f;
+        [Tooltip("확정 전 실패가 이 횟수에 이르면 연출 없이 절망 완료를 확정해 쿠키 진행이 막히지 않게 한다.")]
+        [SerializeField, Min(1)] int despairMaxFailures = 3;
+
         readonly Dictionary<Interactable, Func<Interactable, bool>> handlers = new();
         int lastZoneCheckFrame = -1;
+        float despairRetryAt = float.NegativeInfinity;
+
+        /// <summary>절망 연출의 연속 확정 전 실패 횟수(진단·테스트).</summary>
+        public int DespairFailures { get; private set; }
+        /// <summary>실패 한도로 연출 없이 절망 완료를 확정했는지(진단).</summary>
+        public bool DespairCommittedByFailsafe { get; private set; }
+        public float DespairRetryCooldownSeconds { get => despairRetryCooldownSeconds; set => despairRetryCooldownSeconds = Mathf.Max(0f, value); }
+        public int DespairMaxFailures { get => despairMaxFailures; set => despairMaxFailures = Mathf.Max(1, value); }
 
         public GiantRoomProgress Progress { get; } = new();
         public GiantRoomDialogues Dialogues => dialogues;
@@ -288,7 +302,7 @@ namespace AlicesLastHope.GiantRoom
             var p = Progress;
             Vector3 probe = player.transform.position + Vector3.up * 0.5f;
 
-            if (p.WantsDespair && Inside(zones.bridgeCrossed, probe))
+            if (p.WantsDespair && Time.unscaledTime >= despairRetryAt && Inside(zones.bridgeCrossed, probe))
             {
                 TryRun(BuildDespairScript());
                 return;
@@ -395,6 +409,29 @@ namespace AlicesLastHope.GiantRoom
         }
 
         public void CommitDespair() => Progress.MarkDespairDone();
+
+        /// <summary>
+        /// 확정 전 실패는 진행 상태를 바꾸지 않으므로 구역 안에 있으면 다음 프레임에 바로 다시 시작됐다(7-3 확인).
+        /// 실패가 반복되면 쿠키(절망 완료 조건)로 넘어갈 수 없으므로, 재시도 간격을 두고 한도에 이르면 연출 없이 확정한다.
+        /// 확정 뒤 실패는 이미 절망 완료라 다시 실행되지 않는다.
+        /// </summary>
+        void OnDespairFinished(CutsceneResult result)
+        {
+            if (result == CutsceneResult.Completed || Progress.DespairDone)
+            {
+                DespairFailures = 0;
+                return;
+            }
+            // 확정 전 실패, 또는 확정 단계에서 실패해 절망 완료가 기록되지 않은 경우(교차 검수 지적)
+            DespairFailures++;
+            despairRetryAt = Time.unscaledTime + despairRetryCooldownSeconds;
+            if (DespairFailures < despairMaxFailures || Progress.DespairDone) return;
+            Debug.LogWarning($"[GiantRoomFlow] despair cutscene failed before commit {DespairFailures} times; committing despair without the cutscene so progress is not blocked.", this);
+            DespairCommittedByFailsafe = true;
+            CommitDespair();
+            ApplyView();
+            SyncObjective();
+        }
 
         public void CommitCookie()
         {
@@ -514,6 +551,7 @@ namespace AlicesLastHope.GiantRoom
             s.Add(CutsceneStep.Commit("despair done", CommitDespair));
             s.Add(CutsceneStep.FadeIn(despairFadeSeconds));
             s.Add(CutsceneStep.Dialogue(dialogues.despairB));
+            s.Finished = OnDespairFinished;
             return s;
         }
 
