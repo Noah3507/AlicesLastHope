@@ -22,6 +22,10 @@ namespace AlicesLastHope.Editor
         const string TempPlayerRoot = "TEMP_ThirdPersonPlayer";
         const string WakeMarkerName = "trig_spawn_alice_wake";
         const string RabbitHoleSpotName = "RabbitHole_Spot";
+        /// <summary>흰토끼 아트 패키지(Step 13-1, DD-124). 모델 프리팹은 마력숲 NPC도 같이 쓴다.</summary>
+        public const string WhiteRabbitPrefabPath = "Assets/Alice project/2. Characters/RBT_WhiteRabbit/RBT_WhiteRabbit.prefab";
+        public const string RabbitChasePathPrefabPath = "Assets/Alice project/2. Characters/RBT_WhiteRabbit/ChasePath/RBT_ChasePath.prefab";
+        public const string RabbitChaseName = "RBT_ChasePath";
         /// <summary>숲 어둠 효과 볼륨(아트 원본, 6단계 숲 진입 판정 기준). 수정하지 않는다.</summary>
         public const string ForestVolumeName = "Forest_DarkVolume";
         /// <summary>토끼굴 상호작용 대상 오브젝트(GameFlow 아래 새로 만든다. 아트 오브젝트는 수정하지 않음).</summary>
@@ -286,6 +290,10 @@ namespace AlicesLastHope.Editor
             log.AppendLine($"Forest / rabbit hole: Chapter0ForestEntryTrigger ({ForestVolumeName}, {forestVolume.GetComponents<Collider>().Length} colliders), " +
                            $"{RabbitHoleInteractionName} at {hole.position:F2} (r {RabbitHoleApproachRadius}, below {RabbitHoleHeightBelow}, above {RabbitHoleHeightAbove}), Chapter0RabbitHoleEntry linked to Chapter0Director");
 
+            // 5-7. 흰토끼 추격(Step 13-1, DD-124): 아트 패키지 경로 프리팹(26홉, 토끼 포함)을 그대로 놓고 자동 출발만 끈다.
+            //      출발은 GameFlow의 Chapter0RabbitChaseStarter가 게임플레이 시작 뒤 한 번. 진행 상태·토끼굴 상호작용은 건드리지 않는다.
+            BuildRabbitChase(scene, flow, director, player.transform, spawnPos, hole, log);
+
             // 6. 개발용 도구(커서 잠금, 챕터 0 검수 키·진단 표시). 진단 도구는 Editor·Development Build에서만 동작한다.
             var dev = new GameObject("DevTools");
             dev.AddComponent<DevCursorLock>();
@@ -358,6 +366,47 @@ namespace AlicesLastHope.Editor
             scenes.Insert(0, new EditorBuildSettingsScene(GameScenePath, true));
             EditorBuildSettings.scenes = scenes.ToArray();
             log.AppendLine("Registered " + GameScenePath + " at Build Settings index 0");
+        }
+
+        static void BuildRabbitChase(UnityEngine.SceneManagement.Scene scene, GameObject flow, Chapter0Director director, Transform player, Vector3 spawnPos, Transform hole, System.Text.StringBuilder log)
+        {
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(RabbitChasePathPrefabPath);
+            if (prefab == null) { log.AppendLine("Missing " + RabbitChasePathPrefabPath + ": no white rabbit"); return; }
+            var go = (GameObject)PrefabUtility.InstantiatePrefab(prefab, scene);
+            go.name = RabbitChaseName;
+            var chase = go.GetComponent<RabbitChasePath>();
+            if (chase == null || chase.rabbit == null) throw new System.InvalidOperationException(RabbitChasePathPrefabPath + " has no RabbitChasePath/rabbit");
+            var so = new SerializedObject(chase);
+            so.FindProperty("playOnStart").boolValue = false; // 오프닝 암전 중 출발 방지(인스턴스에서만)
+            so.FindProperty("player").objectReferenceValue = player;
+            so.ApplyModifiedPropertiesWithoutUndo();
+            // 시작 전 자세: 경로 첫 지점에 둔다(경로 Start도 같은 곳에 둔다).
+            chase.rabbit.position = chase.legs[0].start;
+            foreach (var c in go.GetComponentsInChildren<Collider>(true)) Object.DestroyImmediate(c); // 시각 대상(현재 0개)
+            var starter = flow.AddComponent<Chapter0RabbitChaseStarter>();
+            PlayerPrototypeBuilder.SetRef(starter, "director", director);
+            PlayerPrototypeBuilder.SetRef(starter, "chase", chase);
+
+            // 실측 기록: 착지점과 지면(레이캐스트) 높이 차, 시작 지점 거리.
+            Physics.SyncTransforms();
+            var leg = chase.legs[0];
+            int n = 0; float worst = 0f; string worstAt = "";
+            for (int i = 0; i < leg.hops.Count; i++)
+            {
+                var to = leg.hops[i].to;
+                if (!Physics.Raycast(to + Vector3.up * 3f, Vector3.down, out var g, 12f, Physics.DefaultRaycastLayers & ~(1 << 2), QueryTriggerInteraction.Ignore)) { log.AppendLine($"  hop {i + 1} {to:F2}: no ground"); continue; }
+                float dy = to.y - g.point.y;
+                n++;
+                if (i == leg.hops.Count - 1) { log.AppendLine($"  last hop (into the hole) {to:F2}: {dy:F2} m vs ground {g.collider.name}"); continue; }
+                if (Mathf.Abs(dy) > Mathf.Abs(worst)) { worst = dy; worstAt = $"hop {i + 1} {to:F2} ground {g.collider.name}"; }
+            }
+            var bounds = new Bounds(chase.rabbit.position, Vector3.zero);
+            foreach (var r in chase.rabbit.GetComponentsInChildren<Renderer>(true)) bounds.Encapsulate(r.bounds);
+            log.AppendLine($"  rabbit model bounds {bounds.size:F2} m (height {bounds.size.y:F2}), root scale {chase.rabbit.localScale:F2}");
+            float startDist = Vector3.Distance(new Vector3(spawnPos.x, 0, spawnPos.z), new Vector3(leg.start.x, 0, leg.start.z));
+            string endHole = hole != null ? $", end→hole {Vector3.Distance(leg.hops[leg.hops.Count - 1].to, hole.position):F2} m" : "";
+            log.AppendLine($"White rabbit: {RabbitChaseName} ({leg.hops.Count} hops, start {leg.start:F2}, {startDist:F1} m from spawn{endHole}), playOnStart off, Chapter0RabbitChaseStarter on GameFlow; " +
+                           $"landing vs ground: {n} hit, worst before the hole {worst:F2} m ({worstAt})");
         }
 
         static Transform FindInScene(UnityEngine.SceneManagement.Scene scene, string name)
