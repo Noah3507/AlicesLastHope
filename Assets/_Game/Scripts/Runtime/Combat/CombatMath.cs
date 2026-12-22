@@ -95,6 +95,19 @@ namespace AlicesLastHope.Combat
             return Vector3.Angle(forward, flat) <= halfAngle + 1e-3f;
         }
 
+        /// <summary>
+        /// 3D 원뿔 판정(Step 14 오뚝이 브레스): origin에서 point까지의 거리가 length 이하이고 axis와의 3D 각도가 halfAngle 이하면 true. 경계 포함.
+        /// 길이 0 이하·축 없음·유한하지 않은 입력은 false. 점이 원점과 겹치면 각도와 관계없이 true. 가림은 따로 본다.
+        /// </summary>
+        public static bool InCone3D(Vector3 origin, Vector3 axis, Vector3 point, float length, float halfAngle)
+        {
+            Vector3 d = point - origin;
+            float dist = d.magnitude, axisLength = axis.magnitude;
+            if (!float.IsFinite(dist) || !float.IsFinite(axisLength) || !float.IsFinite(length) || !float.IsFinite(halfAngle)) return false;
+            if (length <= 0f || axisLength < 1e-4f || dist > length + 1e-4f) return false;
+            return dist < 1e-3f || Vector3.Angle(axis, d) <= halfAngle + 1e-3f;
+        }
+
         /// <summary>넉백 방향: 공격 기준점 origin에서 대상 쪽 수평 방향. 겹치거나 기준이 없으면 대상 몸 뒤쪽.</summary>
         public static Vector3 KnockbackDirection(Vector3 origin, Vector3 target, float targetYaw, bool hasOrigin)
         {

@@ -1,0 +1,50 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f14368e18aae7cc4082f042000fc77d6, type: 3}
+  m_Name: TumblerTuning
+  m_EditorClassIdentifier: AlicesLastHope.Runtime::AlicesLastHope.Enemies.TumblerTuning
+  maxHealth: 40
+  detectRange: 10
+  loseRange: 14
+  detectHeight: 2
+  loseHeight: 3
+  hopDistance: 0.8
+  hopPeriod: 0.5
+  hopHeight: 0.3
+  hopCrouch: 0.08
+  hopLand: 0.08
+  turnSpeed: 180
+  attackStartRange: 4
+  attackLeaveMargin: 0.5
+  attackHeightMin: -1
+  attackHeightMax: 1
+  turnDoneAngle: 3
+  turnMaxTime: 1
+  windup: 0.6
+  damage: 10
+  breathDuration: 1
+  breathReach: 5
+  breathSpeed: 10
+  breathHalfAngle: 20
+  mouthForward: 0.39
+  breathOriginHeight: 0.85
+  rest: 1.5
+  hitStun: 0.4
+  deathDuration: 1
+  fadeDuration: 0.8
+  gravity: 20
+  maxFallSpeed: 20
+  minSurfaceGap: 0.05
+  shedSpeed: 1.6
+  groundProbeAhead: 0.5
+  maxStepDown: 0.45
+  fallRecoverDepth: 5

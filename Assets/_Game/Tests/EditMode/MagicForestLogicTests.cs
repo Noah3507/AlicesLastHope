@@ -193,9 +193,10 @@ namespace AlicesLastHope.Tests.EditMode
         }
 
         [Test]
-        public void EncounterPlan_Is_2_2_3_2_3_AtIncreasingFractions()
+        public void EncounterPlan_MixesBabiesAndTumblers_Total12_AtIncreasingFractions()
         {
-            Assert.That(MagicForestSceneBuilder.EncounterPlan.Select(e => e.count), Is.EqualTo(new[] { 2, 2, 3, 2, 3 }));
+            Assert.That(MagicForestSceneBuilder.EncounterPlan.Select(e => e.babies), Is.EqualTo(new[] { 2, 1, 2, 1, 2 }));
+            Assert.That(MagicForestSceneBuilder.EncounterPlan.Select(e => e.tumblers), Is.EqualTo(new[] { 0, 1, 1, 1, 1 }));
             var f = MagicForestSceneBuilder.EncounterPlan.Select(e => e.fraction).ToArray();
             Assert.That(f, Is.EqualTo(new[] { 0.15f, 0.30f, 0.45f, 0.60f, 0.75f }).Within(1e-4f));
         }

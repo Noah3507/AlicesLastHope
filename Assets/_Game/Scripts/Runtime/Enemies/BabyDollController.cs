@@ -1,4 +1,3 @@
-using System;
 using AlicesLastHope.Combat;
 using UnityEngine;
 
@@ -18,7 +17,7 @@ namespace AlicesLastHope.Enemies
     [DisallowMultipleComponent]
     [DefaultExecutionOrder(10)]
     [RequireComponent(typeof(EnemyHealth), typeof(CharacterController))]
-    public sealed class BabyDollController : MonoBehaviour, IBabyDollAttack
+    public sealed class BabyDollController : EncounterEnemy, IBabyDollAttack
     {
         [SerializeField] BabyDollTuning tuning;
         [Tooltip("비우면 씬의 PlayerHealth를 찾는다.")]
@@ -41,12 +40,9 @@ namespace AlicesLastHope.Enemies
         bool subscribed;
         float nextSearchTime;
 
-        /// <summary>처치됐을 때(한 번). 후속 진행·재화 연결점(지금은 개발 표시만 쓴다).</summary>
-        public event Action<BabyDollController> Defeated;
-
         public BabyDollTuning Tuning => tuning;
         public BabyDollBrain Brain => brain ??= new BabyDollBrain(tuning);
-        public EnemyHealth Health => health != null ? health : (health = GetComponent<EnemyHealth>());
+        public override EnemyHealth Health => health != null ? health : (health = GetComponent<EnemyHealth>());
         public PlayerHealth Target => target;
         /// <summary>이번 프레임 머리 위의 앨리스를 내려보내려고 몸을 뺐는지.</summary>
         public bool ShedsTarget { get; private set; }
@@ -66,7 +62,7 @@ namespace AlicesLastHope.Enemies
             if (tuning != null && Health != null) Health.Configure(tuning.maxHealth);
         }
 
-        public void SetTarget(PlayerHealth player)
+        public override void SetTarget(PlayerHealth player)
         {
             target = player;
             targetCombat = player != null ? player.GetComponent<PlayerCombat>() : null;
@@ -113,8 +109,7 @@ namespace AlicesLastHope.Enemies
             HorizontalSpeed = 0f;
             var fade = GetComponent<EnemyDeathFade>();
             if (fade != null) fade.Begin(tuning != null ? tuning.deathDuration : 1f, tuning != null ? tuning.fadeDuration : 0.8f);
-            try { Defeated?.Invoke(this); }
-            catch (Exception e) { Debug.LogException(e, this); }
+            RaiseDefeated();
         }
 
         void Update()

@@ -81,7 +81,7 @@ namespace AlicesLastHope.Dev
             if (player != null) b.SetTarget(player);
         }
 
-        void OnDefeated(BabyDollController b) => DefeatedCount++;
+        void OnDefeated(EncounterEnemy b) => DefeatedCount++;
 
         /// <summary>남아 있는 아기를 모두 지우고 처음 위치에 새로 만든다(HP 40, Idle). 지연 콜백은 파괴된 인스턴스와 함께 사라진다.</summary>
         public void RespawnAll()

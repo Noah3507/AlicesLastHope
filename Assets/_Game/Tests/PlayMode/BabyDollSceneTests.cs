@@ -48,7 +48,7 @@ namespace AlicesLastHope.Tests.PlayMode
             var tools = Object.FindAnyObjectByType<DevBabyDollTools>();
             var combatTools = Object.FindAnyObjectByType<DevCombatTestTools>();
             Assert.That(tools, Is.Not.Null);
-            Assert.That(tools.Babies.Count, Is.EqualTo(6), "flat 1, pair 2, wall, ledge, slope");
+            Assert.That(tools.Babies.Count, Is.EqualTo(8), "flat 1, pair 2, wall, ledge, slope, mixed zone 2 (Step 14)");
             var spawn = combatTools.Combat.transform.position;
             foreach (var b in tools.Babies)
             {
@@ -68,7 +68,7 @@ namespace AlicesLastHope.Tests.PlayMode
             combatTools.ResetAll(); // Ctrl+Shift+8·사망 뒤 재시작 경로
             yield return null;
             Assert.That(hurt == null && killed == null, "old instances removed");
-            Assert.That(tools.Babies.Count, Is.EqualTo(6));
+            Assert.That(tools.Babies.Count, Is.EqualTo(8));
             Assert.That(tools.Babies.Select(b => b.name).OrderBy(n => n).ToArray(), Is.EqualTo(names));
             foreach (var b in tools.Babies)
             {
