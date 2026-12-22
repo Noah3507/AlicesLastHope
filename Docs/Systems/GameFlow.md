@@ -519,7 +519,7 @@ Editor 실행(`BatchMode: 0`) 결과다. 사용자 직접 플레이 검수 전�
 | 대본 | 단계 |
 | --- | --- |
 | 큰 문·작은 문 | 대사(컷신) → 확정. 두 문이 모두 끝나면 게임플레이 대사 3줄 |
-| 자 | 확정(인벤토리 해제·추가·자 숨김) → 알림 3초 → 인벤토리 튜토리얼(I 안내 → 열림 → 정보 안내 3초 → 닫기 안내 → 닫힘) |
+| 자 | 확정(인벤토리 해제·추가·자 숨김) → 알림 3초 → 인벤토리 튜토리얼(Tab 안내 → 열림 → 정보 안내 3초 → 닫기 안내 → 닫힘) |
 | 다리 | 암전 0.5초 → 확정(자 삭제) → "읏챠!" → 페이드 인 → 게임플레이 대사 |
 | 절망 | 대사 → 암전 시작(기다리지 않음)과 "어떡해…" → 3초 유지 → 확정 → 페이드 인 → 대사 |
 | 쿠키 | 먹는 모션 자리 → 확정 → 대사(U-4) |
@@ -533,7 +533,7 @@ Editor 실행(`BatchMode: 0`) 결과다. 사용자 직접 플레이 검수 전�
 
 ### 개발 도구 (DD-083)
 
-Ctrl+Shift+U/G/H/B/N/M/P/Y/X 단계 이동, Z 같은 세션 재시작, Q 진단 표시. 진행은 `DevAdvanceTo`(같은 확정 메서드)로만 앞당긴다. 자동 테스트는 앞 단계 준비에만 이것을 쓰고, 검증 대상 상호작용은 가상 키보드 F/I/ESC/Enter/SPACE로 한다.
+Ctrl+Shift+U/G/H/B/N/M/P/Y/X 단계 이동, Z 같은 세션 재시작, Q 진단 표시. 진행은 `DevAdvanceTo`(같은 확정 메서드)로만 앞당긴다. 자동 테스트는 앞 단계 준비에만 이것을 쓰고, 검증 대상 상호작용은 가상 키보드 F/Tab/ESC/Enter/SPACE로 한다.
 
 ## Step 9 전투 연결 (2026-12-21)
 
@@ -544,9 +544,10 @@ Ctrl+Shift+U/G/H/B/N/M/P/Y/X 단계 이동, Z 같은 세션 재시작, Q 진단 
 
 ## 마력숲 진행 (Step 11, DD-110~DD-117)
 
-- 거인의 방 탈출 확정 → 인벤토리 ID 저장(`GameSessionState.SaveInventory`) → `RequestLoad(Chapter1-1_MagicForest)`. 거절·실패가 확인된 뒤에만 기존 임시 완료 화면으로 대체(D10).
+- 거인의 방 탈출 확정 → 인벤토리 전체를 세션으로 복사(`GameSessionState.SaveInventory(InventoryModel)`, Step 15) → `RequestLoad(Chapter1-1_MagicForest)`. 거절·실패가 확인된 뒤에만 기존 임시 완료 화면으로 대체(D10).
 - `Chapter0IntroPolicy.StageFlow`: 디렉터 도입 연출 없이 바로 게임플레이 시작, 도착 연출은 `ForestFlow`가 세션 기록(`ForestArrivalSeen`)으로 맡는다.
 - 세션 기록 추가: `CarriedItemIds`·`InventoryUnlocked`, `ForestArrivalSeen`·`ForestNpcMet`·`CombatTutorialShown`·`ForestCheckpoint`·`ForestClearedEncounters`·조우 대사 기록·`ForestRewardClaimed`·`HeartPotionCount`·`ForestCompleted`. `StartNewGame`·실행 초기화가 모두 지운다(D12).
 - `StageCutsceneRunner`: 컷씬 동안 `EnemyActivity.Suspend`·`PlayerHealth.SuppressDamage`(완료·롤백·중단 모든 경로 해제), 플레이어 사망 중 새 컷씬 거절("player is dead").
 - `StageCompletionView.ShowCompletion(title, body, prompt)`: 스테이지별 완료 문구(마력숲 '프로토타입 완료'). 기존 무인자 호출은 거인의 방 문구 그대로.
+- Step 15: `GameSessionState.Inventory`가 수량·퀵슬롯·크로노·드롭 기록의 원본이다. `CarriedItemIds`·`InventoryUnlocked`·`HeartPotionCount`는 이 값을 읽는다. `CursorClaim`은 `EscapeKeyClaim`과 같은 방식의 커서 소유 표시다([인벤토리](Inventory.md)).
 - 자세한 흐름·배치·대사 교정은 [마력숲](../Levels/Chapter1_MagicForest.md).
