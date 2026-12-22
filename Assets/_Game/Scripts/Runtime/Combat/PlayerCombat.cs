@@ -79,6 +79,7 @@ namespace AlicesLastHope.Combat
         CharacterController body;
         PlayerInventory inventory;
         PlayerInteractor interactor;
+        PlayerInputReader inputReader;
         InputAction attackAction, dodgeAction, moveAction;
         JumpReleaseGuard attackGuard, dodgeGuard;
         GameplayInputGate subscribedGate;
@@ -175,6 +176,7 @@ namespace AlicesLastHope.Combat
         {
             controller = GetComponent<PlayerController>();
             body = GetComponent<CharacterController>();
+            inputReader = GetComponent<PlayerInputReader>();
             if (health == null) health = GetComponent<PlayerHealth>();
             if (gate == null) gate = GetComponent<GameplayInputGate>();
             interactor = GetComponent<PlayerInteractor>();
@@ -426,7 +428,8 @@ namespace AlicesLastHope.Combat
         Vector3 CameraRelativeMove()
         {
             Vector2 raw = moveAction != null ? moveAction.ReadValue<Vector2>() : Vector2.zero;
-            if (gate != null && gate.IsBlocked) raw = Vector2.zero;
+            // 인벤토리를 닫은 뒤 떼지 않은 이동 키는 걷기와 같이 회피·공격 방향에도 쓰지 않는다(DD-139).
+            if (gate != null && gate.IsBlocked || inputReader != null && inputReader.MoveReleaseRequired) raw = Vector2.zero;
             Transform cam = cameraTransform != null ? cameraTransform : (Camera.main != null ? Camera.main.transform : null);
             return LocomotionMath.CameraRelativeMove(raw, cam != null ? cam.eulerAngles.y : 0f);
         }
