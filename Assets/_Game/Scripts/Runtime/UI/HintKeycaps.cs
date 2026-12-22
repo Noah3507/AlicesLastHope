@@ -16,6 +16,9 @@ namespace AlicesLastHope.UI
         [SerializeField] TMP_Text defaultText;
         [SerializeField, TextArea] string matchText;
 
+        [Tooltip("키캡 글자 전용 글꼴. 비우면 씬에 저장된 글꼴을 쓴다(Step 15).")]
+        [SerializeField] AlicesLastHope.Inventory.InventoryFontSet keyFontSet;
+
         bool active;
 
         public bool RowsVisible => rows != null && rows.activeSelf;
@@ -29,20 +32,38 @@ namespace AlicesLastHope.UI
             matchText = text;
         }
 
+        void Awake()
+        {
+            if (keyFontSet != null) keyFontSet.Apply(transform);
+        }
+
         void OnEnable() => Apply(Matches(), true);
 
         void OnDisable() => Apply(false, true);
 
-        void LateUpdate() => Apply(Matches(), false);
+        void LateUpdate()
+        {
+            Apply(Matches(), false);
+            if (active && defaultText != null && defaultText.enabled) defaultText.enabled = false; // 다른 키캡 안내가 같은 프레임에 꺼지며 켰을 수 있다
+        }
 
         bool Matches() => notices != null && notices.HintActive && !string.IsNullOrEmpty(matchText) && notices.HintText == matchText;
+
+        /// <summary>같은 안내 상자의 다른 키캡 안내(전투 조작·물약 사용)가 지금 문구를 맡는지.</summary>
+        bool SiblingMatches()
+        {
+            if (transform.parent == null) return false;
+            foreach (Transform t in transform.parent)
+                if (t != transform && t.TryGetComponent<HintKeycaps>(out var other) && other.isActiveAndEnabled && other.Matches()) return true;
+            return false;
+        }
 
         void Apply(bool on, bool force)
         {
             if (!force && on == active) return;
             active = on;
             if (rows != null && rows.activeSelf != on) rows.SetActive(on);
-            if (defaultText != null) defaultText.enabled = !on;
+            if (defaultText != null) defaultText.enabled = !on && !SiblingMatches();
         }
     }
 }

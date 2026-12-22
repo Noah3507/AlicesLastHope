@@ -18,11 +18,13 @@ namespace AlicesLastHope.Editor
         public const string ItemFolder = "Assets/_Game/Data/Items";
         public const string RulerItemPath = ItemFolder + "/Item_FoldingRuler.asset";
         public const string TeaspoonItemPath = ItemFolder + "/Item_Teaspoon.asset";
+        public const string HealPotionItemPath = ItemFolder + "/Item_HealPotion.asset";
+        public const string MushroomItemPath = ItemFolder + "/Item_Mushroom.asset";
         public const string InventorySpriteFolder = HudObjectiveUiBuilder.SpriteRoot + "/Inventory";
         public const string PanelSpritePath = InventorySpriteFolder + "/UI_InvPanel_02.png";
         public const string DividerSpritePath = InventorySpriteFolder + "/UI_InvDivider_02.png";
         public const string NewSpritePath = InventorySpriteFolder + "/UI_InvNew_02.png";
-        /// <summary>선택 줄 이미지. 선택 기능이 없어 쓰지 않지만(가짜 선택 금지) 제공 에셋으로 함께 가져온다.</summary>
+        /// <summary>선택 줄 이미지. 막대와 배경의 진하기를 따로 써야 해서(막대 100%, 배경 10%) 화면은 같은 색 사각형 두 개로 그리고, 원본은 제공 에셋으로 함께 가져온다.</summary>
         public const string SelectedRowSpritePath = InventorySpriteFolder + "/UI_InvSelectedRow_02.png";
         public static readonly string[] InventorySprites = { PanelSpritePath, DividerSpritePath, NewSpritePath, SelectedRowSpritePath };
 
@@ -37,7 +39,6 @@ namespace AlicesLastHope.Editor
 
         public static GiantRoomDialogues BuildAll()
         {
-            ConfigureInventorySprites();
             BuildItems();
             var d = BuildDialogues();
             AssetDatabase.SaveAssets();
@@ -131,11 +132,15 @@ namespace AlicesLastHope.Editor
         public static void BuildItems()
         {
             PlayerPrototypeBuilder.EnsureFolder(ItemFolder);
-            Item(RulerItemPath, "item.folding_ruler", "접이식 자", "책상 위에서 찾은 기다란 접이식 자. 펼치면 다리로 쓸 수 있을 것 같다.", ItemKind.KeyItem);
-            Item(TeaspoonItemPath, "item.teaspoon", "티스푼", "몸만 한 티스푼. 노처럼 저을 수 있고 무기로도 쓸 수 있을 것 같다.", ItemKind.Weapon);
+            InventoryUiBuilder.ConfigureSprites();
+            // 문구는 인벤토리 UI 개발 명세서 4절. 티스푼 효과만 게임 진행(침수 뒤 획득)에 맞춰 "처음부터"를 뺐다(DD-140).
+            Item(RulerItemPath, ItemIds.FoldingRuler, "접이식 자", "지정된 장소에서 한 번 사용할 수 있습니다.", "단단한 자. 왕국의 목수들이 즐겨 쓰는 도구다.", "도구", ItemKind.KeyItem, InventoryUiBuilder.RulerIconPath);
+            Item(TeaspoonItemPath, ItemIds.Teaspoon, "티스푼", "장착 중인 무기입니다.", "빛나는 은빛 티스푼. 손잡이에는 작은 장미가 새겨져 있다.", "무기", ItemKind.Weapon, InventoryUiBuilder.TeaspoonIconPath);
+            Item(HealPotionItemPath, ItemIds.HealPotion, "회복 물약", "체력을 40 회복합니다.", "버섯을 달여 만든 붉은 물약. 마시면 온몸에 따스한 기운이 퍼진다.", "물약", ItemKind.Consumable, InventoryUiBuilder.PotionIconPath, 40);
+            Item(MushroomItemPath, ItemIds.Mushroom, "버섯", "물약을 만드는 재료입니다.", "숲속 그늘진 곳에서 자라는 버섯. 갓을 말리면 은은한 약초 향이 난다.", "재료", ItemKind.Material, InventoryUiBuilder.MushroomIconPath);
         }
 
-        static ItemDefinition Item(string path, string id, string name, string description, ItemKind kind)
+        static ItemDefinition Item(string path, string id, string name, string effect, string story, string category, ItemKind kind, string iconPath, int heal = 0)
         {
             var item = AssetDatabase.LoadAssetAtPath<ItemDefinition>(path);
             if (item == null)
@@ -145,39 +150,25 @@ namespace AlicesLastHope.Editor
             }
             item.id = id;
             item.displayName = name;
-            item.description = description;
-            item.icon = null; // 아이콘 미제작(요청서 3.2: 만들지 않음). UI는 이름 문구로 표시
+            item.effect = effect;
+            item.description = story;
+            item.category = category;
             item.kind = kind;
+            item.healAmount = heal;
+            item.icon = AssetDatabase.LoadAssetAtPath<Sprite>(iconPath);
+            if (item.icon == null) throw new FileNotFoundException("Item icon missing", iconPath);
             EditorUtility.SetDirty(item);
             return item;
         }
 
+        /// <summary>마력숲이 세션에서 되돌릴 수 있는 모든 아이템 정의.</summary>
+        public static ItemDefinition[] LoadCatalog() => new[]
+        {
+            LoadRuler(), LoadTeaspoon(),
+            AssetDatabase.LoadAssetAtPath<ItemDefinition>(HealPotionItemPath), AssetDatabase.LoadAssetAtPath<ItemDefinition>(MushroomItemPath),
+        };
+
         public static ItemDefinition LoadRuler() => AssetDatabase.LoadAssetAtPath<ItemDefinition>(RulerItemPath);
         public static ItemDefinition LoadTeaspoon() => AssetDatabase.LoadAssetAtPath<ItemDefinition>(TeaspoonItemPath);
-
-        /// <summary>인벤토리 PNG를 HUD 스프라이트와 같은 설정으로 가져온다(Sprite·Single·밉맵 없음·축소 없음·고품질 압축).</summary>
-        public static void ConfigureInventorySprites()
-        {
-            foreach (var path in InventorySprites)
-            {
-                if (!File.Exists(path)) throw new FileNotFoundException("Inventory sprite missing", path);
-                AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceSynchronousImport);
-                var importer = AssetImporter.GetAtPath(path) as TextureImporter;
-                if (importer == null) throw new IOException("Not a texture: " + path);
-                importer.textureType = TextureImporterType.Sprite;
-                importer.spriteImportMode = SpriteImportMode.Single;
-                importer.alphaIsTransparency = true;
-                importer.alphaSource = TextureImporterAlphaSource.FromInput;
-                importer.npotScale = TextureImporterNPOTScale.None;
-                importer.mipmapEnabled = false;
-                importer.sRGBTexture = true;
-                importer.wrapMode = TextureWrapMode.Clamp;
-                importer.filterMode = FilterMode.Bilinear;
-                importer.maxTextureSize = 2048;
-                importer.textureCompression = TextureImporterCompression.CompressedHQ;
-                importer.spritePixelsPerUnit = 100f;
-                importer.SaveAndReimport();
-            }
-        }
     }
 }
