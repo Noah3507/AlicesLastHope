@@ -9,7 +9,7 @@ namespace AlicesLastHope.Inventory
         KeyItem = 0,
         /// <summary>무기(티스푼). 전투 시스템은 <see cref="PlayerInventory.FirstOfKind"/>로 찾는다.</summary>
         Weapon = 1,
-        /// <summary>쓰면 1개씩 줄어드는 소비 아이템(회복 물약).</summary>
+        /// <summary>쓰면 1개씩 줄어드는 소비 아이템(장미 물약).</summary>
         Consumable = 2,
         /// <summary>제작 재료(버섯). 직접 쓸 수 없다.</summary>
         Material = 3,

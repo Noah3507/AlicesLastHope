@@ -197,14 +197,6 @@ namespace AlicesLastHope.Inventory
             RevealSelected();
         }
 
-        public void PlayUseSuccess(string id)
-        {
-            var row = RowOf(id);
-            if (row == null) return;
-            row.ClearFailure();
-            row.PlayUseSuccess();
-        }
-
         public void ShowFailure(string message)
         {
             var row = RowOf(selectedId);

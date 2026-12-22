@@ -16,7 +16,7 @@ namespace AlicesLastHope.Dev
     /// <item>L: 경기장 입구 직전으로 이동</item>
     /// <item>G: 시험용 무기(티스푼) 지급(마력숲 직접 실행용, 세션에 저장)</item>
     /// <item>V: 무적 켜기/끄기(<see cref="PlayerHealth.SuppressDamage"/>, 이 도구 소유)</item>
-    /// <item>; : 회복 물약 1개, ' : 버섯 1개(Step 15)</item>
+    /// <item>; : 장미 물약 1개, ' : 버섯 1개(Step 15)</item>
     /// <item>- : 앨리스에게 피해 30(실제 피해 경로)</item>
     /// <item>= : 검수용 크로노 드롭(세션 드롭 기록을 바꾸지 않음)</item>
     /// <item>Q: 진단 표시</item>

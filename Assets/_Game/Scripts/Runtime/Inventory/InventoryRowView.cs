@@ -43,7 +43,7 @@ namespace AlicesLastHope.Inventory
         InventoryFontSet fonts;
         TMP_FontAsset regularFont;
         float barT, expandT, removeT = -1f, collapseT;
-        float usePop = -1f, badgePop = -1f, shake = -1f, failureLeft;
+        float badgePop = -1f, shake = -1f, failureLeft;
         int slot = -1;
         string info = string.Empty;
 
@@ -81,7 +81,7 @@ namespace AlicesLastHope.Inventory
             Item = null;
             IsSelected = false;
             barT = expandT = collapseT = 0f;
-            removeT = usePop = badgePop = shake = -1f;
+            removeT = badgePop = shake = -1f;
             failureLeft = 0f;
             slot = -1;
             ApplyVisuals();
@@ -181,8 +181,6 @@ namespace AlicesLastHope.Inventory
             ApplyVisuals();
         }
 
-        public void PlayUseSuccess() => usePop = 0f;
-
         /// <summary>줄 제거 연출을 시작한다(0.15초 사라지고 0.15초 동안 아래 줄이 올라온다).</summary>
         internal void BeginRemove()
         {
@@ -197,7 +195,6 @@ namespace AlicesLastHope.Inventory
             expandT = Mathf.MoveTowards(expandT, IsSelected ? 1f : 0f, dt / ExpandSeconds);
             if (removeT >= 1f) collapseT = Mathf.MoveTowards(collapseT, 1f, dt / RemoveSeconds);
             else if (removeT >= 0f) removeT = Mathf.MoveTowards(removeT, 1f, dt / RemoveSeconds);
-            Advance(ref usePop, dt / PopSeconds);
             Advance(ref badgePop, dt / PopSeconds);
             Advance(ref shake, dt / ShakeSeconds);
             if (failureLeft > 0f) failureLeft -= dt;
@@ -223,7 +220,6 @@ namespace AlicesLastHope.Inventory
                 bool show = expandT > 0f && Item != null;
                 if (details.gameObject.activeSelf != show) details.gameObject.SetActive(show);
             }
-            if (icon != null) icon.rectTransform.localScale = Vector3.one * (usePop >= 0f ? Mathf.Lerp(1.15f, 1f, usePop) : 1f);
             if (badge != null) badge.rectTransform.localScale = Vector3.one * (badgePop >= 0f ? Mathf.Lerp(1.3f, 1f, badgePop) : 1f);
             if (infoText != null)
             {

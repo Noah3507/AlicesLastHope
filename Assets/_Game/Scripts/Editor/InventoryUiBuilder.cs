@@ -405,7 +405,7 @@ namespace AlicesLastHope.Editor
             HudObjectiveUiBuilder.Stretch(holder);
             var rows = HudObjectiveUiBuilder.CreateUi("Rows", holder);
             HudObjectiveUiBuilder.Stretch(rows);
-            HintRow(rows, fontSet, "1", KeyCapPath, 44f, "회복 물약 사용", 11f);
+            HintRow(rows, fontSet, "1", KeyCapPath, 44f, "장미 물약 사용", 11f);
             HintRow(rows, fontSet, "Tab", WideKeyCapPath, 66f, "인벤토리 및 퀵슬롯 변경", 65f);
             rows.gameObject.SetActive(false);
             var keys = holder.gameObject.AddComponent<HintKeycaps>();

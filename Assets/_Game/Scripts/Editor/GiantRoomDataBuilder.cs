@@ -136,7 +136,7 @@ namespace AlicesLastHope.Editor
             // 문구는 인벤토리 UI 개발 명세서 4절. 티스푼 효과만 게임 진행(침수 뒤 획득)에 맞춰 "처음부터"를 뺐다(DD-140).
             Item(RulerItemPath, ItemIds.FoldingRuler, "접이식 자", "지정된 장소에서 한 번 사용할 수 있습니다.", "단단한 자. 왕국의 목수들이 즐겨 쓰는 도구다.", "도구", ItemKind.KeyItem, InventoryUiBuilder.RulerIconPath);
             Item(TeaspoonItemPath, ItemIds.Teaspoon, "티스푼", "장착 중인 무기입니다.", "빛나는 은빛 티스푼. 손잡이에는 작은 장미가 새겨져 있다.", "무기", ItemKind.Weapon, InventoryUiBuilder.TeaspoonIconPath);
-            Item(HealPotionItemPath, ItemIds.HealPotion, "회복 물약", "체력을 40 회복합니다.", "버섯을 달여 만든 붉은 물약. 마시면 온몸에 따스한 기운이 퍼진다.", "물약", ItemKind.Consumable, InventoryUiBuilder.PotionIconPath, 40);
+            Item(HealPotionItemPath, ItemIds.HealPotion, "장미 물약", "체력을 40 회복합니다.", "버섯을 달여 만든 붉은 물약. 마시면 온몸에 따스한 기운이 퍼진다.", "물약", ItemKind.Consumable, InventoryUiBuilder.PotionIconPath, 40);
             Item(MushroomItemPath, ItemIds.Mushroom, "버섯", "물약을 만드는 재료입니다.", "숲속 그늘진 곳에서 자라는 버섯. 갓을 말리면 은은한 약초 향이 난다.", "재료", ItemKind.Material, InventoryUiBuilder.MushroomIconPath);
         }
 

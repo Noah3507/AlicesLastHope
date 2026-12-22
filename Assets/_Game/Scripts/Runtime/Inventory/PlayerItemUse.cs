@@ -80,7 +80,8 @@ namespace AlicesLastHope.Inventory
         public ItemUseService Service => service ??= new ItemUseService(
             () => inventory != null ? inventory.Model : null,
             id => inventory != null ? inventory.Definition(id) : null,
-            () => health != null && health.isActiveAndEnabled ? health : null);
+            () => health != null && health.isActiveAndEnabled ? health : null,
+            apply => combat != null && combat.TryStartItemHeal(apply));
         /// <summary>퀵슬롯 입력을 쓰지 않은 이유(진단).</summary>
         public string LastRefusal { get; private set; } = "-";
 
@@ -122,11 +123,16 @@ namespace AlicesLastHope.Inventory
         /// <summary>전투 행동(공격·회피·경직·사망) 중이 아닌지. 인벤토리와 퀵슬롯이 같은 조건을 쓴다.</summary>
         public bool ActionAllows => combat == null || !combat.isActiveAndEnabled || !combat.IsActionActive;
 
-        /// <summary>아이템을 쓴다(인벤토리 F·더블클릭, 퀵슬롯 공용).</summary>
-        public ItemUseResult TryUse(string itemId) => Service.TryUse(itemId, ActionAllows);
+        /// <summary>지금 쓸 수 있는지만 본다. 인벤토리는 자신이 건 입력 제한을 closingOwner로 넘겨, 닫으면 시작할 수 있는지 확인한다.</summary>
+        public ItemUseResult Check(string itemId, object closingOwner = null) => Service.Check(itemId, CanStart(closingOwner));
 
-        /// <summary>플레이 중 slot 키가 눌려 있고 지금 쓸 수 있는 상태인지(HUD 눌림 표시).</summary>
-        public bool IsSlotHeld(int slot) => keys != null && QuickUseRefusal() == null && keys.IsHeld(slot);
+        /// <summary>아이템 사용을 시작한다(인벤토리 F·더블클릭, 퀵슬롯 공용). 회복과 차감은 회복 행동의 회복 시점에 일어난다(DD-145).</summary>
+        public ItemUseResult TryUse(string itemId) => Service.TryUse(itemId, CanStart(null));
+
+        bool CanStart(object closingOwner) => combat != null && combat.CanStartHeal(out _, closingOwner);
+
+        /// <summary>플레이 중 slot 키가 눌려 있고 지금 쓸 수 있거나 마시는 중인지(HUD 눌림 표시).</summary>
+        public bool IsSlotHeld(int slot) => keys != null && (QuickUseRefusal() == null || combat != null && combat.State == CombatAction.Heal) && keys.IsHeld(slot);
 
         /// <summary>일반 플레이 중 퀵슬롯을 쓸 수 없는 이유(쓸 수 있으면 null).</summary>
         public string QuickUseRefusal()

@@ -35,9 +35,9 @@ namespace AlicesLastHope.Forest
         public const string CompletionBody = "흔들말을 쫓아 경기장 입구에 도착했습니다.";
         public const string CompletionPrompt = "Enter 키를 눌러 새 게임을 시작하세요.";
         public const string CombatTutorialText = "좌클릭: 공격 (최대 3연속)\nR: 회피";
-        public const string RewardNotice = "회복 물약 5개를 획득하였습니다.";
+        public const string RewardNotice = "장미 물약 5개를 획득하였습니다.";
         /// <summary>첫 물약 획득 뒤 사용 안내. 화면에는 키캡 그림 두 줄로 보인다(<c>HintKeycaps</c>).</summary>
-        public const string PotionHintText = "1번 키: 회복 물약 사용\nTab키: 인벤토리 및 퀵슬롯 변경";
+        public const string PotionHintText = "1번 키: 장미 물약 사용\nTab키: 인벤토리 및 퀵슬롯 변경";
         public const string ChronoNoticeFormat = "{0} 크로노를 획득하였습니다.";
         public const int RewardPotions = 5;
         /// <summary>보상 조우(0부터, 3번째 조우, D7).</summary>

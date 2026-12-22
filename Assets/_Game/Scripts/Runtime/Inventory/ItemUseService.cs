@@ -27,14 +27,13 @@ namespace AlicesLastHope.Inventory
         MaterialOnly,
         PlaceOnly,
         AlreadyEquipped,
-        HealRefused,
     }
 
     public readonly struct ItemUseResult
     {
         public readonly ItemUseFailure failure;
-        public readonly int healed;
-        public ItemUseResult(ItemUseFailure reason, int amount = 0) { failure = reason; healed = amount; }
+        public ItemUseResult(ItemUseFailure reason) { failure = reason; }
+        /// <summary>사용을 시작할 수 있거나 시작했다. 회복과 차감은 회복 시점에 일어난다.</summary>
         public bool Success => failure == ItemUseFailure.None;
         public string Message => ItemUseTexts.Get(failure);
     }
@@ -46,7 +45,7 @@ namespace AlicesLastHope.Inventory
         public const string MaterialOnly = "물약 제작용 재료로만 사용 가능";
         public const string PlaceOnly = "지정 구역에서 F키로 사용 가능";
         public const string AlreadyEquipped = "이미 장착 중";
-        public const string PotionOnly = "회복 물약만 등록 가능";
+        public const string PotionOnly = "장미 물약만 등록 가능";
         public const string NotNow = "지금은 사용할 수 없음";
         public static readonly string[] All = { FullHealth, NoCount, MaterialOnly, PlaceOnly, AlreadyEquipped, PotionOnly, NotNow };
 
@@ -57,36 +56,51 @@ namespace AlicesLastHope.Inventory
             ItemUseFailure.MaterialOnly => MaterialOnly,
             ItemUseFailure.PlaceOnly => PlaceOnly,
             ItemUseFailure.AlreadyEquipped => AlreadyEquipped,
-            ItemUseFailure.NotNow or ItemUseFailure.Dead or ItemUseFailure.HealRefused => NotNow,
+            ItemUseFailure.NotNow or ItemUseFailure.Dead => NotNow,
             _ => string.Empty,
         };
     }
 
     /// <summary>
     /// 아이템 사용의 유일한 경로(DD-141). 인벤토리 F·더블클릭과 플레이 중 퀵슬롯이 모두 <see cref="TryUse"/>를 부른다.
-    /// 실제로 회복했을 때만 1개를 뺀다. 한 프레임에 한 번만 처리하고, 회복 이벤트 처리기 안에서 다시 불러도 거부한다.
+    /// 회복 행동을 시작만 하고, 회복과 1개 차감은 행동의 회복 시점에 <see cref="Apply"/> 한 곳에서 함께 처리한다(DD-145). 즉시 회복하는 경로는 없다.
+    /// 한 프레임에 한 번만 시작하고, 회복 이벤트 처리기 안에서 다시 불러도 거부한다.
     /// </summary>
     public sealed class ItemUseService
     {
         readonly Func<InventoryModel> model;
         readonly Func<string, ItemDefinition> definition;
         readonly Func<IHealTarget> target;
+        readonly Func<Func<int>, bool> startHeal;
         readonly Func<int> frame;
         int lastFrame = -1;
         bool busy;
 
         public ItemUseResult LastResult { get; private set; }
+        /// <summary>실제로 회복하고 차감한 횟수.</summary>
         public int SuccessCount { get; private set; }
+        public int LastHealed { get; private set; }
 
-        public ItemUseService(Func<InventoryModel> inventory, Func<string, ItemDefinition> definitions, Func<IHealTarget> healTarget, Func<int> frameCounter = null)
+        /// <param name="healStarter">회복 행동을 시작한다. 받은 처리는 회복 시점에 한 번만 부르고, 취소되면 버린다. 시작하지 못하면 false.</param>
+        public ItemUseService(Func<InventoryModel> inventory, Func<string, ItemDefinition> definitions, Func<IHealTarget> healTarget,
+            Func<Func<int>, bool> healStarter, Func<int> frameCounter = null)
         {
             model = inventory;
             definition = definitions;
             target = healTarget;
+            startHeal = healStarter;
             frame = frameCounter ?? (() => Time.frameCount);
         }
 
+        /// <summary>지금 쓸 수 있는지만 본다(아무것도 바꾸지 않음).</summary>
         /// <param name="stateAllows">부르는 쪽이 확인한 행동 가능 여부(전투 행동 중이면 false).</param>
+        public ItemUseResult Check(string itemId, bool stateAllows = true)
+        {
+            if (busy) return new ItemUseResult(ItemUseFailure.Duplicate);
+            return new ItemUseResult(Refusal(model(), definition(itemId), stateAllows));
+        }
+
+        /// <summary>사용을 시작한다. 성공은 회복 행동이 시작됐다는 뜻이다.</summary>
         public ItemUseResult TryUse(string itemId, bool stateAllows = true)
         {
             if (busy || lastFrame == frame()) return new ItemUseResult(ItemUseFailure.Duplicate);
@@ -94,34 +108,49 @@ namespace AlicesLastHope.Inventory
             lastFrame = frame();
             try
             {
-                LastResult = Use(itemId, stateAllows);
-                if (LastResult.Success) SuccessCount++;
-                return LastResult;
+                var m = model();
+                var item = definition(itemId);
+                var failure = Refusal(m, item, stateAllows);
+                if (failure == ItemUseFailure.None && !startHeal(() => Apply(m, item))) failure = ItemUseFailure.NotNow;
+                return LastResult = new ItemUseResult(failure);
             }
             finally { busy = false; }
         }
 
-        ItemUseResult Use(string id, bool stateAllows)
+        ItemUseFailure Refusal(InventoryModel m, ItemDefinition item, bool stateAllows)
         {
-            var m = model();
-            var item = definition(id);
-            if (m == null || item == null) return new ItemUseResult(ItemUseFailure.Unknown);
+            if (m == null || item == null) return ItemUseFailure.Unknown;
             switch (item.kind)
             {
-                case ItemKind.Weapon: return new ItemUseResult(ItemUseFailure.AlreadyEquipped);
-                case ItemKind.KeyItem: return new ItemUseResult(ItemUseFailure.PlaceOnly);
-                case ItemKind.Material: return new ItemUseResult(ItemUseFailure.MaterialOnly);
+                case ItemKind.Weapon: return ItemUseFailure.AlreadyEquipped;
+                case ItemKind.KeyItem: return ItemUseFailure.PlaceOnly;
+                case ItemKind.Material: return ItemUseFailure.MaterialOnly;
             }
-            if (m.CountOf(id) <= 0) return new ItemUseResult(ItemUseFailure.NoCount);
+            if (m.CountOf(item.id) <= 0) return ItemUseFailure.NoCount;
             var t = target();
-            if (t == null) return new ItemUseResult(ItemUseFailure.NotNow);
-            if (!t.IsAlive) return new ItemUseResult(ItemUseFailure.Dead);
-            if (t.Current >= t.Max) return new ItemUseResult(ItemUseFailure.FullHealth);
-            if (!stateAllows) return new ItemUseResult(ItemUseFailure.NotNow);
-            int healed = t.TryHeal(item.healAmount);
-            if (healed <= 0) return new ItemUseResult(ItemUseFailure.HealRefused);
-            if (!m.TryConsume(id)) Debug.LogError("[ItemUseService] healed but could not consume " + id);
-            return new ItemUseResult(ItemUseFailure.None, healed);
+            if (t == null) return ItemUseFailure.NotNow;
+            if (!t.IsAlive) return ItemUseFailure.Dead;
+            if (t.Current >= t.Max) return ItemUseFailure.FullHealth;
+            return stateAllows ? ItemUseFailure.None : ItemUseFailure.NotNow;
+        }
+
+        /// <summary>회복과 차감을 함께 처리한다. 회복하지 못하면 차감하지 않고 0을 돌려준다.</summary>
+        int Apply(InventoryModel m, ItemDefinition item)
+        {
+            if (busy || m != model() || m.CountOf(item.id) <= 0) return 0; // 시작한 뒤 새 게임으로 모델이 바뀌었거나 수량이 없어졌다
+            var t = target();
+            if (t == null) return 0;
+            busy = true;
+            try
+            {
+                int healed = t.TryHeal(item.healAmount);
+                if (healed <= 0) return 0;
+                SuccessCount++;
+                LastHealed = healed;
+                if (!m.TryConsume(item.id)) Debug.LogError("[ItemUseService] healed but could not consume " + item.id);
+                return healed;
+            }
+            finally { busy = false; }
         }
     }
 }

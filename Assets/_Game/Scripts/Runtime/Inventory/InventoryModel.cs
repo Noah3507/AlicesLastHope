@@ -9,13 +9,13 @@ namespace AlicesLastHope.Inventory
     {
         public const string FoldingRuler = "item.folding_ruler";
         public const string Teaspoon = "item.teaspoon";
-        /// <summary>회복 물약(기획서의 하트 물약과 같은 아이템, DD-141).</summary>
+        /// <summary>장미 물약(기획서의 하트 물약과 같은 아이템, DD-141).</summary>
         public const string HealPotion = "item.heal_potion";
         public const string Mushroom = "item.mushroom";
 
-        /// <summary>퀵슬롯에 등록할 수 있는지(회복 물약만).</summary>
+        /// <summary>퀵슬롯에 등록할 수 있는지(장미 물약만).</summary>
         public static bool CanQuickSlot(string id) => id == HealPotion;
-        /// <summary>한 번 얻은 뒤에는 수량이 0이어도 목록에 남는지(회복 물약만).</summary>
+        /// <summary>한 번 얻은 뒤에는 수량이 0이어도 목록에 남는지(장미 물약만).</summary>
         public static bool KeepsAtZero(string id) => id == HealPotion;
     }
 
@@ -59,7 +59,7 @@ namespace AlicesLastHope.Inventory
 
         // ------------------------------------------------------------------ 아이템
 
-        /// <summary>목록에 있는 식별자(획득 순서). 수량 0인 회복 물약도 포함한다.</summary>
+        /// <summary>목록에 있는 식별자(획득 순서). 수량 0인 장미 물약도 포함한다.</summary>
         public IEnumerable<string> ListedIds
         {
             get { foreach (var e in entries) yield return e.id; }
@@ -225,7 +225,7 @@ namespace AlicesLastHope.Inventory
         }
 
         /// <summary>
-        /// 식별자 목록으로 고유 아이템을 바꾼다(기존 <c>GameSessionState.SaveInventory(ids, unlocked)</c> 계약). 회복 물약 수량은 예전처럼 이 저장의 영향을 받지 않는다.
+        /// 식별자 목록으로 고유 아이템을 바꾼다(기존 <c>GameSessionState.SaveInventory(ids, unlocked)</c> 계약). 장미 물약 수량은 예전처럼 이 저장의 영향을 받지 않는다.
         /// </summary>
         public void ReplaceUniqueItems(IEnumerable<string> ids, bool unlocked)
         {

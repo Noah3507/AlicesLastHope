@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: Item_HealPotion
   m_EditorClassIdentifier: AlicesLastHope.Runtime::AlicesLastHope.Inventory.ItemDefinition
   id: item.heal_potion
-  displayName: "\uD68C\uBCF5 \uBB3C\uC57D"
+  displayName: "\uC7A5\uBBF8 \uBB3C\uC57D"
   description: "\uBC84\uC12F\uC744 \uB2EC\uC5EC \uB9CC\uB4E0 \uBD89\uC740 \uBB3C\uC57D.
     \uB9C8\uC2DC\uBA74 \uC628\uBAB8\uC5D0 \uB530\uC2A4\uD55C \uAE30\uC6B4\uC774 \uD37C\uC9C4\uB2E4."
   effect: "\uCCB4\uB825\uC744 40 \uD68C\uBCF5\uD569\uB2C8\uB2E4."

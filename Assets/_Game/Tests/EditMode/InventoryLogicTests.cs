@@ -169,14 +169,27 @@ namespace AlicesLastHope.Tests.EditMode
         InventoryModel model;
         FakeHealth hp;
         int frame;
+        System.Func<int> started; // 회복 행동이 받은 처리(회복 시점에 부른다)
+        bool canStart;
 
         ItemUseService Service()
         {
             model = new InventoryModel();
             hp = new FakeHealth();
             frame = 1;
+            started = null;
+            canStart = true;
             var items = GiantRoomDataBuilder.LoadCatalog().ToDictionary(i => i.id);
-            return new ItemUseService(() => model, id => id != null && items.TryGetValue(id, out var d) ? d : null, () => hp, () => frame);
+            return new ItemUseService(() => model, id => id != null && items.TryGetValue(id, out var d) ? d : null, () => hp,
+                apply => { if (!canStart) return false; started = apply; return true; }, () => frame);
+        }
+
+        /// <summary>회복 시점: 받은 처리를 한 번 부르고 버린다(PlayerCombat과 같은 규칙).</summary>
+        int ReachHealTime()
+        {
+            var apply = started;
+            started = null;
+            return apply();
         }
 
         [Test]
@@ -185,14 +198,42 @@ namespace AlicesLastHope.Tests.EditMode
             var s = Service();
             model.Add(Potion, 2);
             hp.Current = 85;
-            var r = s.TryUse(Potion);
-            Assert.That(r.Success && r.healed == 15 && hp.Current == 100, Is.True, "85 + potion = 100");
+            Assert.That(s.TryUse(Potion).Success, Is.True);
+            Assert.That(hp.Current == 85 && model.CountOf(Potion) == 2 && s.SuccessCount == 0, Is.True, "starting changes nothing");
+            Assert.That(ReachHealTime() == 15 && hp.Current == 100, Is.True, "85 + potion = 100");
             Assert.That(model.CountOf(Potion), Is.EqualTo(1));
             frame++;
             hp.Current = 30;
-            Assert.That(s.TryUse(Potion).healed, Is.EqualTo(40));
+            Assert.That(s.TryUse(Potion).Success, Is.True);
+            Assert.That(ReachHealTime(), Is.EqualTo(40));
             Assert.That(hp.Current, Is.EqualTo(70));
             Assert.That(model.CountOf(Potion), Is.Zero);
+        }
+
+        [Test]
+        public void Use_NotStarted_Cancelled_OrNothingToHealAtTheMoment_ConsumesNothing()
+        {
+            var s = Service();
+            model.Add(Potion, 2);
+            hp.Current = 50;
+            canStart = false;
+            Assert.That(s.TryUse(Potion).failure, Is.EqualTo(ItemUseFailure.NotNow), "the heal action refused");
+            canStart = true;
+            frame++;
+            Assert.That(s.Check(Potion).Success && s.Check(Potion).Success && started == null, Is.True, "checking starts nothing");
+            Assert.That(s.TryUse(Potion).Success, Is.True, "checking does not use up the frame");
+            started = null; // 회복 시점 전에 취소
+            Assert.That(hp.Current == 50 && model.CountOf(Potion) == 2, Is.True, "cancelled");
+            frame++;
+            Assert.That(s.TryUse(Potion).Success, Is.True);
+            hp.Current = 100; // 마시는 동안 다른 경로로 가득 찼다
+            Assert.That(ReachHealTime() == 0 && model.CountOf(Potion) == 2 && s.SuccessCount == 0, Is.True);
+            hp.Current = 50;
+            frame++;
+            Assert.That(s.TryUse(Potion).Success, Is.True);
+            var old = model;
+            model = new InventoryModel(); // 새 게임
+            Assert.That(ReachHealTime() == 0 && old.CountOf(Potion) == 2 && hp.Current == 50, Is.True, "a new session drops the old request");
         }
 
         [Test]
@@ -232,11 +273,13 @@ namespace AlicesLastHope.Tests.EditMode
             ItemUseResult inner = default;
             hp.onHeal = () => { hp.onHeal = null; frame++; inner = s.TryUse(Potion); };
             Assert.That(s.TryUse(Potion).Success, Is.True);
+            Assert.That(ReachHealTime(), Is.EqualTo(40));
             Assert.That(inner.failure, Is.EqualTo(ItemUseFailure.Duplicate), "re-entry from the heal event");
             Assert.That(model.CountOf(Potion), Is.EqualTo(4));
             frame++;
             Assert.That(s.TryUse(Potion).Success, Is.True);
             Assert.That(s.TryUse(Potion).failure, Is.EqualTo(ItemUseFailure.Duplicate), "inventory and quick slot in one frame");
+            Assert.That(ReachHealTime(), Is.EqualTo(40));
             Assert.That(model.CountOf(Potion), Is.EqualTo(3));
         }
 
@@ -362,7 +405,7 @@ namespace AlicesLastHope.Tests.EditMode
                 Assert.That(string.IsNullOrEmpty(i.displayName) || string.IsNullOrEmpty(i.effect) || string.IsNullOrEmpty(i.description) || string.IsNullOrEmpty(i.category), Is.False, i.id);
             }
             var potion = items.Single(i => i.id == Potion);
-            Assert.That(potion.displayName, Is.EqualTo("회복 물약"));
+            Assert.That(potion.displayName, Is.EqualTo("장미 물약"));
             Assert.That(potion.healAmount, Is.EqualTo(40));
             Assert.That(items.Single(i => i.id == Spoon).effect, Is.EqualTo("장착 중인 무기입니다."));
             Assert.That(items.Where(i => i.id != Potion).All(i => i.healAmount == 0), Is.True);

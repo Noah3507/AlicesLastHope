@@ -32,7 +32,7 @@ namespace AlicesLastHope.Inventory
 
         /// <summary>1개 이상 가진 아이템(획득 순서).</summary>
         public IReadOnlyList<ItemDefinition> Items { get { Rebuild(); return items; } }
-        /// <summary>목록에 보일 아이템(획득 순서). 한 번 얻은 회복 물약은 0개여도 들어 있다.</summary>
+        /// <summary>목록에 보일 아이템(획득 순서). 한 번 얻은 장미 물약은 0개여도 들어 있다.</summary>
         public IReadOnlyList<ItemDefinition> Listed { get { Rebuild(); return listed; } }
         public int Count => Items.Count;
         /// <summary>인벤토리 기능(Tab)이 열렸는지. 첫 접이식 자 획득에서 연다.</summary>

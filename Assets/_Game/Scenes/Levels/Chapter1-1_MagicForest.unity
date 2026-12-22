@@ -12023,7 +12023,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: "\uD68C\uBCF5 \uBB3C\uC57D \uC0AC\uC6A9"
+  m_text: "\uC7A5\uBBF8 \uBB3C\uC57D \uC0AC\uC6A9"
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 5f81887e37757a84093530d1787ff182, type: 2}
   m_sharedMaterial: {fileID: -7667175595673337832, guid: 5f81887e37757a84093530d1787ff182, type: 2}
@@ -40885,7 +40885,7 @@ MonoBehaviour:
   notices: {fileID: 586888126}
   rows: {fileID: 936169385}
   defaultText: {fileID: 757235301}
-  matchText: "1\uBC88 \uD0A4: \uD68C\uBCF5 \uBB3C\uC57D \uC0AC\uC6A9\nTab\uD0A4:
+  matchText: "1\uBC88 \uD0A4: \uC7A5\uBBF8 \uBB3C\uC57D \uC0AC\uC6A9\nTab\uD0A4:
     \uC778\uBCA4\uD1A0\uB9AC \uBC0F \uD035\uC2AC\uB86F \uBCC0\uACBD"
   keyFontSet: {fileID: 11400000, guid: 23358dc4fc1ce67479b41c1ce653a49e, type: 2}
 --- !u!1 &957228438

@@ -75,6 +75,27 @@ namespace AlicesLastHope.Tests.PlayMode
             yield return null;
         }
 
+        /// <summary>마시는 중인지 확인하고 끝날 때까지 기다린다: 0.70초에 회복과 1개 차감이 같은 프레임에 일어난다.</summary>
+        IEnumerator DrinkToEnd(string how)
+        {
+            int hp = flow.Health.Current, count = Session.CountOf(Potion);
+            Assert.That(combat.State, Is.EqualTo(CombatAction.Heal), how + ": " + combat.LastRejectReason);
+            Assert.That(combat.Visual.state, Is.EqualTo(CombatStates.Heal), how);
+            Assert.That(ic.IsOpen, Is.False, how);
+            float before = combat.ActionElapsed;
+            while (combat.State == CombatAction.Heal && combat.ItemHealPending)
+            {
+                Assert.That(flow.Health.Current == hp && Session.CountOf(Potion) == count, Is.True, how + ": nothing before the heal time");
+                before = combat.ActionElapsed;
+                yield return null;
+            }
+            Assert.That(combat.State, Is.EqualTo(CombatAction.Heal), how + ": still drinking when it applies");
+            Assert.That(before < 0.70f && combat.ActionElapsed >= 0.70f, Is.True, $"{how}: applied between {before:F3} and {combat.ActionElapsed:F3}");
+            Assert.That(flow.Health.Current, Is.EqualTo(Mathf.Min(flow.Health.Max, hp + 40)), how);
+            Assert.That(Session.CountOf(Potion), Is.EqualTo(count - 1), how);
+            yield return WaitUntil(() => combat.State == CombatAction.None, 3f, how + " end");
+        }
+
         // ------------------------------------------------------------------ 열기·커서·클릭·사용·등록
 
         [UnityTest]
@@ -112,7 +133,7 @@ namespace AlicesLastHope.Tests.PlayMode
             yield return Settle();
             Assert.That(ic.IsOpen, Is.True, "a hit keeps the inventory open");
 
-            // 클릭 선택 → 티스푼, 물약 더블클릭 → 40 회복·1개 차감
+            // 클릭 선택 → 티스푼, 물약 더블클릭 → 창이 닫히고 마신 뒤 40 회복·1개 차감
             yield return ClickAt(CenterOf(TeaspoonId));
             Assert.That(ic.SelectedId, Is.EqualTo(TeaspoonId));
             Assert.That(ic.View.UseGuideAlpha == InventoryView.DisabledAlpha && ic.View.CloseGuideAlpha == 1f, Is.True);
@@ -124,18 +145,23 @@ namespace AlicesLastHope.Tests.PlayMode
             Assert.That(Session.IsNew(Potion), Is.False, "NEW removed by the user's click");
             Assert.That(Session.CountOf(Potion), Is.EqualTo(5), "one click only selects");
             yield return ClickAt(at); // 장착 칸이 접히며 줄이 움직여도 같은 자리 더블클릭은 처음 고른 물약을 쓴다
-            Assert.That(ic.SelectedId, Is.EqualTo(Potion));
-            Assert.That(flow.Health.Current, Is.EqualTo(hp + 40), "double click heals 40");
+            Assert.That(ic.IsOpen || CursorClaim.IsClaimed || EscapeKeyClaim.IsClaimed || gate.IsBlocked, Is.False, "double click closes and gives everything back");
+            yield return DrinkToEnd("double click");
             Assert.That(Session.CountOf(Potion), Is.EqualTo(4));
             Assert.That(quick.SlotCountText(0), Does.Contain("4"), "HUD follows");
             Assert.That(hpHud.Text, Is.EqualTo($"HP {hp + 40}/{flow.Health.Max}"));
             yield return WaitUntil(() => Mathf.Abs(hpHud.FillRatio - (hp + 40) / (float)flow.Health.Max) < 0.01f, 5f, "HP bar fills up");
 
-            // F: 남은 만큼만 회복, 최대 체력에서는 소비하지 않고 이유 표시
+            // F: 남은 만큼만 회복, 최대 체력에서는 닫지도 소비하지도 않고 이유 표시
+            yield return OpenByTab();
+            Assert.That(ic.SelectedId, Is.EqualTo(Potion));
             yield return Tap(Key.F);
+            yield return DrinkToEnd("F");
             Assert.That(flow.Health.Current, Is.EqualTo(flow.Health.Max));
             Assert.That(Session.CountOf(Potion), Is.EqualTo(3));
+            yield return OpenByTab();
             yield return Tap(Key.F);
+            Assert.That(ic.IsOpen && !combat.IsActionActive, Is.True, "full HP keeps the inventory open");
             Assert.That(Session.CountOf(Potion), Is.EqualTo(3), "full HP: nothing used");
             Assert.That(ic.View.RowOf(Potion).InfoLabel.text, Is.EqualTo(ItemUseTexts.FullHealth));
 
@@ -208,13 +234,153 @@ namespace AlicesLastHope.Tests.PlayMode
             yield return Frames(2);
             Assert.That(Session.CountOf(Potion), Is.EqualTo(potions), "Ctrl+Shift+1 is a dev shortcut, not a potion");
 
-            hp = flow.Health.Current;
             yield return Tap(Key.Digit1);
-            Assert.That(flow.Health.Current, Is.EqualTo(Mathf.Min(flow.Health.Max, hp + 40)), player.GetComponent<PlayerItemUse>().LastRefusal);
+            yield return DrinkToEnd("quick slot, last refusal " + player.GetComponent<PlayerItemUse>().LastRefusal);
             Assert.That(Session.CountOf(Potion), Is.EqualTo(potions - 1));
             Assert.That(quick.SlotCountText(0), Does.Contain((potions - 1).ToString()));
             yield return Tap(Key.Digit3);
-            Assert.That(Session.CountOf(Potion), Is.EqualTo(potions - 1), "empty slot does nothing");
+            Assert.That(Session.CountOf(Potion) == potions - 1 && !combat.IsActionActive, Is.True, "empty slot does nothing");
+        }
+
+        // ------------------------------------------------------------------ 마시는 행동(DD-145)
+
+        [UnityTest]
+        public IEnumerator Drink_RepeatInput_HitBefore_HitAfter_Block_StunInInventory_HeldF_DevDemo_DeathAndRestart()
+        {
+            yield return LoadReady(5);
+            Damage(75);
+            yield return Settle();
+
+            // 마시는 동안의 숫자키·공격·회피·Tab·F는 모두 무시하고 한 번만 회복·차감한다
+            yield return Tap(Key.Digit1);
+            Assert.That(combat.State, Is.EqualTo(CombatAction.Heal), combat.LastRejectReason);
+            Vector3 from = player.transform.position;
+            Press(Key.W);
+            for (int i = 0; combat.State == CombatAction.Heal && i < 200; i++)
+            {
+                InputSystem.QueueStateEvent(mouse, new MouseState().WithButton(MouseButton.Left));
+                yield return Tap(Key.Digit1);
+                InputSystem.QueueStateEvent(mouse, new MouseState());
+                if (combat.State != CombatAction.Heal || combat.ActionElapsed > 0.9f) break; // 끝난 뒤의 새 입력이 되지 않게
+                yield return Tap(Key.R);
+                yield return Tap(Key.Tab);
+                yield return Tap(Key.F);
+                Assert.That(ic.IsOpen, Is.False, "no inventory while drinking");
+            }
+            Vector3 moved = player.transform.position - from; moved.y = 0f;
+            Assert.That(moved.magnitude, Is.LessThan(0.05f), "no walking while drinking");
+            yield return WaitUntil(() => combat.State != CombatAction.Heal, 3f, "drink end");
+            Assert.That((combat.LastEndedAction, combat.LastEndReason), Is.EqualTo((CombatAction.Heal, CombatEndReason.Completed)));
+            yield return Frames(20);
+            moved = player.transform.position - from; moved.y = 0f;
+            Assert.That(moved.magnitude, Is.GreaterThan(0.1f), "walks again after drinking");
+            Release(Key.W);
+            yield return Settle();
+            Assert.That((flow.Health.Current, Session.CountOf(Potion)), Is.EqualTo((65, 4)), "one heal, one potion");
+
+            // 0.70초 전 피격: 취소, 회복·차감 없음. 누르고 있는 동안 칸이 눌린 모양이다
+            Press(Key.Digit1);
+            yield return Frames(3);
+            Assert.That(combat.ItemHealPending && quick.SlotShowsPressed(0), Is.True, "pressed frame while the key is held");
+            Release(Key.Digit1);
+            yield return Frames(3);
+            Assert.That(quick.SlotShowsPressed(0), Is.False);
+            yield return WaitUntil(() => combat.ActionElapsed > 0.3f, 3f, "mid drink");
+            Assert.That(combat.ItemHealPending, Is.True);
+            Damage(5);
+            yield return null;
+            Assert.That(combat.State == CombatAction.HitStun && !combat.ItemHealPending, Is.True);
+            yield return new WaitForSeconds(1f);
+            Assert.That((flow.Health.Current, Session.CountOf(Potion)), Is.EqualTo((60, 4)), "hit before the heal time");
+
+            // 입력 제한(컷씬 등)으로 취소: 회복·차감 없음
+            yield return Settle();
+            yield return Tap(Key.Digit1);
+            Assert.That(combat.ItemHealPending, Is.True, combat.LastRejectReason);
+            gate.Block(this);
+            yield return new WaitForSeconds(0.9f);
+            gate.Unblock(this);
+            Assert.That(combat.State == CombatAction.None && !combat.ItemHealPending, Is.True);
+            Assert.That((flow.Health.Current, Session.CountOf(Potion)), Is.EqualTo((60, 4)), "blocked before the heal time");
+
+            // 순간 이동(낙하 복구 등)으로 취소
+            yield return Frames(3);
+            yield return Tap(Key.Digit1);
+            Assert.That(combat.ItemHealPending, Is.True, combat.LastRejectReason);
+            player.Teleport(player.transform.position, player.FacingYaw);
+            Assert.That(combat.State == CombatAction.None && !combat.ItemHealPending, Is.True);
+            yield return new WaitForSeconds(0.9f);
+            Assert.That((flow.Health.Current, Session.CountOf(Potion)), Is.EqualTo((60, 4)), "teleported before the heal time");
+
+            // 0.70초 뒤 피격: 회복과 차감 유지
+            yield return Frames(3);
+            yield return Tap(Key.Digit1);
+            yield return WaitUntil(() => !combat.ItemHealPending, 3f, "applied");
+            Assert.That(combat.State, Is.EqualTo(CombatAction.Heal));
+            Damage(50);
+            yield return null;
+            Assert.That(combat.State, Is.EqualTo(CombatAction.HitStun));
+            yield return Settle();
+            Assert.That((flow.Health.Current, Session.CountOf(Potion)), Is.EqualTo((50, 3)), "hit after the heal time");
+
+            // 인벤토리: 경직 중 사용은 닫지 않고 이유 표시. 경직이 끝난 뒤 F·1·R·W를 누른 채 닫혀도 한 번만 쓴다
+            yield return OpenByTab();
+            Damage(5);
+            yield return null;
+            Assert.That(combat.State, Is.EqualTo(CombatAction.HitStun));
+            yield return Tap(Key.F);
+            Assert.That(ic.IsOpen, Is.True, "hit stun keeps the inventory open");
+            Assert.That(ic.View.RowOf(Potion).InfoLabel.text, Is.EqualTo(ItemUseTexts.NotNow));
+            Assert.That(Session.CountOf(Potion), Is.EqualTo(3));
+            yield return Settle();
+            from = player.transform.position;
+            Press(Key.F, Key.Digit1, Key.R, Key.W);
+            yield return Frames(2);
+            yield return DrinkToEnd("held keys");
+            yield return Frames(10);
+            Assert.That(combat.IsActionActive || ic.IsOpen, Is.False, "held keys do nothing more");
+            moved = player.transform.position - from; moved.y = 0f;
+            Assert.That(moved.magnitude, Is.LessThan(0.05f), "held W does not walk");
+            Release(Key.F, Key.Digit1, Key.R, Key.W);
+            yield return Frames(2);
+            Assert.That((flow.Health.Current, Session.CountOf(Potion)), Is.EqualTo((85, 2)));
+
+            // 개발 시연은 물약을 쓰지 않는다
+            Assert.That(combat.TryStartHealDemo(), Is.True, combat.LastRejectReason);
+            Assert.That(combat.ItemHealPending, Is.False);
+            yield return WaitUntil(() => combat.State == CombatAction.None, 3f, "demo end");
+            Assert.That((flow.Health.Current, Session.CountOf(Potion)), Is.EqualTo((100, 2)), "the dev demo never consumes");
+
+            // 마시다가 사망 → 재시작: 회복·차감이 남지 않는다
+            Damage(50);
+            yield return Settle();
+            yield return Tap(Key.Digit1);
+            Assert.That(combat.ItemHealPending, Is.True, combat.LastRejectReason);
+            int before = loads;
+            Assert.That(flow.Health.Kill(flow.gameObject), Is.True);
+            Assert.That(combat.IsDead && !combat.ItemHealPending, Is.True);
+            yield return new WaitForSeconds(1f);
+            Assert.That(flow.Health.Current == 0 && Session.CountOf(Potion) == 2, Is.True, "nothing after death");
+            yield return WaitUntil(() => loads > before, 90f, "restart after death");
+            yield return WaitFreeControl();
+            Bind();
+            yield return new WaitForSeconds(1f);
+            Assert.That(combat.State == CombatAction.None && !combat.ItemHealPending, Is.True);
+            Assert.That((flow.Health.Current, Session.CountOf(Potion)), Is.EqualTo((flow.Health.Max, 2)));
+
+            // 0개: 닫지 않고 이유 표시
+            Session.TryConsume(Potion, 2);
+            Damage(20);
+            yield return Settle();
+            yield return Tap(Key.Digit1);
+            Assert.That(combat.IsActionActive, Is.False, "no potion, no animation");
+            yield return OpenByTab();
+            ic.SelectByUser(Potion);
+            yield return Tap(Key.F);
+            Assert.That(ic.IsOpen, Is.True);
+            Assert.That(ic.View.RowOf(Potion).InfoLabel.text, Is.EqualTo(ItemUseTexts.NoCount));
+            Assert.That(flow.Health.Current, Is.EqualTo(flow.Health.Max - 20));
+            yield return Tap(Key.Escape);
         }
 
         [UnityTest]
@@ -287,7 +453,7 @@ namespace AlicesLastHope.Tests.PlayMode
             yield return Frames(2);
             Assert.That(Session.CountOf(Potion), Is.EqualTo(5));
             Assert.That(Session.SlotOf(Potion), Is.Zero);
-            Assert.That(flow.Notices.NoticeText, Is.EqualTo("회복 물약 5개를 획득하였습니다."));
+            Assert.That(flow.Notices.NoticeText, Is.EqualTo("장미 물약 5개를 획득하였습니다."));
             Assert.That(flow.Notices.HintText, Is.EqualTo(ForestFlow.PotionHintText));
             var keycaps = Object.FindObjectsByType<HintKeycaps>(FindObjectsSortMode.None);
             Assert.That(keycaps.Single(k => k.MatchText == ForestFlow.PotionHintText).RowsVisible, Is.True, "potion hint keycaps");
@@ -370,7 +536,9 @@ namespace AlicesLastHope.Tests.PlayMode
             if (flow.Health.Current > 60) { Damage(40); yield return Settle(); }
             yield return OpenByTab();
             yield return Tap(Key.F);
+            yield return DrinkToEnd("before death");
             Assert.That(Session.CountOf(Potion), Is.EqualTo(4));
+            yield return OpenByTab();
             Assert.That(flow.Health.Kill(flow.gameObject), Is.True);
             yield return Frames(2);
             Assert.That(ic.IsOpen || CursorClaim.IsClaimed, Is.False, "death closes the inventory");

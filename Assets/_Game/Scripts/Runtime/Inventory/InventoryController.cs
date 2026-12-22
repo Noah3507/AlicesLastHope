@@ -382,16 +382,23 @@ namespace AlicesLastHope.Inventory
             inventory.MarkSeen(id);
         }
 
-        /// <summary>고른 아이템을 쓴다(F·더블클릭). 쓸 수 없으면 이유를 정보 줄에 보인다.</summary>
+        /// <summary>
+        /// 고른 아이템을 쓴다(F·더블클릭). 시작할 수 있을 때만 창을 닫고 회복 행동을 시작한다(DD-145). 쓸 수 없으면 창을 둔 채 이유를 정보 줄에 보인다.
+        /// </summary>
         public ItemUseResult UseSelected()
         {
             if (!IsOpen || SelectedId == null || itemUse == null) return new ItemUseResult(ItemUseFailure.Unknown);
             string id = SelectedId;
             Confirm(id);
+            var check = itemUse.Check(id, this);
+            if (!check.Success)
+            {
+                if (view != null) view.ShowFailure(check.Message);
+                return check;
+            }
+            Close(InventoryCloseReason.Requested); // 입력 제한·커서를 돌려준 뒤 시작한다
             var result = itemUse.TryUse(id);
-            if (view == null || !IsOpen) return result;
-            if (result.Success) view.PlayUseSuccess(id);
-            else view.ShowFailure(result.Message);
+            if (!result.Success) LastRefusal = "use after close: " + result.failure + " (" + (itemUse.Combat != null ? itemUse.Combat.LastRejectReason : "-") + ")";
             return result;
         }
 

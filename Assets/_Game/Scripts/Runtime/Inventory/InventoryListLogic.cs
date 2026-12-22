@@ -5,7 +5,7 @@ namespace AlicesLastHope.Inventory
     /// <summary>인벤토리 목록의 순서와 선택 규칙(순수 로직, Step 15).</summary>
     public static class InventoryListLogic
     {
-        /// <summary>가진 물건 순서: 회복 물약(소비) → 자(도구) → 버섯(재료). 같은 종류는 획득 순서. 무기는 장착 칸에 따로 보인다.</summary>
+        /// <summary>가진 물건 순서: 장미 물약(소비) → 자(도구) → 버섯(재료). 같은 종류는 획득 순서. 무기는 장착 칸에 따로 보인다.</summary>
         public static List<ItemDefinition> Order(IReadOnlyList<ItemDefinition> listed)
         {
             var result = new List<ItemDefinition>();
@@ -16,7 +16,7 @@ namespace AlicesLastHope.Inventory
         }
 
         /// <summary>
-        /// 열 때 고를 아이템: preferred(거인의 방 튜토리얼의 자) → 마지막으로 직접 고른 것 → 회복 물약 → 첫 줄 → 장착 무기 → 없음(null).
+        /// 열 때 고를 아이템: preferred(거인의 방 튜토리얼의 자) → 마지막으로 직접 고른 것 → 장미 물약 → 첫 줄 → 장착 무기 → 없음(null).
         /// 자동 선택이므로 새 물건 표시는 지우지 않는다.
         /// </summary>
         public static string Initial(IReadOnlyList<string> rows, string weaponId, string lastSelected, string preferred = null)
