@@ -686,11 +686,14 @@ namespace AlicesLastHope.Tests.PlayMode
                 Vector3 bottom = m.position + Vector3.up * (cc.radius + 0.05f);
                 Vector3 top = m.position + Vector3.up * (cc.height - cc.radius);
                 var hits = Physics.OverlapCapsule(bottom, top, cc.radius * 0.95f, Physics.AllLayers, QueryTriggerInteraction.Ignore)
-                    .Where(c => !c.transform.IsChildOf(player.transform) && c.GetComponentInParent<BabyDollController>() == null).ToList();
+                    .Where(c => !c.transform.IsChildOf(player.transform) && c.GetComponentInParent<EncounterEnemy>() == null).ToList();
                 Assert.That(hits, Is.Empty, $"{m.name} @ {m.position:F2} overlaps {string.Join(",", hits.Select(h => h.name))}");
                 Assert.That(Physics.Raycast(m.position + Vector3.up, Vector3.down, 1.3f, ~(1 << 2), QueryTriggerInteraction.Ignore), Is.True, m.name + " on the ground");
             }
-            // 아기 위치: 지면 위
+            // 조우 구성(Step 14): 1번 아기 2, 2~5번 아기 1~2 + 오뚝이 1. 직렬화 참조가 모두 살아 있다.
+            Assert.That(flow.Encounters.Select(e => e.Enemies.Count(x => x is BabyDollController)), Is.EqualTo(new[] { 2, 1, 2, 1, 2 }));
+            Assert.That(flow.Encounters.Select(e => e.Enemies.Count(x => x is TumblerController)), Is.EqualTo(new[] { 0, 1, 1, 1, 1 }));
+            // 적 위치: 지면 위
             foreach (var e in flow.Encounters)
                 foreach (var b in e.Enemies)
                     Assert.That(Physics.Raycast(b.transform.position + Vector3.up, Vector3.down, 1.5f, ~((1 << 2) | (1 << b.gameObject.layer)), QueryTriggerInteraction.Ignore), Is.True, b.name + " grounded");
