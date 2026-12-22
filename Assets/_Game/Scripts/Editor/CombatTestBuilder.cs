@@ -18,6 +18,7 @@ namespace AlicesLastHope.Editor
     /// 구성: 평지·벽·경사·계단·턱·높이 차, 개발 더미(HP 40, 3초 뒤 자동 복구), 여러 콜라이더 더미, 각도·거리 경계 더미, 벽 뒤 더미, 위·아래 더미, 주기 공격 더미,
     /// 진단 표시·단축키(DevCombatTestTools), 씬 전투 정책(로컬 해금, 락온 차단). 플레이어 인스턴스에 입력 제한 게이트와 시험용 인벤토리를 붙인다(티스푼은 처음부터 보유).
     /// Step 10: 아기 인형 구역(평지 1마리·2마리·벽 가림·턱 위·경사)과 DevBabyDollTools(Ctrl+Shift+0/1/2)를 더한다.
+    /// Step 14: 동쪽 확장 바닥에 오뚝이 구역(단독·혼합·벽 가림·계단과 경사·턱)과 DevTumblerTools를 더한다.
     /// 실제 적·레벨 디자인이 아니다.
     /// </summary>
     public static class CombatTestBuilder
@@ -140,6 +141,19 @@ namespace AlicesLastHope.Editor
             }
             else log.AppendLine("baby doll zone skipped (prefab missing)");
 
+            // Step 14 오뚝이 구역(프리팹이 있을 때만). 혼합 구역의 아기는 DevBabyDollTools가 함께 재생성한다.
+            var tumblerPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(TumblerBuilder.PrefabPath);
+            if (tumblerPrefab != null && babyPrefab != null)
+            {
+                var tumblers = new GameObject("Tumblers").transform;
+                BuildTumblerZone(tumblers, tumblerPrefab, babyPrefab, out var solo, out var mixed);
+                var tumblerTools = dev.AddComponent<DevTumblerTools>();
+                tumblerTools.Configure(tumblerPrefab, player.GetComponent<PlayerHealth>(), tools, camController, solo, mixed, markMat);
+                EditorUtility.SetDirty(tumblerTools);
+                log.AppendLine("tumbler zone: " + tumblers.childCount + " enemies");
+            }
+            else log.AppendLine("tumbler zone skipped (prefab missing)");
+
             var attackerTarget = player.transform;
             foreach (var a in Object.FindObjectsByType<DevCombatAttacker>(FindObjectsSortMode.InstanceID))
             {
@@ -159,7 +173,9 @@ namespace AlicesLastHope.Editor
             Box("Floor", new Vector3(0f, -0.5f, 0f), new Vector3(44f, 1f, 44f), groundMat);
             Box("Wall N", new Vector3(0f, 1.5f, 22f), new Vector3(44f, 3f, 1f), wallMat);
             Box("Wall S", new Vector3(0f, 1.5f, -22f), new Vector3(44f, 3f, 1f), wallMat);
-            Box("Wall E", new Vector3(22f, 1.5f, 0f), new Vector3(1f, 3f, 44f), wallMat);
+            // 동쪽 벽은 가운데 6m를 열어 오뚝이 구역(Step 14)으로 잇는다.
+            Box("Wall E North", new Vector3(22f, 1.5f, 12.5f), new Vector3(1f, 3f, 19f), wallMat);
+            Box("Wall E South", new Vector3(22f, 1.5f, -12.5f), new Vector3(1f, 3f, 19f), wallMat);
             Box("Wall W", new Vector3(-22f, 1.5f, 0f), new Vector3(1f, 3f, 44f), wallMat);
 
             // 이동 지형(회피 전진·경사·턱 이탈 확인): 경사 20도, 계단 0.2m, 턱 높이 1.2m.
@@ -245,6 +261,55 @@ namespace AlicesLastHope.Editor
             // 경사: 20도 경사 아래쪽 남쪽. 앨리스가 경사를 오르면 따라 올라온다.
             Label("경사 아래 아기(경사로 유도)", new Vector3(-8f, 0.05f, -18.4f), true);
             Baby(parent, prefab, "Baby Below Slope", new Vector3(-8f, 0f, -17f), 0f);
+        }
+
+        /// <summary>
+        /// Step 14 오뚝이 검수 구역(x 22~92). 가장 가까운 기존 구역(x 14)에서 15m 넘게 떨어져 감지 10m가 겹치지 않는다.
+        /// 단독, 혼합(아기 2 + 오뚝이 1), 벽 가림, 계단·경사 단, 턱 위. 남쪽 가장자리(z −22)는 벽이 없는 낭떠러지다(낙하 복구 확인).
+        /// </summary>
+        static void BuildTumblerZone(Transform parent, GameObject tumbler, GameObject baby, out Transform solo, out Transform mixed)
+        {
+            Box("Tumbler Floor", new Vector3(57f, -0.5f, 0f), new Vector3(70f, 1f, 44f), groundMat);
+            Box("Tumbler Wall N", new Vector3(57f, 1.5f, 22f), new Vector3(70f, 3f, 1f), wallMat);
+            Box("Tumbler Wall E", new Vector3(92f, 1.5f, 0f), new Vector3(1f, 3f, 44f), wallMat);
+            Label("→ 오뚝이 구역", new Vector3(20f, 0.05f, 0f), true);
+
+            solo = Entry("TumblerSoloEntry", new Vector3(30f, 0f, 0f));
+            Mark(solo.position, "오뚝이 1마리(평지)");
+            Baby(parent, tumbler, "Tumbler Solo", new Vector3(42f, 0f, 0f), 270f);
+
+            mixed = Entry("TumblerMixedEntry", new Vector3(56f, 0f, 4f));
+            Mark(mixed.position, "혼합(아기 2 + 오뚝이 1)");
+            Baby(parent, baby, "Mixed Baby A", new Vector3(67f, 0f, 2.5f), 270f);
+            Baby(parent, baby, "Mixed Baby B", new Vector3(67f, 0f, 5.5f), 270f);
+            Baby(parent, tumbler, "Tumbler Mixed", new Vector3(70.5f, 0f, 4f), 270f);
+
+            // 벽 가림: 벽 서쪽에 서면 4m 안이어도 브레스가 오지 않아야 한다.
+            Box("Tumbler Cover", new Vector3(38f, 1.25f, 17f), new Vector3(0.2f, 2.5f, 5f), wallMat);
+            Mark(new Vector3(36.5f, 0f, 17f), "벽 뒤에 서기(브레스가 막혀야 함)");
+            Baby(parent, tumbler, "Tumbler Behind Wall", new Vector3(41f, 0f, 17f), 270f);
+
+            // 계단 0.2m·경사 20도로 오르는 1.2m 단. 단 위에 서면 오뚝이가 따라 올라온다.
+            Box("Tumbler Deck 1.2m", new Vector3(66f, 0.6f, -16f), new Vector3(5f, 1.2f, 8f), blockMat);
+            for (int i = 0; i < 6; i++) Box($"Tumbler Stair {i + 1}", new Vector3(68.7f + i * 0.4f, 0.6f - i * 0.1f, -14f), new Vector3(0.4f, 1.2f - i * 0.2f, 3f), blockMat);
+            var ramp = Box("Tumbler Slope 20deg", new Vector3(70.08f, 0.412f, -18f), new Vector3(3.51f, 0.4f, 3f), blockMat);
+            ramp.transform.localRotation = Quaternion.Euler(0f, 0f, -20f);
+            Mark(new Vector3(65f, 1.2f, -16f), "단 위(계단·경사로 따라 올라옴)");
+            Baby(parent, tumbler, "Tumbler Stairs Slope", new Vector3(75f, 0f, -16f), 270f);
+
+            // 턱 위: 아래에서 다가가면 가장자리에서 멈춰야 한다.
+            Box("Tumbler Ledge 1.2m", new Vector3(45f, 0.6f, -17f), new Vector3(4f, 1.2f, 4f), blockMat);
+            Mark(new Vector3(37.5f, 0f, -17f), "턱 아래(오뚝이가 떨어지지 않아야 함)");
+            Baby(parent, tumbler, "Tumbler On Ledge", new Vector3(45.5f, 1.2f, -17f), 270f);
+            Label("남쪽 가장자리 = 낭떠러지", new Vector3(45f, 0.05f, -21f), true);
+
+            static Transform Entry(string name, Vector3 position)
+            {
+                var t = new GameObject(name).transform;
+                t.SetParent(levelRoot, false);
+                t.SetPositionAndRotation(position, Quaternion.Euler(0f, 90f, 0f));
+                return t;
+            }
         }
 
         static void Baby(Transform parent, GameObject prefab, string name, Vector3 feet, float yaw)
