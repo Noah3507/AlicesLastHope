@@ -245,7 +245,7 @@ namespace AlicesLastHope.Tests.EditMode
         }
 
         [Test]
-        public void Items_Definitions_NoIcons_Kinds()
+        public void Items_Definitions_Icons_Kinds()
         {
             var ruler = AssetDatabase.LoadAssetAtPath<ItemDefinition>(GiantRoomDataBuilder.RulerItemPath);
             var spoon = AssetDatabase.LoadAssetAtPath<ItemDefinition>(GiantRoomDataBuilder.TeaspoonItemPath);
@@ -255,7 +255,7 @@ namespace AlicesLastHope.Tests.EditMode
             Assert.That(spoon.id, Is.EqualTo("item.teaspoon"));
             Assert.That(spoon.displayName, Is.EqualTo("티스푼"));
             Assert.That(spoon.kind, Is.EqualTo(ItemKind.Weapon));
-            Assert.That(ruler.icon == null && spoon.icon == null, Is.True, "no icons made (name text shown)");
+            Assert.That(ruler.icon != null && spoon.icon != null, Is.True, "icons provided in step 15");
             foreach (var path in GiantRoomDataBuilder.InventorySprites)
                 Assert.That(AssetDatabase.LoadAssetAtPath<Sprite>(path), Is.Not.Null, path);
         }
@@ -304,7 +304,9 @@ namespace AlicesLastHope.Tests.EditMode
                 Assert.That(hudCanvas.sortingOrder, Is.LessThan(GameHud.CanvasSortingOrder), "below the fader and dialogue");
                 Assert.That(GameObject.Find("GiantRoomCompletion").GetComponent<Canvas>().sortingOrder, Is.GreaterThan(GameHud.CanvasSortingOrder));
                 var panel = (RectTransform)GameObject.Find("GiantRoomHud/InventoryView/Panel").transform;
-                Assert.That(panel.sizeDelta, Is.EqualTo(new Vector2(640f, 640f)));
+                Assert.That(panel.sizeDelta, Is.EqualTo(new Vector2(600f, 729f)), "step 15 panel (plan B)");
+                Assert.That(panel.anchorMin == new Vector2(0f, 1f) && panel.anchorMax == panel.anchorMin, Is.True, "on the left side");
+                Assert.That(panel.anchoredPosition, Is.EqualTo(new Vector2(54f, -165f)));
                 var presenter = scene.GetRootGameObjects().Select(r => r.GetComponentInChildren<Chapter0HudPresenter>(true)).First(p => p != null);
                 Assert.That(presenter.NoticeView, Is.Not.Null, "notice channel through the presenter");
                 Assert.That(PrefabUtility.GetPrefabInstanceStatus(GameObject.Find("GameHud")), Is.EqualTo(PrefabInstanceStatus.Connected), "GameHud prefab untouched (instance)");
@@ -324,7 +326,8 @@ namespace AlicesLastHope.Tests.EditMode
             float log = Mathf.Lerp(Mathf.Log(w / 1920f, 2f), Mathf.Log(h / 1080f, 2f), 0.5f);
             float scale = Mathf.Pow(2f, log);
             float cw = w / scale, ch = h / scale;
-            var panel = new Rect(cw / 2f - 320f, ch / 2f - 320f, 640f, 640f);
+            float fit = Mathf.Min(1f, ch / InventoryView.RequiredHeight);
+            var panel = new Rect(InventoryView.PanelPosition * fit, new Vector2(600f, 729f) * fit); // Step 15: 왼쪽 600×729
             var hint = new Rect(cw - 40f - 440f, ch / 2f - 60f, 440f, 120f);
             Assert.That(panel.xMin >= 0f && panel.yMin >= 0f && panel.xMax <= cw && panel.yMax <= ch, Is.True, $"panel inside {cw:F0}x{ch:F0}");
             Assert.That(panel.Overlaps(hint), Is.False, "hint beside the panel");
@@ -390,15 +393,19 @@ namespace AlicesLastHope.Tests.EditMode
             {
                 ("RulerNotice", GiantRoomFlow.RulerNotice), ("TeaspoonNotice", GiantRoomFlow.TeaspoonNotice),
                 ("TutorialOpenHint", GiantRoomFlow.TutorialOpenHint), ("TutorialInfoHint", GiantRoomFlow.TutorialInfoHint), ("TutorialCloseHint", GiantRoomFlow.TutorialCloseHint),
-                ("RecallHint", Chapter0ObjectiveTexts.RecallHint), ("InventoryTitle", InventoryView.TitleText), ("InventoryEmpty", InventoryView.EmptyText),
+                ("RecallHint", Chapter0ObjectiveTexts.RecallHint), ("InventoryTitle", InventoryView.TitleText), ("InventoryEmpty", InventoryView.EmptyText), ("InventoryNoWeapon", InventoryView.NoWeaponText),
+                ("InventoryEquipped", InventoryView.EquippedText), ("InventoryHeld", InventoryView.HeldText),
                 ("Loading", StageLoadingIndicator.Text), ("CompletionTitle", StageCompletionView.TitleText), ("CompletionBody", StageCompletionView.BodyText),
                 ("CompletionPrompt", StageCompletionView.PromptText), ("CompletionLoading", StageCompletionView.LoadingText),
             }) texts.Add((k, v));
-            foreach (var item in new[] { GiantRoomDataBuilder.LoadRuler(), GiantRoomDataBuilder.LoadTeaspoon() })
+            for (int i = 0; i < ItemUseTexts.All.Length; i++) texts.Add(("ItemUseTexts " + i, ItemUseTexts.All[i]));
+            foreach (var item in GiantRoomDataBuilder.LoadCatalog())
             {
                 Assert.That(item, Is.Not.Null);
                 texts.Add((item.id + " name", item.displayName));
                 texts.Add((item.id + " description", item.description));
+                texts.Add((item.id + " effect", item.effect));
+                texts.Add((item.id + " category", item.category));
             }
 
             var problems = new List<string>();

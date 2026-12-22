@@ -14,8 +14,10 @@ MonoBehaviour:
   m_EditorClassIdentifier: AlicesLastHope.Runtime::AlicesLastHope.Inventory.ItemDefinition
   id: item.teaspoon
   displayName: "\uD2F0\uC2A4\uD47C"
-  description: "\uBAB8\uB9CC \uD55C \uD2F0\uC2A4\uD47C. \uB178\uCC98\uB7FC \uC800\uC744
-    \uC218 \uC788\uACE0 \uBB34\uAE30\uB85C\uB3C4 \uC4F8 \uC218 \uC788\uC744 \uAC83
-    \uAC19\uB2E4."
-  icon: {fileID: 0}
+  description: "\uBE5B\uB098\uB294 \uC740\uBE5B \uD2F0\uC2A4\uD47C. \uC190\uC7A1\uC774\uC5D0\uB294
+    \uC791\uC740 \uC7A5\uBBF8\uAC00 \uC0C8\uACA8\uC838 \uC788\uB2E4."
+  effect: "\uC7A5\uCC29 \uC911\uC778 \uBB34\uAE30\uC785\uB2C8\uB2E4."
+  category: "\uBB34\uAE30"
+  icon: {fileID: 21300000, guid: 437b2dcf36d11e948b195515d0b7d525, type: 3}
   kind: 1
+  healAmount: 0

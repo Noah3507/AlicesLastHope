@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using AliceGiantRoom;
+using AlicesLastHope.Combat;
 using AlicesLastHope.Dialogue;
 using AlicesLastHope.GameFlow;
 using AlicesLastHope.GiantRoom;
@@ -133,19 +134,23 @@ namespace AlicesLastHope.Editor
 
             // 4. 스테이지 HUD(별도 캔버스, GameHud 프리팹 수정 없음).
             var hudCanvas = Canvas("GiantRoomHud", StageHudSortingOrder);
+            var inventoryView = BuildInventoryView(hudCanvas.transform, fontSet); // 알림·튜토리얼 안내보다 아래(DIM이 안내를 가리지 않게)
             var notices = BuildNoticeView(hudCanvas.transform, fontSet, c.runner, c.hud.ScreenFader);
-            var inventoryView = BuildInventoryView(hudCanvas.transform, fontSet);
             var white = BuildWhite(hudCanvas.transform);
             var completionCanvas = Canvas("GiantRoomCompletion", CompletionSortingOrder);
             var completion = BuildCompletion(completionCanvas.transform, fontSet, white);
             PlayerPrototypeBuilder.SetRef(c.presenter, "noticeView", notices);
-            log.AppendLine($"Stage HUD canvases: GiantRoomHud order {StageHudSortingOrder} (notice/hint, inventory 640x640, white), GiantRoomCompletion order {CompletionSortingOrder}");
+            log.AppendLine($"Stage HUD canvases: GiantRoomHud order {StageHudSortingOrder} (inventory 600x729 left, notice/hint, white), GiantRoomCompletion order {CompletionSortingOrder}");
 
             // 5. 인벤토리·연출 실행기·흐름.
             var inventory = c.player.gameObject.AddComponent<PlayerInventory>();
+            var itemUse = c.player.gameObject.AddComponent<PlayerItemUse>();
+            Set(itemUse, ("inventory", inventory), ("health", c.player.GetComponent<PlayerHealth>()), ("combat", c.player.GetComponent<PlayerCombat>()),
+                ("gate", c.director.InputGate));
             var inventoryController = c.flowRoot.AddComponent<InventoryController>();
             Set(inventoryController, ("inventory", inventory), ("view", inventoryView), ("director", c.director), ("player", c.player),
-                ("recovery", c.recovery), ("dialogueRunner", c.runner), ("fader", c.hud.ScreenFader));
+                ("recovery", c.recovery), ("dialogueRunner", c.runner), ("fader", c.hud.ScreenFader),
+                ("itemUse", itemUse), ("presenter", c.presenter), ("notices", notices));
             var cutscenes = c.flowRoot.AddComponent<StageCutsceneRunner>();
             Set(cutscenes, ("director", c.director), ("recovery", c.recovery), ("lockOn", c.lockOn), ("dialogueRunner", c.runner),
                 ("fader", c.hud.ScreenFader), ("fadeTuning", c.fadeTuning), ("player", c.player), ("playerCamera", c.playerCamera),
@@ -358,7 +363,7 @@ namespace AlicesLastHope.Editor
             HudObjectiveUiBuilder.Stretch(noticeText.rectTransform);
             noticeText.alignment = TextAlignmentOptions.Center;
 
-            // 튜토리얼 안내: 화면 중앙 오른쪽(인벤토리 창 640과 겹치지 않음).
+            // 튜토리얼 안내: 화면 중앙 오른쪽(왼쪽 인벤토리 창과 겹치지 않음).
             var hint = HudObjectiveUiBuilder.CreateUi("Hint", root);
             hint.anchorMin = hint.anchorMax = new Vector2(1f, 0.5f);
             hint.pivot = new Vector2(1f, 0.5f);
@@ -389,108 +394,8 @@ namespace AlicesLastHope.Editor
             image.raycastTarget = false;
         }
 
-        internal static InventoryView BuildInventoryView(Transform canvas, UiFontSet fontSet)
-        {
-            var root = HudObjectiveUiBuilder.CreateUi("InventoryView", canvas);
-            HudObjectiveUiBuilder.Stretch(root);
-            var group = root.gameObject.AddComponent<CanvasGroup>();
-            group.alpha = 0f;
-            group.interactable = false;
-            group.blocksRaycasts = false;
-
-            var panel = HudObjectiveUiBuilder.CreateUi("Panel", root);
-            panel.anchorMin = panel.anchorMax = new Vector2(0.5f, 0.5f);
-            panel.pivot = new Vector2(0.5f, 0.5f);
-            panel.sizeDelta = new Vector2(640f, 640f);
-            panel.anchoredPosition = Vector2.zero;
-            var panelImage = panel.gameObject.AddComponent<Image>();
-            panelImage.sprite = HudObjectiveUiBuilder.LoadSprite(GiantRoomDataBuilder.PanelSpritePath);
-            panelImage.preserveAspect = true;
-            panelImage.raycastTarget = false;
-
-            var title = HudObjectiveUiBuilder.CreateText("Title", panel, fontSet, UiTextRole.Role.Title, 38f, Gold);
-            HudObjectiveUiBuilder.PlaceCentered(title.rectTransform, new Vector2(0f, -78f), new Vector2(480f, 56f));
-            title.alignment = TextAlignmentOptions.Center;
-
-            var divider = HudObjectiveUiBuilder.CreateUi("Divider", panel);
-            divider.anchorMin = divider.anchorMax = new Vector2(0.5f, 1f);
-            divider.pivot = new Vector2(0.5f, 0.5f);
-            divider.sizeDelta = new Vector2(540f, 360f); // 원본 1500×1000(선은 가운데): 폭 540에 맞춘 비율
-            divider.anchoredPosition = new Vector2(0f, -122f);
-            var dividerImage = divider.gameObject.AddComponent<Image>();
-            dividerImage.sprite = HudObjectiveUiBuilder.LoadSprite(GiantRoomDataBuilder.DividerSpritePath);
-            dividerImage.preserveAspect = true;
-            dividerImage.raycastTarget = false;
-
-            var empty = HudObjectiveUiBuilder.CreateText("Empty", panel, fontSet, UiTextRole.Role.Body, 26f, Muted);
-            HudObjectiveUiBuilder.PlaceCentered(empty.rectTransform, new Vector2(0f, -320f), new Vector2(520f, 40f));
-            empty.alignment = TextAlignmentOptions.Center;
-
-            var rows = HudObjectiveUiBuilder.CreateUi("Rows", panel);
-            rows.anchorMin = new Vector2(0f, 1f);
-            rows.anchorMax = new Vector2(1f, 1f);
-            rows.pivot = new Vector2(0.5f, 1f);
-            rows.offsetMin = new Vector2(70f, -590f);
-            rows.offsetMax = new Vector2(-70f, -150f);
-
-            var row = HudObjectiveUiBuilder.CreateUi("RowTemplate", rows);
-            row.anchorMin = new Vector2(0f, 1f);
-            row.anchorMax = new Vector2(1f, 1f);
-            row.pivot = new Vector2(0.5f, 1f);
-            row.sizeDelta = new Vector2(0f, InventoryRowHeight);
-            row.anchoredPosition = Vector2.zero;
-            var icon = HudObjectiveUiBuilder.CreateUi("Icon", row);
-            icon.anchorMin = icon.anchorMax = new Vector2(0f, 0.5f);
-            icon.pivot = new Vector2(0f, 0.5f);
-            icon.sizeDelta = new Vector2(80f, 80f);
-            icon.anchoredPosition = new Vector2(0f, 0f);
-            var iconImage = icon.gameObject.AddComponent<Image>();
-            iconImage.preserveAspect = true;
-            iconImage.raycastTarget = false;
-            iconImage.enabled = false; // 아이콘 미제작: 이름 문구로 표시
-            var name = HudObjectiveUiBuilder.CreateText("Name", row, fontSet, UiTextRole.Role.Title, 30f, Cream);
-            var nr = name.rectTransform;
-            nr.anchorMin = new Vector2(0f, 1f);
-            nr.anchorMax = new Vector2(1f, 1f);
-            nr.pivot = new Vector2(0f, 1f);
-            nr.offsetMin = new Vector2(0f, -46f);
-            nr.offsetMax = new Vector2(-48f, -6f);
-            name.alignment = TextAlignmentOptions.MidlineLeft;
-            var desc = HudObjectiveUiBuilder.CreateText("Description", row, fontSet, UiTextRole.Role.Body, 21f, Muted);
-            var dr = desc.rectTransform;
-            dr.anchorMin = new Vector2(0f, 0f);
-            dr.anchorMax = new Vector2(1f, 1f);
-            dr.offsetMin = new Vector2(0f, 4f);
-            dr.offsetMax = new Vector2(0f, -50f);
-            // 7-2 사용자 검수: 설명 칸이 50px(21px 글자 한 줄)이라 둘째 줄부터 말줄임됐다. 행을 키워 설명 칸을 세 줄(약 82px)로 늘린다.
-            // 자동 줄바꿈은 유지하고, 세 줄을 넘는 설명(현재 없음)만 마지막에 말줄임한다(패널 밖으로 나가지 않게).
-            desc.textWrappingMode = TextWrappingModes.Normal;
-            desc.overflowMode = TextOverflowModes.Ellipsis;
-            desc.alignment = TextAlignmentOptions.TopLeft;
-            var badge = HudObjectiveUiBuilder.CreateUi("NewBadge", row);
-            badge.anchorMin = badge.anchorMax = new Vector2(1f, 1f);
-            badge.pivot = new Vector2(1f, 1f);
-            badge.sizeDelta = new Vector2(32f, 32f);
-            badge.anchoredPosition = new Vector2(0f, -10f);
-            var badgeImage = badge.gameObject.AddComponent<Image>();
-            badgeImage.sprite = HudObjectiveUiBuilder.LoadSprite(GiantRoomDataBuilder.NewSpritePath);
-            badgeImage.preserveAspect = true;
-            badgeImage.raycastTarget = false;
-            var rowView = row.gameObject.AddComponent<InventoryRowView>();
-            Set(rowView, ("icon", iconImage), ("nameText", name), ("descriptionText", desc), ("newBadge", badge.gameObject));
-            row.gameObject.SetActive(false);
-
-            var view = root.gameObject.AddComponent<InventoryView>();
-            Set(view, ("group", group), ("panel", panel), ("titleText", title), ("emptyText", empty), ("rowRoot", rows), ("rowTemplate", rowView));
-            var so = new SerializedObject(view);
-            so.FindProperty("rowHeight").floatValue = InventoryRowSpacing;
-            so.ApplyModifiedPropertiesWithoutUndo();
-            return view;
-        }
-
-        /// <summary>인벤토리 행 높이(이름 46 + 설명 세 줄 82 + 여백)와 행 간격. 행 영역 440px에 세 행(432px)까지 들어간다.</summary>
-        internal const float InventoryRowHeight = 136f;
-        internal const float InventoryRowSpacing = 144f;
+        /// <summary>정식 인벤토리(Step 15 B안). 두 씬 빌더가 같은 화면을 만든다.</summary>
+        internal static InventoryView BuildInventoryView(Transform canvas, UiFontSet fontSet) => InventoryUiBuilder.BuildInventoryView(canvas, fontSet);
 
         internal static CanvasGroup BuildWhite(Transform canvas)
         {

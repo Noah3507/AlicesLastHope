@@ -36,6 +36,8 @@ namespace AlicesLastHope.Forest
         public int DefeatedCount => defeated.Count;
         public int EnemyCount => enemies.Count;
 
+        /// <summary>적 하나를 실제로 처치한 순간(목록 순번 포함). 마지막 적도 <see cref="Cleared"/>보다 먼저 온다(드롭 기록이 정리 확정보다 먼저, DD-143).</summary>
+        public event Action<ForestEncounter, int, EncounterEnemy> EnemyDefeated;
         /// <summary>모든 적을 처치한 순간 한 번.</summary>
         public event Action<ForestEncounter> Cleared;
 
@@ -93,7 +95,9 @@ namespace AlicesLastHope.Forest
         void OnDefeated(EncounterEnemy enemy)
         {
             if (!active || IsCleared || enemy == null || !enemies.Contains(enemy)) return;
-            defeated.Add(enemy);
+            if (!defeated.Add(enemy)) return;
+            try { EnemyDefeated?.Invoke(this, enemies.IndexOf(enemy), enemy); }
+            catch (Exception e) { Debug.LogException(e, this); }
             if (AllDefeated()) Complete();
         }
 

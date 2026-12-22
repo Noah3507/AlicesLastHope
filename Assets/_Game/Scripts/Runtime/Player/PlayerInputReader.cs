@@ -2,6 +2,7 @@ using AlicesLastHope.GameFlow;
 using AlicesLastHope.LockOn;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.Controls;
 
 namespace AlicesLastHope.Player
 {
@@ -26,6 +27,8 @@ namespace AlicesLastHope.Player
 
         InputAction move, look, sprint, jump, recenter, switchTarget;
         JumpReleaseGuard jumpGuard;
+        bool moveReleaseRequired, sprintReleaseRequired;
+        int lookSkipFrames;
         GameplayInputGate subscribedGate;
 
         /// <summary>이번 프레임의 마우스 이동량(픽셀). 커서가 잠겨 있지 않거나 창 포커스가 없으면 0이다.</summary>
@@ -40,6 +43,21 @@ namespace AlicesLastHope.Player
         public bool GameplayBlocked { get; private set; }
         /// <summary>제한 해제 뒤 점프 키를 떼기를 기다리는 중인지(진단용).</summary>
         public bool JumpSuppressed => jumpGuard.Armed;
+
+        /// <summary>인벤토리를 닫은 뒤 이동·달리기 키를 떼기를 기다리는 중인지(진단·테스트용).</summary>
+        public bool MoveReleaseRequired => moveReleaseRequired;
+        public bool SprintReleaseRequired => sprintReleaseRequired;
+
+        /// <summary>
+        /// 지금 누르고 있는 이동(WASD)·달리기(Shift) 키를 한 번 뗄 때까지 쓰지 않는다. 인벤토리를 닫을 때만 부른다(Step 15, DD-139):
+        /// 대사·컷신이 끝난 뒤 누르고 있던 이동이 바로 이어지는 승인된 조작감은 바꾸지 않는다.
+        /// 커서를 다시 잠글 때 생기는 마우스 이동량이 시점을 튀게 하지 않도록 두 프레임의 시점 입력도 버린다.
+        /// </summary>
+        public void RequireMoveRelease()
+        {
+            moveReleaseRequired = sprintReleaseRequired = true;
+            lookSkipFrames = 2;
+        }
 
         /// <summary>입력 제한 게이트. 바꾸면 이벤트 구독도 옮긴다.</summary>
         public GameplayInputGate Gate
@@ -120,6 +138,8 @@ namespace AlicesLastHope.Player
 
         void Update()
         {
+            if (moveReleaseRequired && !AnyMoveKeyHeld()) moveReleaseRequired = false;
+            if (sprintReleaseRequired && !sprint.IsPressed()) sprintReleaseRequired = false;
             GameplayBlocked = gate != null && gate.IsBlocked;
             if (GameplayBlocked)
             {
@@ -135,6 +155,7 @@ namespace AlicesLastHope.Player
 
             bool lookAllowed = InputAllowedOverride ?? (Application.isFocused && Cursor.lockState == CursorLockMode.Locked);
             LookDelta = lookAllowed ? look.ReadValue<Vector2>() : Vector2.zero;
+            if (lookSkipFrames > 0) { lookSkipFrames--; LookDelta = Vector2.zero; }
             float scroll = switchTarget.ReadValue<float>();
             SwitchDirection = scroll > 0f ? 1 : scroll < 0f ? -1 : 0;
             // 가운데 버튼은 락온이 먼저 처리하고, 락온이 쓰지 않았을 때만 시점 정리로 넘긴다. 한 번의 입력에 동작은 하나다.
@@ -142,8 +163,17 @@ namespace AlicesLastHope.Player
 
             bool jumpPressed = jumpGuard.Filter(jump.IsPressed(), jump.WasPressedThisFrame());
             if (controller == null) return;
-            Vector2 raw = move.ReadValue<Vector2>();
-            controller.SetCommand(BuildCommand(raw, CameraYaw(), sprint.IsPressed(), jumpPressed));
+            Vector2 raw = moveReleaseRequired ? Vector2.zero : move.ReadValue<Vector2>();
+            controller.SetCommand(BuildCommand(raw, CameraYaw(), !sprintReleaseRequired && sprint.IsPressed(), jumpPressed));
+        }
+
+        /// <summary>이동 키가 하나라도 눌려 있는지. W+S처럼 값이 0으로 상쇄되는 경우도 눌린 것으로 본다.</summary>
+        bool AnyMoveKeyHeld()
+        {
+            var controls = move.controls;
+            for (int i = 0; i < controls.Count; i++)
+                if (controls[i] is ButtonControl b && b.isPressed) return true;
+            return move.ReadValue<Vector2>().sqrMagnitude > 0f;
         }
 
         float CameraYaw()

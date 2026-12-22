@@ -249,20 +249,26 @@ namespace AlicesLastHope.Editor
             // 7. 스테이지 HUD(별도 캔버스, GameHud 프리팹 수정 없음): 알림·안내, 인벤토리, 흰 화면, HP(D8), 완료 화면(D9).
             var fontSet = hud.FontSet;
             var hudCanvas = GiantRoomInteractionBuilder.Canvas("ForestHud", GiantRoomInteractionBuilder.StageHudSortingOrder);
-            var notices = GiantRoomInteractionBuilder.BuildNoticeView(hudCanvas.transform, fontSet, runner, hud.ScreenFader);
+            // 그리는 순서: 인벤토리 → 알림·안내 → 흰 화면 → HP → 퀵슬롯·재화(인벤토리 DIM 위에 HUD가 보인다).
             var inventoryView = GiantRoomInteractionBuilder.BuildInventoryView(hudCanvas.transform, fontSet);
+            var notices = GiantRoomInteractionBuilder.BuildNoticeView(hudCanvas.transform, fontSet, runner, hud.ScreenFader);
             var white = GiantRoomInteractionBuilder.BuildWhite(hudCanvas.transform);
             var hpHud = CombatHudBuilder.BuildHpHud(hudCanvas.transform, fontSet, health, runner, hud.ScreenFader);
+            var inventory = player.AddComponent<PlayerInventory>();
+            var itemUse = player.AddComponent<PlayerItemUse>();
+            GiantRoomInteractionBuilder.Set(itemUse, ("inventory", inventory), ("health", health), ("combat", player.GetComponent<PlayerCombat>()), ("gate", gate));
+            InventoryUiBuilder.BuildQuickSlotHud(hudCanvas.transform, fontSet, itemUse, runner, hud.ScreenFader);
             CombatHudBuilder.BuildCombatHintKeycaps(notices, fontSet, ForestFlow.CombatTutorialText);
+            InventoryUiBuilder.BuildPotionHintKeycaps(notices, fontSet);
             var completionCanvas = GiantRoomInteractionBuilder.Canvas("ForestCompletion", GiantRoomInteractionBuilder.CompletionSortingOrder);
             var completion = GiantRoomInteractionBuilder.BuildCompletion(completionCanvas.transform, fontSet, white);
             PlayerPrototypeBuilder.SetRef(presenter, "noticeView", notices);
-            log.AppendLine("Stage HUD: ForestHud (notice/hint + combat keycaps, inventory, white, rose HP HUD top-left), ForestCompletion");
+            log.AppendLine("Stage HUD: ForestHud (inventory, notice/hint + combat/potion keycaps, white, rose HP HUD top-left, quick slots + currency bottom-right), ForestCompletion");
 
-            var inventory = player.AddComponent<PlayerInventory>();
             var inventoryController = flowRoot.AddComponent<InventoryController>();
             GiantRoomInteractionBuilder.Set(inventoryController, ("inventory", inventory), ("view", inventoryView), ("director", director), ("player", playerController),
-                ("recovery", recovery), ("dialogueRunner", runner), ("fader", hud.ScreenFader));
+                ("recovery", recovery), ("dialogueRunner", runner), ("fader", hud.ScreenFader),
+                ("itemUse", itemUse), ("presenter", presenter), ("notices", notices));
             var cutscenes = flowRoot.AddComponent<StageCutsceneRunner>();
             GiantRoomInteractionBuilder.Set(cutscenes, ("director", director), ("recovery", recovery), ("lockOn", lockOn), ("dialogueRunner", runner),
                 ("fader", hud.ScreenFader), ("fadeTuning", fadeTuning), ("player", playerController), ("playerCamera", camController),
@@ -307,20 +313,22 @@ namespace AlicesLastHope.Editor
             // 10. 마력숲 흐름.
             var dialogues = ForestDataBuilder.BuildDialogues();
             AssetDatabase.SaveAssets();
-            var ruler = GiantRoomDataBuilder.LoadRuler();
-            var teaspoon = GiantRoomDataBuilder.LoadTeaspoon();
-            if (ruler == null || teaspoon == null) throw new System.InvalidOperationException("Item definitions missing");
+            GiantRoomDataBuilder.BuildItems();
+            var items = GiantRoomDataBuilder.LoadCatalog();
+            if (items.Any(i => i == null)) throw new System.InvalidOperationException("Item definitions missing");
+            var chrono = forestRoot.AddComponent<ForestChronoDrops>();
+            GiantRoomInteractionBuilder.Set(chrono, ("tuning", InventoryUiBuilder.EnsureChronoTuning()), ("prefab", InventoryUiBuilder.EnsureChronoPrefab()),
+                ("inventory", inventory), ("player", playerController), ("recovery", recovery));
             var flow = flowRoot.AddComponent<ForestFlow>();
             GiantRoomInteractionBuilder.Set(flow, ("director", director), ("cutscenes", cutscenes), ("dialogueRunner", runner), ("inventory", inventory),
                 ("inventoryController", inventoryController), ("notices", notices), ("completion", completion), ("recovery", recovery),
                 ("player", playerController), ("playerCamera", camController), ("health", health), ("fader", hud.ScreenFader), ("fadeTuning", fadeTuning),
                 ("arrivalSpawn", arrivalSpawn), ("npcTarget", npcTarget), ("npcMarker", npcMarker), ("npcGate", npcGate),
-                ("finaleZone", finaleZone), ("finaleApproach", finaleApproach));
+                ("finaleZone", finaleZone), ("finaleApproach", finaleApproach), ("chronoDrops", chrono));
             var flowSo = new SerializedObject(flow);
             var catalog = flowSo.FindProperty("itemCatalog");
-            catalog.arraySize = 2;
-            catalog.GetArrayElementAtIndex(0).objectReferenceValue = ruler;
-            catalog.GetArrayElementAtIndex(1).objectReferenceValue = teaspoon;
+            catalog.arraySize = items.Length;
+            for (int i = 0; i < items.Length; i++) catalog.GetArrayElementAtIndex(i).objectReferenceValue = items[i];
             var encList = flowSo.FindProperty("encounters");
             encList.arraySize = encounters.Count;
             for (int i = 0; i < encounters.Count; i++) encList.GetArrayElementAtIndex(i).objectReferenceValue = encounters[i];
@@ -332,7 +340,7 @@ namespace AlicesLastHope.Editor
             encLines.arraySize = dialogues.encounters.Count;
             for (int i = 0; i < dialogues.encounters.Count; i++) encLines.GetArrayElementAtIndex(i).objectReferenceValue = dialogues.encounters[i];
             flowSo.ApplyModifiedPropertiesWithoutUndo();
-            log.AppendLine($"ForestFlow wired: {encounters.Count} encounters, items {ruler.id}/{teaspoon.id}, dialogues {dialogues.All().Count()}");
+            log.AppendLine($"ForestFlow wired: {encounters.Count} encounters, items {string.Join("/", items.Select(i => i.id))}, dialogues {dialogues.All().Count()}");
 
             // 11. 개발 도구(Editor·Development Build 전용).
             var dev = new GameObject("DevTools");
@@ -444,7 +452,7 @@ namespace AlicesLastHope.Editor
             r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         }
 
-        static Material EnsureMaterial(string path, Color color)
+        internal static Material EnsureMaterial(string path, Color color)
         {
             var mat = AssetDatabase.LoadAssetAtPath<Material>(path);
             if (mat != null) return mat;

@@ -35,7 +35,10 @@ namespace AlicesLastHope.Forest
         public const string CompletionBody = "흔들말을 쫓아 경기장 입구에 도착했습니다.";
         public const string CompletionPrompt = "Enter 키를 눌러 새 게임을 시작하세요.";
         public const string CombatTutorialText = "좌클릭: 공격 (최대 3연속)\nR: 회피";
-        public const string RewardNotice = "하트 물약 5개를 획득하였습니다.";
+        public const string RewardNotice = "장미 물약 5개를 획득하였습니다.";
+        /// <summary>첫 물약 획득 뒤 사용 안내. 화면에는 키캡 그림 두 줄로 보인다(<c>HintKeycaps</c>).</summary>
+        public const string PotionHintText = "1번 키: 장미 물약 사용\nTab키: 인벤토리 및 퀵슬롯 변경";
+        public const string ChronoNoticeFormat = "{0} 크로노를 획득하였습니다.";
         public const int RewardPotions = 5;
         /// <summary>보상 조우(0부터, 3번째 조우, D7).</summary>
         public const int RewardEncounterIndex = 2;
@@ -65,6 +68,7 @@ namespace AlicesLastHope.Forest
 
         [Header("데이터")]
         [SerializeField] ForestDialogues dialogues = new();
+        [SerializeField] ForestChronoDrops chronoDrops;
         [Tooltip("세션 식별자로 복원할 수 있는 아이템 정의(D13). 티스푼·접이식 자 등.")]
         [SerializeField] List<ItemDefinition> itemCatalog = new();
 
@@ -94,6 +98,7 @@ namespace AlicesLastHope.Forest
         [SerializeField, Min(0f)] float finaleFadeSeconds = 1f;
         [SerializeField, Min(0f)] float tutorialSeconds = 30f;
         [SerializeField, Min(0f)] float noticeSeconds = 3f;
+        [SerializeField, Min(0f)] float potionHintSeconds = 12f;
         [Tooltip("입구 연출이 확정 전에 실패하면 이 시간 뒤에 다시 시도한다.")]
         [SerializeField, Min(0f)] float finaleRetrySeconds = 2f;
 
@@ -117,6 +122,8 @@ namespace AlicesLastHope.Forest
         public StageNoticeView Notices => notices;
         public StageCompletionView Completion => completion;
         public PlayerInventory PlayerInventory => inventory;
+        public InventoryController InventoryController => inventoryController;
+        public ForestChronoDrops ChronoDrops => chronoDrops;
         public PlayerController Player => player;
         public PlayerHealth Health => health;
         public Interactable NpcTarget => npcTarget;
@@ -154,8 +161,11 @@ namespace AlicesLastHope.Forest
             {
                 if (e == null) continue;
                 if (Progress.StateOf(e.Id) == ForestEncounterState.Cleared) e.MarkAlreadyCleared();
+                else GameSessionState.Inventory.Drops.DiscardPending(e.Id); // 정리하지 못한 조우는 적이 다시 나오므로 줍지 않은 드롭을 지운다
                 e.Cleared += OnEncounterCleared;
+                e.EnemyDefeated += OnEnemyDefeated;
             }
+            if (chronoDrops != null) chronoDrops.Collected += OnChronoCollected;
             RestoreInventory();
             BeginArrivalHold();
             ApplyNpcView();
@@ -164,6 +174,7 @@ namespace AlicesLastHope.Forest
         void Start()
         {
             PlaceAtCheckpoint();
+            if (chronoDrops != null) chronoDrops.Restore();
             PrewarmGlyphs();
         }
 
@@ -193,7 +204,13 @@ namespace AlicesLastHope.Forest
 
         void OnDestroy()
         {
-            foreach (var e in encounters) if (e != null) e.Cleared -= OnEncounterCleared;
+            foreach (var e in encounters)
+            {
+                if (e == null) continue;
+                e.Cleared -= OnEncounterCleared;
+                e.EnemyDefeated -= OnEnemyDefeated;
+            }
+            if (chronoDrops != null) chronoDrops.Collected -= OnChronoCollected;
             ReleaseArrival();
         }
 
@@ -295,19 +312,14 @@ namespace AlicesLastHope.Forest
 
         // ------------------------------------------------------------------ 인벤토리 이월(D13)
 
-        /// <summary>세션의 아이템 식별자를 카탈로그로 복원한다(무기 판정보다 먼저, Awake). 복원한 아이템은 새 표시 없이 넣는다.</summary>
+        /// <summary>플레이어 인벤토리를 세션 인벤토리에 연결한다(무기 판정보다 먼저, Awake). 수량·새 표시·퀵슬롯·크로노가 그대로 이어진다(DD-138).</summary>
         public void RestoreInventory()
         {
             UnresolvedItems.Clear();
             if (inventory == null) return;
+            inventory.Bind(GameSessionState.Inventory, itemCatalog);
             foreach (var id in GameSessionState.CarriedItemIds)
-            {
-                var item = FindItem(id);
-                if (item == null) { UnresolvedItems.Add(id); continue; }
-                if (!inventory.Has(item)) inventory.Add(item);
-            }
-            if (GameSessionState.InventoryUnlocked) inventory.Unlock();
-            inventory.MarkAllSeen();
+                if (FindItem(id) == null) UnresolvedItems.Add(id);
             if (UnresolvedItems.Count > 0)
                 Debug.LogWarning("[ForestFlow] carried items not in the catalog: " + string.Join(", ", UnresolvedItems), this);
         }
@@ -327,11 +339,24 @@ namespace AlicesLastHope.Forest
             if (weapon == null) return false;
             inventory.Unlock();
             if (!inventory.Has(weapon)) inventory.Add(weapon);
-            var ids = new List<string>();
-            foreach (var item in inventory.Items) if (item != null) ids.Add(item.id);
-            GameSessionState.SaveInventory(ids, true);
+            GameSessionState.MarkInventoryCarried(); // 세션 모델을 직접 쓰므로 따로 저장하지 않는다
             return true;
         }
+
+        /// <summary>개발 도구: 아이템 1개 지급(버섯은 획득처가 없어 이 경로로만 얻는다). 인벤토리도 연다.</summary>
+        public bool DevGrantItem(string id)
+        {
+            var item = FindItem(id);
+            if (inventory == null || item == null) return false;
+            inventory.Unlock();
+            return inventory.Add(item);
+        }
+
+        /// <summary>개발 도구: 앨리스에게 실제 피해를 준다(물약 검수용).</summary>
+        public DamageResult DevDamagePlayer(int amount) =>
+            health != null ? health.TryApplyDamage(new DamageInfo(amount, gameObject, health.transform.position, -1, 0f)) : DamageResult.IgnoredInvulnerable;
+
+        public bool DevSpawnChrono() => chronoDrops != null && ArrivalFinished && chronoDrops.SpawnDev() != null;
 
         // ------------------------------------------------------------------ 매 프레임
 
@@ -355,7 +380,9 @@ namespace AlicesLastHope.Forest
 
         public void RefreshTargets()
         {
-            if (npcTarget != null && npcTarget.RequestHandler == npcHandler) npcTarget.SetInteractable(CanOfferInteractions && Progress.CanTalkToNpc);
+            bool offer = CanOfferInteractions;
+            if (npcTarget != null && npcTarget.RequestHandler == npcHandler) npcTarget.SetInteractable(offer && Progress.CanTalkToNpc);
+            if (chronoDrops != null) chronoDrops.SetOffered(offer);
         }
 
         /// <summary>구역 판정(DD-068 방식: 콜라이더 ClosestPoint). 조우 진입은 게임플레이 대사 중에도 처리한다(대사가 적을 멈추지 않음).</summary>
@@ -417,8 +444,21 @@ namespace AlicesLastHope.Forest
         void OnEncounterCleared(ForestEncounter e)
         {
             if (e == null || !Progress.ClearEncounter(e.Id)) return;
-            if (Progress.IndexOf(e.Id) == RewardEncounterIndex && GameSessionState.TryClaimForestReward(RewardPotions) && notices != null)
-                notices.ShowNotice(this, RewardNotice, noticeSeconds);
+            if (Progress.IndexOf(e.Id) != RewardEncounterIndex || !GameSessionState.TryClaimForestReward(RewardPotions) || notices == null) return;
+            notices.ShowNotice(this, RewardNotice, noticeSeconds);
+            // 1번 칸에 자동 등록된 상태일 때만 "1번 키" 안내가 맞다.
+            if (inventory != null && inventory.SlotOf(ItemIds.HealPotion) == 0) notices.ShowHint(this, PotionHintText, potionHintSeconds);
+        }
+
+        /// <summary>실제 처치마다 크로노를 떨어뜨린다. 마지막 적의 드롭도 조우 정리 확정보다 먼저 기록된다.</summary>
+        void OnEnemyDefeated(ForestEncounter e, int index, EncounterEnemy enemy)
+        {
+            if (chronoDrops != null) chronoDrops.DropFrom(e.Id, index, enemy);
+        }
+
+        void OnChronoCollected(int amount)
+        {
+            if (notices != null) notices.ShowNotice(this, string.Format(ChronoNoticeFormat, amount), noticeSeconds);
         }
 
         // ------------------------------------------------------------------ 사망 재시작
@@ -582,17 +622,16 @@ namespace AlicesLastHope.Forest
             if (hud == null || hud.FontSet == null) return;
             var texts = new List<string>
             {
-                CompletionTitle, CompletionBody, CompletionPrompt, CombatTutorialText, RewardNotice, NpcPrompt,
-                StageCompletionView.LoadingText, StageLoadingIndicator.Text, InventoryView.TitleText, InventoryView.EmptyText,
+                CompletionTitle, CompletionBody, CompletionPrompt, CombatTutorialText, RewardNotice, NpcPrompt, PotionHintText, ChronoNoticeFormat, ChronoDrop.Prompt,
+                StageCompletionView.LoadingText, StageLoadingIndicator.Text,
                 "HP 0123456789/", Chapter0ObjectiveTexts.RecallHint,
             };
             foreach (var seq in dialogues.All())
                 if (seq.lines != null)
                     foreach (var l in seq.lines) { texts.Add(l.displayText); texts.Add(l.speakerDisplayName); }
-            foreach (var item in itemCatalog)
-                if (item != null) { texts.Add(item.displayName); texts.Add(item.description); }
             foreach (var kv in Chapter0ObjectiveTexts.All) texts.Add(kv.Value);
             GlyphPrewarm.Prewarm(new[] { hud.FontSet.bodyFont, hud.FontSet.titleFont }, texts);
+            if (inventoryController != null && inventoryController.View != null) inventoryController.View.Prewarm(itemCatalog);
         }
 
         // ------------------------------------------------------------------ 개발 도구

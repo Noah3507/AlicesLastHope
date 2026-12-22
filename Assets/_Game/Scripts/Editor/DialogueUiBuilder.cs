@@ -95,7 +95,7 @@ namespace AlicesLastHope.Editor
             return set;
         }
 
-        static void ConfigureFontImporter(string path)
+        internal static void ConfigureFontImporter(string path)
         {
             var importer = AssetImporter.GetAtPath(path) as TrueTypeFontImporter;
             if (importer == null) throw new FileNotFoundException("Font not imported", path);
@@ -107,7 +107,7 @@ namespace AlicesLastHope.Editor
             }
         }
 
-        static TMP_FontAsset BuildFontAsset(string sourcePath, string assetPath)
+        internal static TMP_FontAsset BuildFontAsset(string sourcePath, string assetPath)
         {
             var existing = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(assetPath);
             if (existing != null)
@@ -350,7 +350,7 @@ namespace AlicesLastHope.Editor
             directionNote = direction,
         };
 
-        static T LoadOrCreate<T>(string path) where T : ScriptableObject
+        internal static T LoadOrCreate<T>(string path) where T : ScriptableObject
         {
             var asset = AssetDatabase.LoadAssetAtPath<T>(path);
             if (asset != null) return asset;

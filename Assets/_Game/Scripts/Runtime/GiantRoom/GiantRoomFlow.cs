@@ -26,9 +26,9 @@ namespace AlicesLastHope.GiantRoom
         public const string ForestScenePath = "Assets/_Game/Scenes/Levels/Chapter1-1_MagicForest.unity";
         public const string RulerNotice = "접이식 자를 획득하였습니다.";
         public const string TeaspoonNotice = "무기: 티스푼을 획득하였습니다.";
-        public const string TutorialOpenHint = "I키를 눌러 인벤토리를 확인할 수 있습니다.";
+        public const string TutorialOpenHint = "Tab키를 눌러 인벤토리를 확인할 수 있습니다.";
         public const string TutorialInfoHint = "이곳에서 획득한 아이템을 정리하고 확인할 수 있습니다.";
-        public const string TutorialCloseHint = "ESC키나 I키를 눌러 인벤토리 창을 닫을 수 있습니다.";
+        public const string TutorialCloseHint = "ESC키나 Tab키를 눌러 인벤토리 창을 닫을 수 있습니다.";
 
         [Serializable]
         public sealed class Targets
@@ -184,7 +184,7 @@ namespace AlicesLastHope.GiantRoom
             var texts = new List<string>
             {
                 RulerNotice, TeaspoonNotice, TutorialOpenHint, TutorialInfoHint, TutorialCloseHint,
-                Chapter0ObjectiveTexts.RecallHint, InventoryView.TitleText, InventoryView.EmptyText, StageLoadingIndicator.Text,
+                Chapter0ObjectiveTexts.RecallHint, StageLoadingIndicator.Text,
                 StageCompletionView.TitleText, StageCompletionView.BodyText, StageCompletionView.PromptText, StageCompletionView.LoadingText,
             };
             foreach (var seq in dialogues.All())
@@ -192,10 +192,9 @@ namespace AlicesLastHope.GiantRoom
                     foreach (var l in seq.lines) { texts.Add(l.displayText); texts.Add(l.speakerDisplayName); }
             foreach (var t in new[] { targets.bigDoor, targets.smallDoor, targets.ruler, targets.bridge, targets.cookie, targets.potion, targets.teaspoon, targets.teacup })
                 if (t != null) texts.Add(t.PromptText);
-            foreach (var item in new[] { rulerItem, teaspoonItem })
-                if (item != null) { texts.Add(item.displayName); texts.Add(item.description); }
             foreach (var kv in Chapter0ObjectiveTexts.All) texts.Add(kv.Value);
             GlyphPrewarm.Prewarm(new[] { hud.FontSet.bodyFont, hud.FontSet.titleFont }, texts);
+            if (inventoryController != null && inventoryController.View != null) inventoryController.View.Prewarm(new[] { rulerItem, teaspoonItem });
         }
 
         // ------------------------------------------------------------------ 상호작용 등록
@@ -473,14 +472,10 @@ namespace AlicesLastHope.GiantRoom
             SaveInventoryToSession();
         }
 
-        /// <summary>인벤토리를 안정 식별자로 세션에 저장한다(D13, 탈출 확정 시점). 다음 스테이지가 ItemDefinition으로 복원한다.</summary>
+        /// <summary>인벤토리 전체를 세션에 복사한다(D13·DD-138, 탈출 확정 시점). 다음 스테이지가 세션 인벤토리에 연결한다.</summary>
         public void SaveInventoryToSession()
         {
-            if (inventory == null) return;
-            var ids = new List<string>();
-            foreach (var item in inventory.Items)
-                if (item != null && !string.IsNullOrEmpty(item.id)) ids.Add(item.id);
-            GameSessionState.SaveInventory(ids, inventory.IsUnlocked);
+            if (inventory != null) GameSessionState.SaveInventory(inventory.Model);
         }
 
         // ------------------------------------------------------------------ 대본(요청서 4.4)
@@ -531,7 +526,7 @@ namespace AlicesLastHope.GiantRoom
                 inventoryController.EndTutorial(owner);
                 if (notices != null) notices.HideHint(owner);
             });
-            if (notices != null) notices.ShowHint(owner, TutorialOpenHint, 0f); // I를 누를 때까지
+            if (notices != null) notices.ShowHint(owner, TutorialOpenHint, 0f); // Tab을 누를 때까지
             while (!inventoryController.IsOpen) yield return null;
             if (notices != null) notices.ShowHint(owner, TutorialInfoHint, tutorialHintSeconds);
             float t = 0f;

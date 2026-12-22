@@ -1,5 +1,6 @@
 using System;
 using AlicesLastHope.GameFlow;
+using AlicesLastHope.Inventory;
 using UnityEngine;
 
 namespace AlicesLastHope.Combat
@@ -14,7 +15,7 @@ namespace AlicesLastHope.Combat
     /// </para>
     /// </summary>
     [DisallowMultipleComponent]
-    public sealed class PlayerHealth : MonoBehaviour, IDamageable
+    public sealed class PlayerHealth : MonoBehaviour, IDamageable, IHealTarget
     {
         [SerializeField] PlayerCombatTuning tuning;
 

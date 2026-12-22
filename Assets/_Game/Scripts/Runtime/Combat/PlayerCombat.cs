@@ -44,7 +44,7 @@ namespace AlicesLastHope.Combat
     }
 
     /// <summary>
-    /// 플레이어 전투 행동의 유일한 상태 기계(요청서 5장): None, Attack1~3, ComboRecovery, Dodge, DodgeRecovery, HitStun, Dead, Heal(개발 시연).
+    /// 플레이어 전투 행동의 유일한 상태 기계(요청서 5장): None, Attack1~3, ComboRecovery, Dodge, DodgeRecovery, HitStun, Dead, Heal(물약 사용·개발 시연).
     /// 시간·입력·타격 창·회피 무적 창·강제 이동 요청·시각 표시·무기 표시 요청을 소유한다. HP는 <see cref="PlayerHealth"/>, 물리 이동은 <see cref="PlayerController"/>가 맡는다.
     /// <para>
     /// 실행 순서 −80: 입력 판독(PlayerInputReader −100)과 상호작용(PlayerInteractor −90) 뒤, 이동 시뮬레이션(PlayerController −50) 앞.
@@ -79,6 +79,7 @@ namespace AlicesLastHope.Combat
         CharacterController body;
         PlayerInventory inventory;
         PlayerInteractor interactor;
+        PlayerInputReader inputReader;
         InputAction attackAction, dodgeAction, moveAction;
         JumpReleaseGuard attackGuard, dodgeGuard;
         GameplayInputGate subscribedGate;
@@ -93,6 +94,7 @@ namespace AlicesLastHope.Combat
         float dodgeReadyAt = float.NegativeInfinity;
         bool dodgeForward;
         bool healApplied;
+        Func<int> itemHeal; // 물약 사용의 회복·차감 처리(개발 시연이면 null). 적용·취소·사망 때 지운다
         float deathElapsed;
         readonly HashSet<int> hitOwners = new();
         readonly HashSet<int> frameOwners = new();
@@ -153,6 +155,8 @@ namespace AlicesLastHope.Combat
         public int SwingHitCount { get; private set; }
         public string LastHitResult { get; private set; } = "-";
         public int LastHealAmount { get; private set; }
+        /// <summary>물약을 마시는 중이고 아직 회복·차감하지 않았는지.</summary>
+        public bool ItemHealPending => itemHeal != null;
         public bool RestartRequested { get; private set; }
         public bool RestartFailed { get; private set; }
         public string LastRejectReason { get; private set; } = "-";
@@ -175,6 +179,7 @@ namespace AlicesLastHope.Combat
         {
             controller = GetComponent<PlayerController>();
             body = GetComponent<CharacterController>();
+            inputReader = GetComponent<PlayerInputReader>();
             if (health == null) health = GetComponent<PlayerHealth>();
             if (gate == null) gate = GetComponent<GameplayInputGate>();
             interactor = GetComponent<PlayerInteractor>();
@@ -409,13 +414,32 @@ namespace AlicesLastHope.Combat
             return c;
         }
 
-        /// <summary>개발 시연: 회복 행동(Item_Heal). HP가 가득·사망·행동 중이면 false(후속 물약은 결과로 수량 차감 여부를 정한다).</summary>
-        public bool TryStartHealDemo()
+        /// <summary>지금 회복 행동(Item_Heal)을 시작할 수 있는지.</summary>
+        /// <param name="closingOwner">곧 입력 제한을 풀 소유자(인벤토리). 이 소유자만 막고 있으면 막히지 않은 것으로 본다.</param>
+        public bool CanStartHeal(out string reason, object closingOwner = null)
         {
-            if (health == null || !health.IsAlive) { LastRejectReason = "heal: dead"; return false; }
-            if (health.Current >= health.Max) { LastRejectReason = "heal: HP full"; return false; }
-            if (State != CombatAction.None) { LastRejectReason = "heal: busy " + State; return false; }
-            if ((gate != null && gate.IsBlocked) || body == null || !body.enabled || !controller.IsGrounded) { LastRejectReason = "heal: cannot act"; return false; }
+            reason = null;
+            if (health == null || !health.IsAlive) reason = "dead";
+            else if (health.Current >= health.Max) reason = "HP full";
+            else if (State != CombatAction.None) reason = "busy " + State;
+            else if (gate != null && gate.IsBlocked && !(closingOwner != null && gate.OwnerCount == 1 && gate.IsBlockedBy(closingOwner))) reason = "gameplay input blocked";
+            else if (tuning == null || !isActiveAndEnabled || body == null || !body.enabled || controller.ManualSimulation || !controller.IsGrounded) reason = "cannot act";
+            return reason == null;
+        }
+
+        /// <summary>개발 시연: 회복 행동만 보여 주고 <see cref="PlayerCombatTuning.healDemoAmount"/>만큼 회복한다. 물약은 쓰지 않는다.</summary>
+        public bool TryStartHealDemo() => StartHeal(null);
+
+        /// <summary>
+        /// 물약 사용(DD-145): 같은 회복 행동을 시작하고 회복 시점(0.70초)에 apply를 한 번 부른다. apply가 회복과 수량 차감을 함께 처리하고 회복량을 돌려준다.
+        /// 그 전에 피격·취소·사망하면 부르지 않는다.
+        /// </summary>
+        public bool TryStartItemHeal(Func<int> apply) => apply != null && StartHeal(apply);
+
+        bool StartHeal(Func<int> apply)
+        {
+            if (!CanStartHeal(out string reason)) { LastRejectReason = "heal: " + reason; return false; }
+            itemHeal = apply;
             healApplied = false;
             LastHealAmount = 0;
             controller.StopHorizontal();
@@ -426,7 +450,8 @@ namespace AlicesLastHope.Combat
         Vector3 CameraRelativeMove()
         {
             Vector2 raw = moveAction != null ? moveAction.ReadValue<Vector2>() : Vector2.zero;
-            if (gate != null && gate.IsBlocked) raw = Vector2.zero;
+            // 인벤토리를 닫은 뒤 떼지 않은 이동 키는 걷기와 같이 회피·공격 방향에도 쓰지 않는다(DD-139).
+            if (gate != null && gate.IsBlocked || inputReader != null && inputReader.MoveReleaseRequired) raw = Vector2.zero;
             Transform cam = cameraTransform != null ? cameraTransform : (Camera.main != null ? Camera.main.transform : null);
             return LocomotionMath.CameraRelativeMove(raw, cam != null ? cam.eulerAngles.y : 0f);
         }
@@ -474,7 +499,11 @@ namespace AlicesLastHope.Combat
                 else if (State == CombatAction.Heal && !healApplied && prev < tuning.healApplyTime && stepEnd >= tuning.healApplyTime)
                 {
                     healApplied = true;
-                    LastHealAmount = health != null ? health.TryHeal(tuning.healDemoAmount) : 0;
+                    var apply = itemHeal;
+                    itemHeal = null;
+                    if (apply != null) Safe(() => LastHealAmount = apply());
+                    else LastHealAmount = health != null ? health.TryHeal(tuning.healDemoAmount) : 0;
+                    if (State != CombatAction.Heal) return; // 회복 이벤트 처리기에서 취소·사망
                 }
                 else if (State == CombatAction.Dead) return;
 
@@ -625,6 +654,7 @@ namespace AlicesLastHope.Combat
             if (forcedSerial == controller.ForcedMotionSerial && controller.IsForcedMotionActive) controller.EndForcedMotion();
             forcedSerial = -1;
             healApplied = true;
+            itemHeal = null;
             State = CombatAction.None;
             elapsed = 0f;
             SetVisual(CombatVisual.None);
@@ -667,6 +697,7 @@ namespace AlicesLastHope.Combat
             var interrupted = State;
             // 사망을 먼저 확정한다(이후 처리기 예외가 있어도 사망 상태·제한은 남는다).
             if (gate != null) gate.Block(this);
+            itemHeal = null;
             if (interrupted != CombatAction.None)
             {
                 ReleaseAttack();

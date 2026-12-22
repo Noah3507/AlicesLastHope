@@ -48,6 +48,7 @@ namespace AlicesLastHope.GameFlow
         int lastRecallFrame = -1;
         bool gameplaySeen;
         bool pendingShow;
+        bool inventoryHold;
         float tutorialAlpha;
         Chapter0Director subscribedDirector;
         GameplayInputGate subscribedGate;
@@ -57,6 +58,29 @@ namespace AlicesLastHope.GameFlow
         public ObjectiveView ObjectiveView => objectiveView;
         public MovementTutorialView TutorialView => tutorialView;
         public Chapter0Director Director => director;
+        /// <summary>인벤토리가 열려 목표·튜토리얼을 잠시 숨기고 남은 시간을 붙잡고 있는지.</summary>
+        public bool IsInventoryHeld => inventoryHold;
+
+        /// <summary>
+        /// 인벤토리를 여는 동안만 목표와 튜토리얼을 숨기고 남은 표시 시간을 보존한다(Step 15, DD-140). 인벤토리가 입력을 막기 <b>전에</b> 불러야 한다.
+        /// 대사·컷신·낙하 복구의 "제한이 시작되면 표시를 끝낸다"는 규칙은 그대로다.
+        /// </summary>
+        public void BeginInventoryHold()
+        {
+            if (inventoryHold) return;
+            inventoryHold = true;
+            Apply();
+        }
+
+        /// <summary>보류를 끝낸다. resume이면 남은 시간부터 이어서 보이고, 아니면(강제 종료) 표시를 끝낸다.</summary>
+        public void EndInventoryHold(bool resume)
+        {
+            if (!inventoryHold) return;
+            inventoryHold = false;
+            if (resume) Apply();
+            else HideNow();
+        }
+
         /// <summary>다음에 표시할 수 있을 때 보여 줄 목표가 보류돼 있는지(진단·테스트용).</summary>
         public bool HasPendingObjective => pendingShow;
         /// <summary>제한을 지나 눌려 있던 T를 떼기를 기다리는 중인지(진단·테스트용).</summary>
@@ -150,6 +174,7 @@ namespace AlicesLastHope.GameFlow
             Timeline.Hide();
             tutorialAlpha = 0f;
             pendingShow = false;
+            inventoryHold = false;
             Apply();
         }
 
@@ -235,6 +260,7 @@ namespace AlicesLastHope.GameFlow
                 return;
             }
             if (!gameplaySeen) return; // 게임플레이 시작 전 설정은 시작 때 한 번 보인다
+            if (inventoryHold) Timeline.Hide(); // 보류하던 이전 목표 문구를 되살리지 않는다
             pendingShow = true; // 표시 가능하면 이번(또는 다음) Update에서, 아니면 제한이 풀린 뒤 최신 목표로
             if (EvaluateCanShow()) ShowPending();
         }
@@ -242,7 +268,7 @@ namespace AlicesLastHope.GameFlow
         void OnBlockStarted()
         {
             recallGuard.Arm();
-            HideNow();
+            if (!inventoryHold) HideNow();
         }
 
         void OnReleased() => recallGuard.Arm();
@@ -250,6 +276,7 @@ namespace AlicesLastHope.GameFlow
         void OnRestartStarted()
         {
             pendingShow = false;
+            inventoryHold = false;
             recallGuard.Arm();
             HideNow();
         }
@@ -285,6 +312,7 @@ namespace AlicesLastHope.GameFlow
             if (!EvaluateCanShow())
             {
                 recallGuard.Arm();
+                if (inventoryHold) return; // 남은 시간을 줄이지 않는다
                 if (Timeline.IsShowing || tutorialAlpha > 0f) HideNow();
                 return;
             }
@@ -348,8 +376,8 @@ namespace AlicesLastHope.GameFlow
 
         void Apply()
         {
-            if (objectiveView != null) objectiveView.SetAlpha(Timeline.Alpha);
-            if (tutorialView != null) tutorialView.SetAlpha(tutorialAlpha);
+            if (objectiveView != null) objectiveView.SetAlpha(inventoryHold ? 0f : Timeline.Alpha);
+            if (tutorialView != null) tutorialView.SetAlpha(inventoryHold ? 0f : tutorialAlpha);
         }
     }
 }
