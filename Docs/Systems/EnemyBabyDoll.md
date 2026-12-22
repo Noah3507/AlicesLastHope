@@ -3,7 +3,7 @@
 최초 작성: 2026-12-21. 근거: 사용자 Step 10 최종 구현 요청서(D1~D11 승인), 1208 잡몹 명세, Step 9 피해 계약(DD-099). 결정 기록은 DD-102~DD-109, 관련 질문은 Q-114~Q-119.
 **상태: 사용자 직접 플레이 검수 12/12 통과, 최종 승인(DD-109, 2026-12-21).** 아래 수치는 현재 값으로 채택됐다. 발 미끄러짐 등 세부 표현 개선(Q-117)은 후속 통합 검수로 보류. 이후 조정은 DD-019 절차를 따른다.
 
-**Step 14 변경(DD-134):** `BabyDollController`가 조우 공통 기반 `EncounterEnemy`를 상속한다(`Health`·`SetTarget`·`Defeated`). AI·이동·수치·연출은 그대로다. 마력숲은 아기 8마리와 [오뚝이](EnemyBubbleTumbler.md) 4마리의 혼합 조우로 바뀌었다.
+**Step 14 변경(DD-134):** `BabyDollController`가 조우 공통 기반 `EncounterEnemy`를 상속한다(`Health`·`SetTarget`·`Defeated`). AI·이동·수치·연출은 그대로다. 마력숲은 아기 8마리와 [오뚝이](EnemyBubbleTumbler.md) 4마리의 혼합 조우로 바뀌었다. 사용자 검수 17/17 통과로 최종 승인됐다(DD-136, 2026-12-22).
 
 ## 범위
 
