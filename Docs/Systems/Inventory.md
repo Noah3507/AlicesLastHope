@@ -1,6 +1,6 @@
 # 인벤토리·물약·퀵슬롯·재화(Step 15)
 
-7-2의 임시 인벤토리를 정식 화면과 실제 아이템 사용으로 바꾼 시스템이다. 결정은 [DD-137~DD-145](../DESIGN_DECISIONS.md), 남은 질문은 [Q-136~Q-141](../OPEN_QUESTIONS.md)를 본다. HUD 배치는 [전투 HUD](CombatHud.md), 마력숲 연결은 [마력숲](../Levels/Chapter1_MagicForest.md)에 있다.
+7-2의 임시 인벤토리를 정식 화면과 실제 아이템 사용으로 바꾼 시스템이다. 결정은 [DD-137~DD-146](../DESIGN_DECISIONS.md), 남은 질문은 [Q-136~Q-141](../OPEN_QUESTIONS.md)를 본다. HUD 배치는 [전투 HUD](CombatHud.md), 마력숲 연결은 [마력숲](../Levels/Chapter1_MagicForest.md)에 있다.
 
 ## 조작
 
