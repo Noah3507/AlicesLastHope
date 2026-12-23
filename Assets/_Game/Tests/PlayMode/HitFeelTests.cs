@@ -364,14 +364,13 @@ namespace AlicesLastHope.Tests.PlayMode
         /// 사람의 실제 체감은 사용자 검수에서 판단하고, 여기서는 대응할 시간이 있는지만 확인한다.
         /// </summary>
         [UnityTest]
-        public IEnumerator MixedFight_WindupsGiveTimeToReact([Values("baby", "two babies", "baby and tumbler")] string group, [Values("0.95 s", "source rate")] string getUp)
+        public IEnumerator MixedFight_WindupsGiveTimeToReact([Values("baby", "two babies", "baby and tumbler")] string group, [Values("source rate", "0.95 s")] string getUp)
         {
-            bool sourceRate = getUp == "source rate";
-            if (sourceRate)
+            if (getUp == "0.95 s")
             {
                 var t = Object.Instantiate(combat.Tuning);
                 extras.Add(t);
-                t.dodgeGetUpRate = 1f;
+                t.dodgeGetUpRate = 0f;
                 combat.SetTuning(t);
             }
             PlaceAlice(Vector3.zero);
@@ -440,18 +439,18 @@ namespace AlicesLastHope.Tests.PlayMode
             // 기상 시간과 타격감 후보는 서로 섞이고, 모두 돌리면 원래 에셋으로 온다
             var impact = player.GetComponent<HitImpactFeedback>();
             yield return Tap(Key.LeftCtrl, Key.LeftShift, DevLocomotionCompare.GetUpKey);
-            Assert.That((combat.Tuning.dodgeLanding, combat.Tuning.dodgeRecovery, combat.Tuning.dodgeGetUpRate, combat.Tuning.dodgeCancel), Is.EqualTo((0.20f, 0.80f, 0f, DodgeCancelPolicy.Never)));
+            Assert.That((combat.Tuning.dodgeLanding, combat.Tuning.dodgeRecovery, combat.Tuning.dodgeGetUpRate, combat.Tuning.dodgeCancel), Is.EqualTo((0.20f, 0.95f, 0f, DodgeCancelPolicy.Never)));
             yield return Tap(Key.LeftCtrl, Key.LeftShift, DevLocomotionCompare.ImpactKey);
-            Assert.That((combat.Tuning.dodgeRecovery, combat.Tuning.Attack(2).shakeAmplitude, impact.EffectsEnabled), Is.EqualTo((0.80f, 0.0225f, true)));
+            Assert.That((combat.Tuning.dodgeRecovery, combat.Tuning.Attack(2).shakeAmplitude, impact.EffectsEnabled), Is.EqualTo((0.95f, 0.0225f, true)));
             yield return Tap(Key.LeftCtrl, Key.LeftShift, DevLocomotionCompare.ImpactKey);
             Assert.That(impact.EffectsEnabled, Is.False);
             yield return Tap(Key.LeftCtrl, Key.LeftShift, DevLocomotionCompare.GetUpKey);
-            Assert.That((combat.Tuning.dodgeLanding, combat.Tuning.dodgeGetUpRate), Is.EqualTo((0.20f, 1f)));
+            Assert.That((combat.Tuning.dodgeLanding, combat.Tuning.dodgeRecovery, combat.Tuning.dodgeGetUpRate), Is.EqualTo((0.20f, 0.80f, 0f)));
             yield return Tap(Key.LeftCtrl, Key.LeftShift, DevLocomotionCompare.GetUpKey);
             yield return Tap(Key.LeftCtrl, Key.LeftShift, DevLocomotionCompare.ImpactKey);
             Assert.That(combat.Tuning, Is.SameAs(fight));
             Assert.That(impact.EffectsEnabled, Is.True);
-            Assert.That((fight.dodgeRecovery, fight.Attack(2).shakeAmplitude), Is.EqualTo((0.95f, 0.075f)), "asset untouched");
+            Assert.That((fight.dodgeGetUpRate, fight.Attack(2).shakeAmplitude), Is.EqualTo((1f, 0.075f)), "asset untouched");
 
             baby.Health.TryApplyDamage(new DamageInfo(10, player, Vector3.zero, AttackIds.Next()));
             yield return Tap(Key.LeftCtrl, Key.LeftShift, Key.E);

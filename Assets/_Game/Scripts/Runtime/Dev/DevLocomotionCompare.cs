@@ -12,7 +12,7 @@ namespace AlicesLastHope.Dev
     /// <list type="bullet">
     /// <item>Ctrl+Shift+\: 이동(마력숲의 V 무적 토글과 겹치지 않는 키). 속도·가감속·회전과 Animator Controller를 항상 함께 바꾼다.</item>
     /// <item>Ctrl+Shift+9: 전투. 새 값(공격 중 회피 불가) → 새 값 + 휘두르기 전까지 회피 허용 → 이전 값.</item>
-    /// <item>Ctrl+Shift+[: 회피 뒤 일어나기 후보 0.95초 → 0.80초 → 원본 배속.</item>
+    /// <item>Ctrl+Shift+[: 회피 뒤 일어나기 원본 배속(기본) → 0.95초 → 0.80초.</item>
     /// <item>Ctrl+Shift+]: 타격감. 새 흔들림 + 효과 → 이전 흔들림 + 효과 → 이전 흔들림, 효과 없음.</item>
     /// <item>Ctrl+Shift+E: 아기 인형 난이도. 공격·경직 중인 인형은 끝난 뒤 바뀐다.</item>
     /// <item>Ctrl+Shift+H: 달리기 표시 후보(배속·보폭). 이동 속도 6m/s는 그대로다.</item>
@@ -44,7 +44,7 @@ namespace AlicesLastHope.Dev
 
         /// <summary>회피 일어나기 후보(시간 s, 원본 배속, 이름). 배속이 0보다 크면 시간 대신 쓴다. 0번은 게임 기본이며 조정 데이터를 그대로 쓴다.</summary>
         public static readonly (float getUp, float rate, string name)[] GetUpCandidates =
-            { (0.95f, 0f, "0.95초 (기본)"), (0.80f, 0f, "0.80초"), (0.95f, 1f, "원본 배속 ×1.0 (앞 1.35 / 뒤 1.40초)") };
+            { (0.95f, 1f, "원본 배속 ×1.0 (기본, 앞 1.35 / 뒤 1.40초)"), (0.95f, 0f, "0.95초"), (0.80f, 0f, "0.80초") };
         public static readonly string[] ImpactNames = { "새 흔들림 + 타격 효과 (기본)", "이전 흔들림 + 타격 효과", "이전 흔들림, 효과 없음 (직전 검수 상태)" };
         /// <summary>이전 설정 0.02/0.025/0.045m가 실제 화면에 보이던 크기. 이전에는 첫 프레임을 건너뛰어 약 절반만 보였다.</summary>
         static readonly (float amplitude, float duration)[] PreviousShake = { (0.01f, 0.10f), (0.0125f, 0.10f), (0.0225f, 0.16f) };
@@ -104,11 +104,19 @@ namespace AlicesLastHope.Dev
             if (k[MovementKey].wasPressedThisFrame) Toggle();
             else if (k[CombatKey].wasPressedThisFrame) CycleCombat();
             else if (k[EnemyKey].wasPressedThisFrame) ToggleEnemies();
+            else if (UsedByStageJump(k)) { } // 거인의 방에서는 같은 키가 단계 이동이다. 이동·카메라 비교까지 함께 바뀌지 않게 한다
             else if (k[RunKey].wasPressedThisFrame) CycleRun();
             else if (k[WalkKey].wasPressedThisFrame) CycleWalk();
             else if (k[CameraKey].wasPressedThisFrame) CycleCameraDistance();
             else if (k[GetUpKey].wasPressedThisFrame) CycleGetUp();
             else if (k[ImpactKey].wasPressedThisFrame) CycleImpact();
+        }
+
+        static bool UsedByStageJump(Keyboard k)
+        {
+            foreach (var (key, _) in DevGiantRoomTools.StageKeys)
+                if (k[key].wasPressedThisFrame && (key == RunKey || key == WalkKey || key == CameraKey)) return FindFirstObjectByType<DevGiantRoomTools>() != null;
+            return false;
         }
 
         bool Idle => player != null && player.IsGrounded && (combat == null || combat.State == CombatAction.None);

@@ -79,7 +79,7 @@ MonoBehaviour:
   dodgeInvulnerableEnd: 0.3
   dodgeLanding: 0.2
   dodgeRecovery: 0.95
-  dodgeGetUpRate: 0
+  dodgeGetUpRate: 1
   dodgeCooldown: 0.3
   dodgeForwardClipStart: 0.15
   dodgeForwardClipEnd: 0.77

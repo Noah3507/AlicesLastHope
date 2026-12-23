@@ -111,10 +111,10 @@ namespace AlicesLastHope.Combat
         public float dodgeInvulnerableEnd = 0.30f;
         [Tooltip("착지해 엎드린 구간 s. 무적이 아니다.")]
         [Min(0f)] public float dodgeLanding = 0.20f;
-        [Tooltip("일어나기 s(착지 다음). 앞·뒤 회피가 같은 시간을 쓴다.")]
+        [Tooltip("일어나기 s(착지 다음). 아래 배속이 0일 때만 쓰며 앞·뒤 회피가 같은 시간을 쓴다.")]
         [Min(0f)] public float dodgeRecovery = 0.95f;
         [Tooltip("0이면 위 시간을 쓴다. 0보다 크면 일어나기 원본 구간을 이 배속으로 재생하고, 논리 시간도 방향마다 구간 길이 ÷ 배속으로 정한다(1 = 원본 그대로, 앞 1.35초·뒤 1.40초).")]
-        [Min(0f)] public float dodgeGetUpRate = 0f;
+        [Min(0f)] public float dodgeGetUpRate = 1f;
         [Tooltip("재사용 대기 s. 일어나기 끝부터(D-4).")]
         [Min(0f)] public float dodgeCooldown = 0.3f;
         [Tooltip("시각: Dodge_F 몸 던지기 구간, 착지 끝, 일어나기 구간(원본 s). 착지는 던지기 끝부터, 일어나기는 착지 끝부터 이어서 중간에 건너뛰는 자세가 없다(실측: 1.05초→1.33초로 건너뛰면 뼈가 최대 0.4m 튄다).")]

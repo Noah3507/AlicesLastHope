@@ -639,6 +639,7 @@ namespace AlicesLastHope.Tests.PlayMode
             var old = Object.Instantiate(current);
             old.dodgeLanding = 0f;
             old.dodgeRecovery = 0.25f;
+            old.dodgeGetUpRate = 0f;
             old.dodgeForwardGetUpStart = 1.55f; old.dodgeForwardGetUpEnd = 2.35f;
             old.dodgeBackGetUpStart = 1.65f; old.dodgeBackGetUpEnd = 2.45f;
             old.dodgeExitBlend = 0.15f;
@@ -711,19 +712,15 @@ namespace AlicesLastHope.Tests.PlayMode
                 Assert.That(lowest, Is.InRange(-0.02f, 0.2f), "the body reaches the ground without sinking");
             }
             combat.SetTuning(original);
-            Assert.That(peaks[1], Is.LessThan(peaks[3]), "0.80 s rises more gently than 0.55 s");
-            Assert.That(peaks[0], Is.LessThan(peaks[1]), "0.95 s more gently than 0.80 s");
-            Assert.That(peaks[2], Is.LessThan(peaks[0]), "the source rate most gently");
+            Assert.That(peaks[2], Is.LessThan(peaks[3]), "0.80 s rises more gently than 0.55 s");
+            Assert.That(peaks[1], Is.LessThan(peaks[2]), "0.95 s more gently than 0.80 s");
+            Assert.That(peaks[0], Is.LessThan(peaks[1]), "the default source rate most gently");
         }
 
         [UnityTest]
         public IEnumerator DodgeGetUp_SourceRate_ControlAndCooldownFollowEachDirection([Values(false, true)] bool forward)
         {
-            var original = combat.Tuning;
-            var t = Object.Instantiate(original);
-            extras.Add(t);
-            t.dodgeGetUpRate = 1f;
-            combat.SetTuning(t);
+            Assert.That(combat.Tuning.dodgeGetUpRate, Is.EqualTo(1f), "game default (DD-161)");
             yield return new WaitForSeconds(0.3f);
             if (forward) Press(Key.W);
             yield return Tap(Key.R);
@@ -736,7 +733,6 @@ namespace AlicesLastHope.Tests.PlayMode
             Assert.That(combat.LastEndReason, Is.EqualTo(CombatEndReason.Completed));
             yield return Click();
             Assert.That(combat.State, Is.EqualTo(CombatAction.Attack1), "attacking works at once");
-            combat.SetTuning(original);
         }
 
         [UnityTest]
