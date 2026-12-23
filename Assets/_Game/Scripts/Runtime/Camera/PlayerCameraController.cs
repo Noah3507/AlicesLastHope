@@ -83,9 +83,11 @@ namespace AlicesLastHope.PlayerCamera
             {
                 if (tuning == null) return 0f;
                 var profile = lockTarget != null && lockOn != null ? lockOn.CurrentProfile : null;
-                return profile != null && profile.cameraRadius > 0f ? profile.cameraRadius : tuning.distance;
+                return profile != null && profile.cameraRadius > 0f ? profile.cameraRadius : DistanceOverride > 0f ? DistanceOverride : tuning.distance;
             }
         }
+        /// <summary>개발 비교용 기본 거리 m. 0이면 조정 데이터 값을 쓴다(에셋은 바꾸지 않는다).</summary>
+        public float DistanceOverride { get; set; }
         /// <summary>마우스 감도 배율(설정 메뉴 연결 지점). 수평·수직에 같은 배율을 적용한다.</summary>
         public float SensitivityScale { get => sensitivityScale; set => sensitivityScale = Mathf.Max(0.01f, value); }
         /// <summary>실제 적용 감도 deg/px.</summary>

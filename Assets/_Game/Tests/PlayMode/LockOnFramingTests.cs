@@ -96,7 +96,8 @@ namespace AlicesLastHope.Tests.PlayMode
             yield return LockAndSettle();
             AssertBothVisible(t, "same height 5m");
             // 앨리스 165cm(DD-028)에서는 15도일 때 머리 윗부분이 대상 기준점 화면 여백(28px)에 닿아 1도 올린다(회전 중심 1.2m, DD-029 측정 16도).
-            Assert.That(cam.Pitch, Is.InRange(15f - 0.5f, 15f + 1.5f), "already visible target stays at (or within 1.5 deg of) the preferred pitch");
+            // Step 16 후보 카메라 거리 3.5m에서는 머리가 화면에서 더 커져 17도가 된다(거리 4m에서 16도).
+            Assert.That(cam.Pitch, Is.InRange(15f - 0.5f, 15f + 2.5f), "already visible target stays at (or within 2.5 deg of) the preferred pitch");
         }
 
         [UnityTest]

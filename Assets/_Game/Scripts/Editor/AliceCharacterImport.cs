@@ -74,6 +74,7 @@ namespace AlicesLastHope.Editor
             foreach (var clip in AllClips) ConfigureClip(clip, avatar, log);
             BuildInPlaceJumpClips(log);
             BuildInPlaceCombatClips(log);
+            BuildStrideWalkClip(log);
             AssetDatabase.SaveAssets();
             return log.ToString();
         }
@@ -471,9 +472,109 @@ namespace AlicesLastHope.Editor
             finally { Object.DestroyImmediate(model); }
         }
 
-        static bool SameDerived(AnimationClip existing, AnimationClip src, Dictionary<EditorCurveBinding, AnimationCurve> overrides)
+        // ------------------------------------------------------------------ Step 16 보폭을 넓힌 걷기 파생 클립
+
+        public const string StrideWalkPath = DerivedFolder + "/ALC_Walk_F_Stride.anim";
+        public static AnimationClip LoadStrideWalk() => AssetDatabase.LoadAssetAtPath<AnimationClip>(StrideWalkPath);
+        /// <summary>허벅지가 앞뒤로 흔들리는 폭 배율. 원본 걸음은 1배속에서 약 1.2m/s라, 그대로 빠르게만 돌리면 게임 걷기 속도에서 종종걸음이 된다.</summary>
+        public const float WalkStrideScale = 1.25f;
+
+        /// <summary>
+        /// Walk_F에서 허벅지 흔들림만 넓힌 파생 클립을 만든다. 원본 FBX·클립은 그대로 둔다.
+        /// 한 주기 평균 자세를 기준으로 허벅지 회전 차이를 키우고, 발의 방향은 원본대로 되돌리고, 낮은 발의 바닥 높이가 원본과 같도록 hips 높이를 맞춘다.
+        /// 나머지 곡선(상체·팔·치마·무기 크기)은 원본 그대로다. 이미 같으면 다시 쓰지 않는다.
+        /// </summary>
+        static void BuildStrideWalkClip(StringBuilder log)
         {
-            if (existing.frameRate != src.frameRate || !SameSettings(existing, src)) return false;
+            if (!AssetDatabase.IsValidFolder(DerivedFolder)) AssetDatabase.CreateFolder(AnimationFolder, "Derived");
+            var src = LoadClip("ALC_Walk_F");
+            var model = Object.Instantiate(AssetDatabase.LoadAssetAtPath<GameObject>(ModelPath));
+            model.hideFlags = HideFlags.HideAndDontSave;
+            try
+            {
+                Transform root = model.transform, hips = root.Find(HipsPath);
+                string[] thighPaths = { HipsPath + "/thigh.L", HipsPath + "/thigh.R" };
+                string[] footPaths = { thighPaths[0] + "/shin.L/foot.L", thighPaths[1] + "/shin.R/foot.R" };
+                Transform[] thighs = thighPaths.Select(p => root.Find(p)).ToArray(), feet = footPaths.Select(p => root.Find(p)).ToArray();
+                Transform[] toes = { feet[0].Find("toe.L/toe.L_end"), feet[1].Find("toe.R/toe.R_end") };
+                float Sole() => Mathf.Min(Mathf.Min(toes[0].position.y, toes[1].position.y), Mathf.Min(feet[0].position.y, feet[1].position.y) - AnkleHeight);
+
+                int frames = Mathf.RoundToInt(src.length * 60f);
+                var mean = new Quaternion[2];
+                for (int s = 0; s < 2; s++)
+                {
+                    Vector4 sum = Vector4.zero;
+                    for (int f = 0; f < frames; f++)
+                    {
+                        src.SampleAnimation(model, f / 60f);
+                        var q = thighs[s].localRotation;
+                        var v = new Vector4(q.x, q.y, q.z, q.w);
+                        sum += Vector4.Dot(sum, v) < 0f ? -v : v;
+                    }
+                    sum.Normalize();
+                    mean[s] = new Quaternion(sum.x, sum.y, sum.z, sum.w);
+                }
+
+                var rotations = new Dictionary<string, Quaternion[]>();
+                foreach (var p in thighPaths.Concat(footPaths)) rotations[p] = new Quaternion[frames + 1];
+                var position = new Vector3[frames + 1];
+                for (int f = 0; f <= frames; f++)
+                {
+                    src.SampleAnimation(model, f / 60f);
+                    float sole = Sole();
+                    var footWorld = new[] { feet[0].rotation, feet[1].rotation };
+                    for (int s = 0; s < 2; s++)
+                    {
+                        thighs[s].localRotation = mean[s] * Quaternion.SlerpUnclamped(Quaternion.identity, Shortest(Quaternion.Inverse(mean[s]) * thighs[s].localRotation), WalkStrideScale);
+                        feet[s].rotation = footWorld[s];
+                        rotations[thighPaths[s]][f] = thighs[s].localRotation;
+                        rotations[footPaths[s]][f] = feet[s].localRotation;
+                    }
+                    hips.position += Vector3.up * (sole - Sole());
+                    position[f] = hips.localPosition;
+                }
+
+                var overrides = new Dictionary<EditorCurveBinding, AnimationCurve>();
+                var bindings = AnimationUtility.GetCurveBindings(src);
+                void Override(string path, string property, System.Func<int, float> value)
+                {
+                    var binding = bindings.Single(b => b.path == path && b.propertyName == property);
+                    var keys = new Keyframe[frames + 1];
+                    for (int f = 0; f <= frames; f++) keys[f] = new Keyframe(f / 60f, (float)System.Math.Round(value(f), 5));
+                    var curve = new AnimationCurve(keys);
+                    for (int i = 0; i < keys.Length; i++) curve.SmoothTangents(i, 0f);
+                    overrides[binding] = curve;
+                }
+                foreach (var pair in rotations)
+                {
+                    var q = pair.Value;
+                    for (int f = 1; f <= frames; f++) if (Quaternion.Dot(q[f - 1], q[f]) < 0f) q[f] = new Quaternion(-q[f].x, -q[f].y, -q[f].z, -q[f].w);
+                    for (int c = 0; c < 4; c++) { int axis = c; Override(pair.Key, "m_LocalRotation." + "xyzw"[c], f => q[f][axis]); }
+                }
+                for (int c = 0; c < 3; c++) { int axis = c; Override(HipsPath, "m_LocalPosition." + "xyz"[c], f => position[f][axis]); }
+
+                var existing = LoadStrideWalk();
+                if (existing != null && SameDerived(existing, src, overrides, true)) return;
+                var clip = existing != null ? existing : new AnimationClip { name = "ALC_Walk_F_Stride" };
+                if (existing != null) clip.ClearCurves();
+                clip.frameRate = src.frameRate;
+                foreach (var b in bindings)
+                    AnimationUtility.SetEditorCurve(clip, b, overrides.TryGetValue(b, out var o) ? o : AnimationUtility.GetEditorCurve(src, b));
+                var settings = AnimationUtility.GetAnimationClipSettings(src);
+                settings.loopTime = true;
+                AnimationUtility.SetAnimationClipSettings(clip, settings);
+                if (existing == null) AssetDatabase.CreateAsset(clip, StrideWalkPath);
+                else EditorUtility.SetDirty(clip);
+                log.AppendLine($"Stride walk clip {StrideWalkPath}: thigh swing x{WalkStrideScale:F2}");
+            }
+            finally { Object.DestroyImmediate(model); }
+        }
+
+        static Quaternion Shortest(Quaternion q) => q.w < 0f ? new Quaternion(-q.x, -q.y, -q.z, -q.w) : q;
+
+        static bool SameDerived(AnimationClip existing, AnimationClip src, Dictionary<EditorCurveBinding, AnimationCurve> overrides, bool loop = false)
+        {
+            if (existing.frameRate != src.frameRate || !SameSettings(existing, src, loop)) return false;
             var srcBindings = AnimationUtility.GetCurveBindings(src);
             if (AnimationUtility.GetCurveBindings(existing).Length != srcBindings.Length) return false;
             foreach (var binding in srcBindings)
@@ -484,11 +585,11 @@ namespace AlicesLastHope.Editor
             return true;
         }
 
-        static bool SameSettings(AnimationClip existing, AnimationClip src)
+        static bool SameSettings(AnimationClip existing, AnimationClip src, bool loop)
         {
             var a = AnimationUtility.GetAnimationClipSettings(existing);
             var b = AnimationUtility.GetAnimationClipSettings(src);
-            return !a.loopTime && a.loopBlend == b.loopBlend && a.keepOriginalPositionY == b.keepOriginalPositionY && a.keepOriginalPositionXZ == b.keepOriginalPositionXZ
+            return a.loopTime == loop && a.loopBlend == b.loopBlend && a.keepOriginalPositionY == b.keepOriginalPositionY && a.keepOriginalPositionXZ == b.keepOriginalPositionXZ
                 && a.keepOriginalOrientation == b.keepOriginalOrientation && a.loopBlendPositionY == b.loopBlendPositionY && a.loopBlendPositionXZ == b.loopBlendPositionXZ
                 && a.loopBlendOrientation == b.loopBlendOrientation && Mathf.Abs(a.stopTime - b.stopTime) <= 1e-5f;
         }

@@ -10,7 +10,7 @@ namespace AlicesLastHope.Player
     /// <para>
     /// 전투 표시(Step 9): <see cref="PlayerCombat.Visual"/>이 바뀌면(<see cref="PlayerCombat.VisualSerial"/>) 해당 전투 상태를 지정 클립 시각·배속으로 CrossFade하고,
     /// 행동이 끝나면 Locomotion(받쳐져 있으면) 또는 Airborne으로 돌아간다. 물리 파라미터는 전투 중에도 계속 갱신한다.
-    /// 컨트롤러가 바뀌면(A/B 비교 Ctrl+Shift+V) 진행 중인 전투 상태를 같은 위치에서 다시 재생해 기본 동작으로 튀지 않는다.
+    /// 컨트롤러가 바뀌면(이동 비교 Ctrl+Shift+\) 진행 중인 전투 상태를 같은 위치에서 다시 재생해 기본 동작으로 튀지 않는다.
     /// </para>
     /// </summary>
     [DefaultExecutionOrder(10)]

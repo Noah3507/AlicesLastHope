@@ -105,16 +105,18 @@ namespace AlicesLastHope.Editor
 
         /// <summary>
         /// 최종 후보 D(2026-12-10 직접 플레이 피드백): B의 지상 가감속·회전·체공 + 즉시 방향 전환 + 독립 공중 가속 35m/s²(A와 같음).
-        /// 확정 기획값이 아니다(Q-020, Q-023). 이미 있으면 보존한다.
+        /// 확정 기획값이 아니다(Q-020, Q-023). 이미 있으면 보존한다. 걷기 속도·지상 가감속·몸 회전은 Step 16 후보 M1이다.
         /// </summary>
         static void EnsureCandidatePreset(System.Text.StringBuilder log)
         {
             if (AssetDatabase.LoadAssetAtPath<PlayerMovementTuning>(CandidatePresetPath) != null) { log.AppendLine("Kept " + CandidatePresetPath); return; }
             EnsureFolder(Path.GetDirectoryName(CandidatePresetPath));
             var t = ScriptableObject.CreateInstance<PlayerMovementTuning>();
-            t.walkAccelTime = 0.10f;
-            t.walkDecelTime = 0.12f;
-            t.turn180Time = 0.18f;
+            t.walkSpeed = 2.4f;
+            t.walkAccelTime = 0.14f;
+            t.walkDecelTime = 0.16f;
+            t.runStopDeceleration = 3.5f / 0.12f; // 달리다 멈추는 감속은 이전 값 그대로
+            t.turn180Time = 0.22f;
             t.jumpAirTime = 0.7f;
             t.moveDirectionFollowsFacing = false;
             t.useIndependentAirAcceleration = true;
@@ -261,7 +263,7 @@ namespace AlicesLastHope.Editor
         /// </summary>
         public static float VisualScale => VisualHeight / SourceModelHeight();
 
-        /// <summary>Step 8 걷기 비교용 B안 컨트롤러(개발 검수 전용, DevLocomotionCompare). 게임 기본은 <see cref="ControllerPath"/>(A안).</summary>
+        /// <summary>이전 이동 표시와 비교하는 컨트롤러(개발 검수 전용, DevLocomotionCompare). Step 16부터 Step 15까지의 A안(3.5m/s에 Run_F)을 담는다. 게임 기본은 <see cref="ControllerPath"/>.</summary>
         public const string WalkCompareControllerPath = "Assets/_Game/Animation/Player/Dev/PlayerLocomotion_WalkB.controller";
 
         public static AnimatorController BuildAnimatorController(bool overwrite, System.Text.StringBuilder log)
@@ -274,7 +276,7 @@ namespace AlicesLastHope.Editor
         /// 컨트롤러를 임시 경로에 새로 만들고, 기존 것과 구성(파라미터·상태·클립·Blend Tree·전이)이 같으면 버린다(반복 실행해도 변경 없음).
         /// 다르면 기존 파일 내용만 바꿔 GUID를 유지한다(프리팹 참조 보존).
         /// </summary>
-        static AnimatorController BuildController(string path, bool walkB, bool overwrite, System.Text.StringBuilder log)
+        static AnimatorController BuildController(string path, bool previous, bool overwrite, System.Text.StringBuilder log)
         {
             var existing = AssetDatabase.LoadAssetAtPath<AnimatorController>(path);
             if (existing != null && !overwrite) { log.AppendLine("Kept " + path); return existing; }
@@ -283,7 +285,7 @@ namespace AlicesLastHope.Editor
             string tmp = dir + "/__build_" + Path.GetFileName(path);
             AssetDatabase.DeleteAsset(tmp);
             var ac = AnimatorController.CreateAnimatorControllerAtPath(tmp);
-            string summary = Populate(ac, walkB);
+            string summary = Populate(ac, previous);
             EditorUtility.SetDirty(ac);
             AssetDatabase.SaveAssets();
             if (existing != null && ControllerSignature(existing) == ControllerSignature(ac))
@@ -310,10 +312,12 @@ namespace AlicesLastHope.Editor
         // 앨리스 클립 원래 이동 속도 m/s(적용 명세 3장 권장 이동 속도, 원본 1.65m 기준). 클립 자체는 제자리다.
         const float WalkClipSpeed = 1.2f;
         const float RunClipSpeed = 2.8f;
-        /// <summary>달리기 재생 배속 초기 상한(사용자 승인 초기 적용안, 절대 제한 아님). 6m/s에서 발이 약간 미끄러질 수 있다(사용자 검수에서 조정).</summary>
-        public const float RunPlaybackCap = 1.6f;
-        /// <summary>B안: 3.5m/s에서 Walk_F 재생 배속(요청서 10.4 비교안).</summary>
-        public const float WalkBPlayback = 1.8f;
+        /// <summary>달리기 재생 배속 상한(Step 16 후보). 6m/s에서 발을 완전히 맞추려면 약 2.1배가 필요하지만 다리가 지나치게 빨라 약 18% 미끄러짐을 남긴다.</summary>
+        public const float RunPlaybackCap = 1.75f;
+        /// <summary>달리기 클립의 발 순서를 걷기와 맞추는 시작 위치(주기 비율). 왼발이 바닥에 평평하게 닿는 때가 걷기 약 0.25, 달리기 약 0.53이다.</summary>
+        public const float RunCycleOffset = 0.28f;
+        // Step 15까지의 이동 표시(비교용): 걷기 3.5m/s에 Run_F, 달리기 배속 상한 1.6.
+        const float PreviousWalkSpeed = 3.5f, PreviousRunPlaybackCap = 1.6f;
         /// <summary>도약 순간 수평 속력이 이 값 이상이면 달리며 점프(Jump_Run), 아니면 제자리 점프(Jump). 도약 뒤 입력 변화로 바뀌지 않는다.</summary>
         public const float JumpRunMinSpeed = 1.0f;
         // 점프 클립 프레임(적용 명세 5장, 60fps): 발이 떨어짐 → 꼭대기 → 착지. 공중 구간을 물리 체공 시간에 맞춰 재생한다.
@@ -347,7 +351,7 @@ namespace AlicesLastHope.Editor
             finally { if (temp) Object.DestroyImmediate(t); }
         }
 
-        static string Populate(AnimatorController ac, bool walkB)
+        static string Populate(AnimatorController ac, bool previous)
         {
             ac.AddParameter("Speed", AnimatorControllerParameterType.Float);
             ac.AddParameter(new AnimatorControllerParameter { name = "Grounded", type = AnimatorControllerParameterType.Bool, defaultBool = true });
@@ -361,10 +365,10 @@ namespace AlicesLastHope.Editor
 
             var tree = new BlendTree { name = "Locomotion", blendParameter = "Speed", blendType = BlendTreeType.Simple1D, useAutomaticThresholds = false, hideFlags = HideFlags.HideInHierarchy };
             AssetDatabase.AddObjectToAsset(tree, ac);
-            var blend = LocomotionBlend(scale, walkB);
+            var blend = LocomotionBlend(scale, previous);
             var children = new ChildMotion[blend.Length];
             for (int i = 0; i < blend.Length; i++)
-                children[i] = new ChildMotion { motion = AliceCharacterImport.LoadClip(blend[i].clip), threshold = blend[i].threshold, timeScale = blend[i].timeScale };
+                children[i] = new ChildMotion { motion = blend[i].clip, threshold = blend[i].threshold, timeScale = blend[i].timeScale, cycleOffset = blend[i].cycleOffset };
             tree.children = children;
 
             var (standSpeed, runSpeed) = JumpPlaybackSpeeds();
@@ -433,8 +437,8 @@ namespace AlicesLastHope.Editor
 
             int combatStates = AddCombatStates(sm);
 
-            var sb = new System.Text.StringBuilder(walkB ? "walk B: " : "walk A: ");
-            foreach (var b in blend) sb.Append($"{b.clip}@{b.threshold:F2}m/s x{b.timeScale:F2} ");
+            var sb = new System.Text.StringBuilder(previous ? "previous walk: " : "walk: ");
+            foreach (var b in blend) sb.Append($"{b.clip.name}@{b.threshold:F2}m/s x{b.timeScale:F2} ");
             sb.Append($"| jump x{standSpeed:F2} from f{JumpTakeoffFrame}, jump run x{runSpeed:F2} from f{JumpRunTakeoffFrame}, visual scale {scale:F4}");
             sb.Append($" | combat states {combatStates}");
             return sb.ToString();
@@ -474,22 +478,33 @@ namespace AlicesLastHope.Editor
         }
 
         /// <summary>
-        /// Locomotion Blend Tree(실제 수평 속력 Speed 기준). 물리 속도(걷기 3.5, 달리기 6)는 바꾸지 않고 임계값·재생 배속으로 맞춘다(요청서 10.3 사용자 승인 초기 적용안).
-        /// A(기본): 0 Idle / 1.2 Walk_F x1 / 3.5 Run_F x1.25 / 6 Run_F x1.6(상한). B(비교): 3.5에서 Walk_F x1.8.
+        /// Locomotion Blend Tree(실제 수평 속력 Speed 기준). 배속은 이동 조정 데이터의 걷기·달리기 속도와 클립 원래 속도에서 계산한다.
+        /// 기본(Step 16): 0 Idle / 1.5 보폭 넓힌 걷기 x1 / 2.4 같은 걷기 x1.6 / 6 Run_F x1.75(상한). 걷기 속도까지는 달리기 클립을 쓰지 않는다.
+        /// 비교(Step 15까지): 0 Idle / 1.2 Walk_F x1 / 3.5 Run_F x1.25 / 6 Run_F x1.6.
         /// </summary>
-        static (string clip, float threshold, float timeScale)[] LocomotionBlend(float scale, bool walkB = false)
+        static (AnimationClip clip, float threshold, float timeScale, float cycleOffset)[] LocomotionBlend(float scale, bool previous)
         {
             var t = DefaultTuning(out bool temp);
             try
             {
-                float walkNative = WalkClipSpeed * scale, runNative = RunClipSpeed * scale;
-                var walk = walkB ? ("ALC_Walk_F", t.walkSpeed, WalkBPlayback) : ("ALC_Run_F", t.walkSpeed, t.walkSpeed / runNative);
+                float runNative = RunClipSpeed * scale;
+                AnimationClip idle = AliceCharacterImport.LoadClip("ALC_Idle"), run = AliceCharacterImport.LoadClip("ALC_Run_F");
+                if (previous)
+                    return new[]
+                    {
+                        (idle, 0f, 1f, 0f),
+                        (AliceCharacterImport.LoadClip("ALC_Walk_F"), WalkClipSpeed * scale, 1f, 0f),
+                        (run, PreviousWalkSpeed, PreviousWalkSpeed / runNative, 0f),
+                        (run, t.runSpeed, Mathf.Min(PreviousRunPlaybackCap, t.runSpeed / runNative), 0f),
+                    };
+                var stride = AliceCharacterImport.LoadStrideWalk();
+                float strideNative = WalkClipSpeed * AliceCharacterImport.WalkStrideScale * scale;
                 return new[]
                 {
-                    ("ALC_Idle", 0f, 1f),
-                    ("ALC_Walk_F", walkNative, 1f),
-                    walk,
-                    ("ALC_Run_F", t.runSpeed, Mathf.Min(RunPlaybackCap, t.runSpeed / runNative)),
+                    (idle, 0f, 1f, 0f),
+                    (stride, strideNative, 1f, 0f),
+                    (stride, t.walkSpeed, t.walkSpeed / strideNative, 0f),
+                    (run, t.runSpeed, Mathf.Min(RunPlaybackCap, t.runSpeed / runNative), RunCycleOffset),
                 };
             }
             finally { if (temp) Object.DestroyImmediate(t); }
@@ -499,7 +514,7 @@ namespace AlicesLastHope.Editor
         public static string ControllerSignature(AnimatorController ac)
         {
             var sb = new System.Text.StringBuilder();
-            string M(Motion m) => m == null ? "null" : m is BlendTree bt ? "tree:" + bt.blendType + ":" + bt.useAutomaticThresholds + ":" + bt.blendParameter + "[" + string.Join(";", System.Array.ConvertAll(bt.children, c => $"{M(c.motion)},{c.threshold:F4},{c.timeScale:F4}")) + "]" : AssetDatabase.GetAssetPath(m) + ":" + m.name;
+            string M(Motion m) => m == null ? "null" : m is BlendTree bt ? "tree:" + bt.blendType + ":" + bt.useAutomaticThresholds + ":" + bt.blendParameter + "[" + string.Join(";", System.Array.ConvertAll(bt.children, c => $"{M(c.motion)},{c.threshold:F4},{c.timeScale:F4},{c.cycleOffset:F4}")) + "]" : AssetDatabase.GetAssetPath(m) + ":" + m.name;
             string T(AnimatorStateTransition t) => $"{t.destinationState?.name}|{string.Join(",", System.Array.ConvertAll(t.conditions, c => $"{c.mode}:{c.parameter}:{c.threshold:F4}"))}|{t.duration:F4}|{t.hasFixedDuration}|{t.hasExitTime}|{t.exitTime:F4}|{t.offset:F4}|{t.interruptionSource}|{t.orderedInterruption}|{t.canTransitionToSelf}";
             foreach (var p in ac.parameters) sb.Append($"P {p.name} {p.type} {p.defaultBool} {p.defaultFloat}\n");
             foreach (var layer in ac.layers)

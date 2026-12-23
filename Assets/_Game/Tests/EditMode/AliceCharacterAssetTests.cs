@@ -268,7 +268,7 @@ namespace AlicesLastHope.Tests
         }
 
         [Test]
-        public void Controller_SevenBaseClips_BlendTreeA_JumpStates_PlusStep9CombatClips()
+        public void Controller_SevenBaseClips_WalkAndRunBlendTree_JumpStates_PlusStep9CombatClips()
         {
             var ac = AssetDatabase.LoadAssetAtPath<AnimatorController>(ControllerPath);
             var sm = ac.layers[0].stateMachine;
@@ -277,7 +277,7 @@ namespace AlicesLastHope.Tests
             var tree = (BlendTree)S("Locomotion").motion;
             var expected = new (string clip, float threshold, float timeScale)[]
             {
-                ("ALC_Idle", 0f, 1f), ("ALC_Walk_F", 1.2f, 1f), ("ALC_Run_F", 3.5f, 1.25f), ("ALC_Run_F", 6f, 1.6f),
+                ("ALC_Idle", 0f, 1f), ("ALC_Walk_F_Stride", 1.5f, 1f), ("ALC_Walk_F_Stride", 2.4f, 1.6f), ("ALC_Run_F", 6f, 1.75f), // Step 16
             };
             Assert.That(tree.blendParameter, Is.EqualTo("Speed"));
             Assert.That(tree.children.Length, Is.EqualTo(expected.Length));
@@ -302,7 +302,7 @@ namespace AlicesLastHope.Tests
             Assert.That(any.Single(t => t.destinationState.name == "JumpRun").offset, Is.EqualTo(8f / 73f).Within(1e-3f), "starts at takeoff frame 8");
 
             var used = ac.animationClips.Select(c => c.name).Distinct().OrderBy(n => n).ToArray();
-            var expectedClips = AliceCharacterImport.LocomotionClips.Select(n => n == "ALC_Jump" || n == "ALC_Jump_Run" ? n + "_InPlace" : n)
+            var expectedClips = AliceCharacterImport.LocomotionClips.Select(n => n == "ALC_Jump" || n == "ALC_Jump_Run" ? n + "_InPlace" : n == "ALC_Walk_F" ? n + "_Stride" : n)
                 // Step 9: 공격 3종·앞/뒤 회피는 제자리 파생, 피격·사망·회복은 원본. 측면·대각선 회피 6종은 연결하지 않는다.
                 .Concat(new[] { "ALC_Attack_01_InPlace", "ALC_Attack_02_InPlace", "ALC_Attack_03_InPlace", "ALC_Dodge_F_InPlace", "ALC_Dodge_B_InPlace", "ALC_Hit_F", "ALC_Death", "ALC_Item_Heal" });
             Assert.That(used, Is.EquivalentTo(expectedClips), "the 7 base motions (Step 8, jumps via in-place derived clips) plus the Step 9 combat clips");
@@ -310,9 +310,41 @@ namespace AlicesLastHope.Tests
 
             var b = AssetDatabase.LoadAssetAtPath<AnimatorController>(PlayerPrototypeBuilder.WalkCompareControllerPath);
             var bTree = (BlendTree)b.layers[0].stateMachine.states.Single(s => s.state.name == "Locomotion").state.motion;
-            Assert.That(bTree.children[2].motion.name, Is.EqualTo("ALC_Walk_F"));
+            // 비교 컨트롤러 = Step 15까지의 이동 표시
+            Assert.That(bTree.children.Select(c => c.motion.name), Is.EqualTo(new[] { "ALC_Idle", "ALC_Walk_F", "ALC_Run_F", "ALC_Run_F" }));
             Assert.That(bTree.children[2].threshold, Is.EqualTo(3.5f).Within(0.01f));
-            Assert.That(bTree.children[2].timeScale, Is.EqualTo(1.8f).Within(0.01f));
+            Assert.That(bTree.children[2].timeScale, Is.EqualTo(1.25f).Within(0.01f));
+            Assert.That(bTree.children[3].timeScale, Is.EqualTo(1.6f).Within(0.01f));
+        }
+
+        [Test]
+        public void StrideWalk_WiderSteps_SameTimingAndFloor_LoopsWithoutAJump()
+        {
+            var src = AliceCharacterImport.LoadClip("ALC_Walk_F");
+            var stride = AliceCharacterImport.LoadStrideWalk();
+            Assert.That(stride, Is.Not.Null);
+            Assert.That(AssetDatabase.GetAssetPath(src), Does.EndWith(".fbx"), "source clip still comes from the untouched FBX");
+            Assert.That(stride.length, Is.EqualTo(src.length).Within(1e-3f));
+            Assert.That(AnimationUtility.GetAnimationClipSettings(stride).loopTime, Is.True);
+            var a = PlayerMotionAnalysis.MeasureGait(src);
+            var b = PlayerMotionAnalysis.MeasureGait(stride);
+            TestContext.WriteLine(a + "\n" + b);
+            Assert.That(b.speed / a.speed, Is.InRange(1.15f, 1.35f), "steps about a quarter wider");
+            Assert.That(PlayerMotionAnalysis.PoseGap(stride, 0f, stride, stride.length).meters, Is.LessThan(0.01f), "loop start and end meet");
+        }
+
+        [Test]
+        public void WalkAndRun_PlantedFootSpeed_StaysCloseToTheMovementSpeed()
+        {
+            var report = new System.Text.StringBuilder("planted foot speed (new / Step 15):");
+            foreach (var (speed, maxSlip) in new[] { (1.5f, 0.15f), (2.4f, 0.15f), (6f, 0.25f) })
+            {
+                float now = PlayerMotionAnalysis.MeasureControllerFootSpeed(ControllerPath, speed);
+                float before = PlayerMotionAnalysis.MeasureControllerFootSpeed(PlayerPrototypeBuilder.WalkCompareControllerPath, speed);
+                report.Append($" {speed:F1} m/s: {now:F2} / {before:F2};");
+                Assert.That(Mathf.Abs(now - speed) / speed, Is.LessThan(maxSlip), $"foot slip at {speed} m/s (foot {now:F2})");
+            }
+            TestContext.WriteLine(report.ToString());
         }
 
         [Test]
@@ -322,7 +354,7 @@ namespace AlicesLastHope.Tests
             {
                 PlayerPrefabPath, ControllerPath, PlayerPrototypeBuilder.WalkCompareControllerPath,
                 AliceCharacterImport.ModelPath + ".meta", AliceCharacterImport.AnimationPath("ALC_Jump") + ".meta",
-                AliceCharacterImport.InPlaceJumpPath("ALC_Jump"), AliceCharacterImport.InPlaceJumpPath("ALC_Jump_Run"),
+                AliceCharacterImport.StrideWalkPath, PlayerPrototypeBuilder.CameraRigPrefabPath, AliceCharacterImport.InPlaceJumpPath("ALC_Jump"), AliceCharacterImport.InPlaceJumpPath("ALC_Jump_Run"),
                 // Step 9: 전투 제자리 파생 클립과 전투 조정 데이터도 반복 적용에 바뀌지 않는다
                 AliceCharacterImport.InPlaceCombatPath("ALC_Attack_01"), AliceCharacterImport.InPlaceCombatPath("ALC_Attack_02"), AliceCharacterImport.InPlaceCombatPath("ALC_Attack_03"),
                 AliceCharacterImport.InPlaceCombatPath("ALC_Dodge_F"), AliceCharacterImport.InPlaceCombatPath("ALC_Dodge_B"), PlayerPrototypeBuilder.CombatTuningPath,

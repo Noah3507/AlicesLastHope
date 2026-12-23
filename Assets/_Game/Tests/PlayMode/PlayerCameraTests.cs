@@ -99,10 +99,10 @@ namespace AlicesLastHope.Tests.PlayMode
             Vector3 d = unityCamera.transform.position - pivot.position;
             Measure($"distance {d.magnitude:F3}, horizontal {new Vector2(d.x, d.z).magnitude:F3}, cam height from feet {unityCamera.transform.position.y - player.transform.position.y:F3}, pitch {cam.Pitch:F2}");
             Assert.That(pivot.position.y - player.transform.position.y, Is.EqualTo(cam.Tuning.pivotHeight).Within(1e-3f));
-            Assert.That(d.magnitude, Is.EqualTo(4f).Within(0.01f));
+            Assert.That(d.magnitude, Is.EqualTo(3.5f).Within(0.01f));
             Assert.That(cam.Pitch, Is.EqualTo(15f).Within(0.01f));
-            Assert.That(new Vector2(d.x, d.z).magnitude, Is.EqualTo(3.864f).Within(0.01f));
-            Assert.That(unityCamera.transform.position.y - player.transform.position.y, Is.EqualTo(2.235f).Within(0.01f)); // 1.2 + 4·sin15° (DD-029, 이전 2.035)
+            Assert.That(new Vector2(d.x, d.z).magnitude, Is.EqualTo(3.381f).Within(0.01f));
+            Assert.That(unityCamera.transform.position.y - player.transform.position.y, Is.EqualTo(2.106f).Within(0.01f)); // 1.2 + 3.5·sin15° (Step 16, 이전 거리 4에서 2.235)
             // 등 뒤: 카메라는 캐릭터 정면 반대쪽
             Assert.That(Vector3.Dot(d.normalized, player.transform.forward), Is.LessThan(-0.9f));
         }
@@ -187,7 +187,7 @@ namespace AlicesLastHope.Tests.PlayMode
             while (Time.time - t0 < 3f)
             {
                 yield return null;
-                if (CameraDistance > 3.99f) { restored = Time.time - t0; break; }
+                if (CameraDistance > cam.Tuning.distance - 0.01f) { restored = Time.time - t0; break; }
             }
             Measure($"restored to 4m after {restored:F3}s");
             Assert.That(restored, Is.GreaterThan(0f));
@@ -228,7 +228,7 @@ namespace AlicesLastHope.Tests.PlayMode
             Measure($"rising ground: camera {p}, surface y at camera {surfaceY:F3}, distance {CameraDistance:F3}, pitch {cam.Pitch:F2}, overlapping {overlapping}");
             Assert.That(overlapping, Is.False, "Camera must not be inside the ground");
             Assert.That(p.y, Is.GreaterThan(surfaceY));
-            Assert.That(CameraDistance, Is.LessThan(4f));
+            Assert.That(CameraDistance, Is.LessThan(cam.Tuning.distance));
         }
 
         [UnityTest]
