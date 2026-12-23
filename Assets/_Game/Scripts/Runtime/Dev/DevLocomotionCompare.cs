@@ -27,17 +27,17 @@ namespace AlicesLastHope.Dev
 
         public const Key MovementKey = Key.Backslash, CombatKey = Key.Digit9, EnemyKey = Key.E, RunKey = Key.H, WalkKey = Key.Y, CameraKey = Key.U;
         public const string RunCandidateParameter = "RunCandidate";
-        /// <summary>달리기 후보 이름. 0번은 게임 기본(추천)이다.</summary>
+        /// <summary>달리기 후보 이름. 0번은 게임 기본이다.</summary>
         public static readonly string[] RunCandidateNames =
-            { "원본 ×1.25 (기본)", "원본 ×1.0", "보폭 넓힘 ×1.25", "보폭 넓힘 ×1.4 (직전 값)" };
+            { "원본 ×1.0 (기본)", "원본 ×1.25", "보폭 넓힘 ×1.25", "보폭 넓힘 ×1.4" };
         public const string WalkCandidateParameter = "WalkCandidate";
-        /// <summary>걷기 클립: 보폭을 조금 넓히고 흔들림을 줄인 기본, 원본 Walk_F, 보폭을 1.25배 넓힌 직전 클립.</summary>
+        /// <summary>걷기 클립: 보폭을 조금 넓히고 흔들림을 줄인 기본, 원본 Walk_F, 보폭을 1.25배 넓힌 이전 클립.</summary>
         public enum WalkClip { Graceful, Source, Wide }
         /// <summary>걷기 후보(클립, 이동 속도 m/s, 배속, 이름). 0번은 게임 기본이며 게임 조정 데이터를 그대로 쓴다.</summary>
         public static readonly (WalkClip clip, float speed, float rate, string name)[] WalkCandidates =
         {
-            (WalkClip.Graceful, 1.8f, 1.1f, "B 1.8 m/s ×1.1 (기본)"), (WalkClip.Graceful, 1.6f, 1f, "A 1.6 m/s ×1.0"), (WalkClip.Graceful, 2f, 1.2f, "C 2.0 m/s ×1.2"),
-            (WalkClip.Source, 1.8f, 1.1f, "원본 클립 1.8 m/s ×1.1"), (WalkClip.Wide, 1.8f, 1.1f, "보폭 더 넓힘 1.8 m/s ×1.1"), (WalkClip.Wide, 2.4f, 1.6f, "2.4 m/s ×1.6 (직전 값)"),
+            (WalkClip.Graceful, 1.6f, 1f, "A 1.6 m/s ×1.0 (기본)"), (WalkClip.Graceful, 1.8f, 1.1f, "B 1.8 m/s ×1.1"), (WalkClip.Graceful, 2f, 1.2f, "C 2.0 m/s ×1.2"),
+            (WalkClip.Source, 1.8f, 1.1f, "원본 클립 1.8 m/s ×1.1"), (WalkClip.Wide, 1.8f, 1.1f, "보폭 더 넓힘 1.8 m/s ×1.1"), (WalkClip.Wide, 2.4f, 1.6f, "2.4 m/s ×1.6"),
         };
 
         [SerializeField] PlayerAnimatorBridge bridge;

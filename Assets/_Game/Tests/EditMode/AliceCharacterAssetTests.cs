@@ -277,7 +277,7 @@ namespace AlicesLastHope.Tests
             var tree = (BlendTree)S("Locomotion").motion;
             var expected = new (string clip, float threshold, float timeScale)[]
             {
-                ("ALC_Idle", 0f, 1f), ("ALC_Walk_F_Graceful", 1.2f, 0.733f), ("ALC_Walk_F_Graceful", 1.8f, 1.1f), ("ALC_Run_F", 6f, 1.25f), // Step 16 2차 검수
+                ("ALC_Idle", 0f, 1f), ("ALC_Walk_F_Graceful", 1.2f, 0.75f), ("ALC_Walk_F_Graceful", 1.6f, 1f), ("ALC_Run_F", 6f, 1f), // Step 16-1 사용자 최종 선택
             };
             Assert.That(tree.blendParameter, Is.EqualTo("Speed"));
             Assert.That(tree.children.Length, Is.EqualTo(expected.Length));
@@ -372,7 +372,7 @@ namespace AlicesLastHope.Tests
             var runs = (BlendTree)((BlendTree)tree.children[0].motion).children.Last().motion;
             Assert.That(runs.children.Select(c => (c.motion.name, System.Math.Round(c.timeScale, 2))), Is.EqualTo(new[]
             {
-                ("ALC_Run_F", 1.25), ("ALC_Run_F", 1.0), ("ALC_Run_F_Stride", 1.25), ("ALC_Run_F_Stride", 1.4),
+                ("ALC_Run_F", 1.0), ("ALC_Run_F", 1.25), ("ALC_Run_F_Stride", 1.25), ("ALC_Run_F_Stride", 1.4),
             }));
             Assert.That(runs.children.Select(c => c.threshold), Is.EqualTo(new[] { 0f, 1f, 2f, 3f }));
             Assert.That(DevLocomotionCompare.RunCandidateNames.Length, Is.EqualTo(runs.children.Length));
@@ -415,7 +415,7 @@ namespace AlicesLastHope.Tests
         public void WalkAndRun_PlantedFootSpeed_StaysCloseToTheMovementSpeed()
         {
             var report = new System.Text.StringBuilder("planted foot speed (new / Step 15):");
-            foreach (var (speed, maxSlip) in new[] { (1.2f, 0.15f), (1.5f, 0.15f), (1.8f, 0.15f), (6f, 0.5f) }) // 6m/s: 사용자가 미끄러짐을 알고 원본 x1.25를 선택
+            foreach (var (speed, maxSlip) in new[] { (1.2f, 0.15f), (1.6f, 0.15f), (6f, 0.6f) }) // 6m/s: 사용자가 미끄러짐(약 55%)을 알고 원본 x1.0을 선택(후속 개선 Q-143)
             {
                 float now = PlayerMotionAnalysis.MeasureControllerFootSpeed(ControllerPath, speed);
                 float before = PlayerMotionAnalysis.MeasureControllerFootSpeed(PlayerPrototypeBuilder.WalkCompareControllerPath, speed);

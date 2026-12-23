@@ -83,7 +83,7 @@ namespace AlicesLastHope.Tests.EditMode
             Assert.That(d, Is.Not.Null);
             Assert.That(prefab.GetComponent<PlayerController>().Tuning, Is.SameAs(d));
             Assert.That(d.Validate(), Is.Empty);
-            Assert.That(d.walkSpeed, Is.EqualTo(1.8f), "Step 16 candidate B");
+            Assert.That(d.walkSpeed, Is.EqualTo(1.6f), "Step 16-1 final choice A");
             Assert.That(d.airStandingMaxSpeed, Is.EqualTo(3.5f), "air control unchanged");
             Assert.That(d.runSpeed, Is.EqualTo(6f));
             Assert.That(d.walkAccelTime, Is.EqualTo(0.14f).Within(1e-5f));

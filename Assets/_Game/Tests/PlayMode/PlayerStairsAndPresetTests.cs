@@ -222,7 +222,7 @@ namespace AlicesLastHope.Tests.PlayMode
             world.Run(default, 0.5f, dt, t => { if (stopFromRun < 0f && P.HorizontalSpeed < 1e-3f) stopFromRun = t; });
             log.Add($"walk {walk:F3} run {run:F3} m/s, 0→walk {accel:F3}s, walk→0 {decel:F3}s, run→0 {stopFromRun:F3}s");
             Assert.That(walk, Is.EqualTo(tuning.walkSpeed).Within(0.05f));
-            Assert.That(tuning.walkSpeed, Is.EqualTo(path == PresetPaths[3] ? 1.8f : 3.5f), "Step 16 changes only the game preset");
+            Assert.That(tuning.walkSpeed, Is.EqualTo(path == PresetPaths[3] ? 1.6f : 3.5f), "Step 16 changes only the game preset");
             Assert.That(run, Is.EqualTo(6f).Within(0.05f));
             if (path == PresetPaths[3])
             {
@@ -307,7 +307,7 @@ namespace AlicesLastHope.Tests.PlayMode
             var d = LoadPreset(PresetPaths[3]);
             world.Track(d);
             Assert.That(d.Validate(), Is.Empty);
-            Assert.That(d.walkSpeed, Is.EqualTo(1.8f));
+            Assert.That(d.walkSpeed, Is.EqualTo(1.6f));
             Assert.That(d.runSpeed, Is.EqualTo(6f));
             Assert.That(d.walkAccelTime, Is.EqualTo(0.14f).Within(1e-5f));
             Assert.That(d.walkDecelTime, Is.EqualTo(0.16f).Within(1e-5f));

@@ -112,7 +112,7 @@ namespace AlicesLastHope.Editor
             if (AssetDatabase.LoadAssetAtPath<PlayerMovementTuning>(CandidatePresetPath) != null) { log.AppendLine("Kept " + CandidatePresetPath); return; }
             EnsureFolder(Path.GetDirectoryName(CandidatePresetPath));
             var t = ScriptableObject.CreateInstance<PlayerMovementTuning>();
-            t.walkSpeed = 1.8f;
+            t.walkSpeed = 1.6f;
             t.walkAccelTime = 0.14f;
             t.walkDecelTime = 0.16f;
             t.runStopDeceleration = 3.5f / 0.12f; // 달리다 멈추는 감속은 이전 값 그대로
@@ -278,10 +278,10 @@ namespace AlicesLastHope.Editor
         enum BlendKind { Game, Previous, RunCompare }
 
         /// <summary>달리기 후보(보폭을 넓힌 클립인지, 배속). 0번은 게임 기본과 같다. 순서는 <see cref="DevLocomotionCompare.RunCandidateNames"/>와 같다.</summary>
-        public static readonly (bool stride, float rate)[] RunCandidates = { (false, RunPlayback), (false, 1f), (true, 1.25f), (true, 1.4f) };
+        public static readonly (bool stride, float rate)[] RunCandidates = { (false, RunPlayback), (false, 1.25f), (true, 1.25f), (true, 1.4f) };
 
         /// <summary>
-        /// 걷기 재생 배속(1.8m/s에서 x1.1). 디딘 발에 완전히 맞추면 x1.18이지만 걸음이 빨라 보여, 약 7% 미끄러짐을 두고 여유 있는 걸음 수를 택했다.
+        /// 걷기 재생 배속(1.6m/s에서 x1.0, 사용자 최종 선택 A안). 디딘 발에 완전히 맞추면 x1.05이지만 약 7% 미끄러짐을 두고 여유 있는 걸음 수를 택했다.
         /// </summary>
         static float WalkPlayback(float speed) => speed / (GracefulWalkUnitSpeed * VisualScale);
 
@@ -335,10 +335,10 @@ namespace AlicesLastHope.Editor
         // 앨리스 클립 원래 이동 속도 m/s(적용 명세 3장 권장 이동 속도, 원본 1.65m 기준). 클립 자체는 제자리다.
         const float WalkClipSpeed = 1.2f;
         const float RunClipSpeed = 2.8f;
-        /// <summary>달리기 재생 배속(Step 16, 사용자 2차 검수 선택: 원본 Run_F x1.25). 6m/s에서 발이 미끄러지는 것을 알고 자세의 자연스러움을 택했다. 수치만을 이유로 바꾸지 않는다.</summary>
-        public const float RunPlayback = 1.25f;
+        /// <summary>달리기 재생 배속(Step 16-1, 사용자 최종 선택: 원본 Run_F x1.0). 6m/s에서 발이 미끄러지는 것을 알고 자세의 자연스러움을 택했다. 수치만을 이유로 바꾸지 않는다.</summary>
+        public const float RunPlayback = 1f;
         /// <summary>게임 걷기 클립을 1배속으로 재생할 이동 속도 m/s(디딘 발 실측은 1.52).</summary>
-        const float GracefulWalkUnitSpeed = 1.8f / 1.1f;
+        const float GracefulWalkUnitSpeed = 1.6f;
         /// <summary>스틱을 조금만 기울였을 때를 위한 느린 걷기 지점 m/s. 이보다 느리면 Idle과 섞는다.</summary>
         const float SlowWalkSpeed = 1.2f;
         /// <summary>달리기 클립의 발 순서를 걷기와 맞추는 시작 위치(주기 비율). 왼발이 바닥에 평평하게 닿는 때가 걷기 약 0.25, 달리기 약 0.53이다.</summary>
@@ -535,7 +535,7 @@ namespace AlicesLastHope.Editor
 
         /// <summary>
         /// Locomotion Blend Tree(실제 수평 속력 Speed 기준). 배속은 이동 조정 데이터의 걷기·달리기 속도와 클립 원래 속도에서 계산한다.
-        /// 기본(Step 16): 0 Idle / 1.2 보폭을 조금 넓힌 걷기 x0.73 / 1.8 같은 걷기 x1.1 / 6 원본 Run_F x1.25. 걷기 속도까지는 달리기 클립을 쓰지 않는다.
+        /// 기본(Step 16): 0 Idle / 1.2 보폭을 조금 넓힌 걷기 x0.75 / 1.6 같은 걷기 x1.0 / 6 원본 Run_F x1.0. 걷기 속도까지는 달리기 클립을 쓰지 않는다.
         /// 비교(Step 15까지): 0 Idle / 1.2 Walk_F x1 / 3.5 Run_F x1.25 / 6 Run_F x1.6.
         /// </summary>
         static (AnimationClip clip, float threshold, float timeScale, float cycleOffset)[] LocomotionBlend(float scale, bool previous)
