@@ -290,6 +290,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: AlicesLastHope.Runtime::AlicesLastHope.Dev.DevLocomotionCompare
   bridge: {fileID: 9045367934053593598}
   variantB: {fileID: 9100000, guid: 3aba71be52290d44494ade56d03faee2, type: 2}
+  runCompare: {fileID: 9100000, guid: bfd70b558ff0a6f459cb672b5427018e, type: 2}
 --- !u!1001 &1342999194215927490
 PrefabInstance:
   m_ObjectHideFlags: 0

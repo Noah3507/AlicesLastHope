@@ -46,6 +46,84 @@ namespace AlicesLastHope.Editor
             Debug.Log("[PlayerMotionAnalysis] written to " + dir);
         }
 
+        /// <summary>
+        /// 달리기 후보 비교: Run_F의 보폭 배율별 디딘 발 속도, 자세 지표(허벅지 각도·골반 높이 변화), 6m/s에서 배속별 미끄러짐과 걸음 수, 자세 모음.
+        /// Editor에 등록된 Ctrl+Shift 단축키 목록도 함께 써서 개발 키가 겹치지 않는지 확인한다.
+        /// </summary>
+        public static void AnalyzeRunFromCommandLine()
+        {
+            string dir = "Logs/PlayerMotion";
+            var args = System.Environment.GetCommandLineArgs();
+            int i = System.Array.IndexOf(args, "-alhAnalyzeOut");
+            if (i >= 0 && i + 1 < args.Length) dir = args[i + 1];
+            Directory.CreateDirectory(dir);
+            float scale = PlayerPrototypeBuilder.VisualScale;
+            var log = new StringBuilder($"visual scale {scale:F4}\n");
+            foreach (var (swing, smooth) in new[] { (1f, 0), (1.2f, 3), (1.25f, 0), (1.25f, 3), (1.3f, 3) })
+            {
+                var clip = swing == 1f ? AliceCharacterImport.LoadClip("ALC_Run_F") : AliceCharacterImport.MakeStrideClip("ALC_Run_F", swing, smooth);
+                if (smooth > 0) clip.name += "_s" + smooth;
+                var g = MeasureGait(clip);
+                log.AppendLine($"{clip.name}: {g.speed * scale:F2} m/s x1 (min {g.speedMin * scale:F2} max {g.speedMax * scale:F2}), contact {g.contactFraction:P0}, loop gap {g.loopGapMeters:F4} m | {MeasureRunPose(clip)}");
+                foreach (float rate in new[] { 1.25f, 1.4f, 1.5f, 1.6f, 1.75f })
+                    log.AppendLine($"   x{rate:F2}: foot {g.speed * scale * rate:F2} m/s, slip at 6 m/s {1f - g.speed * scale * rate / 6f:P0}, {120f / clip.length * rate:F0} steps/min");
+                Sheet(dir, clip, clip.name, 0f, clip.length / 12f, 12);
+            }
+            var compare = AssetDatabase.LoadAssetAtPath<RuntimeAnimatorController>(PlayerPrototypeBuilder.RunCompareControllerPath);
+            if (compare != null)
+            {
+                log.AppendLine("== in the Animator, planted foot m/s at 4.2 / 6 m/s");
+                log.AppendLine($"  game controller: {MeasureControllerFootSpeed(PlayerPrototypeBuilder.ControllerPath, 4.2f):F2} / {MeasureControllerFootSpeed(PlayerPrototypeBuilder.ControllerPath, 6f):F2}");
+                for (int c = 0; c < PlayerPrototypeBuilder.RunCandidates.Length; c++)
+                    log.AppendLine($"  {PlayerPrototypeBuilder.RunCandidates[c]}: {MeasureControllerFootSpeed(PlayerPrototypeBuilder.RunCompareControllerPath, 4.2f, c):F2} / {MeasureControllerFootSpeed(PlayerPrototypeBuilder.RunCompareControllerPath, 6f, c):F2}");
+            }
+            log.AppendLine("== Editor shortcuts with Ctrl+Shift");
+            var sm = UnityEditor.ShortcutManagement.ShortcutManager.instance;
+            foreach (var id in sm.GetAvailableShortcutIds())
+            {
+                string keys = string.Join(" / ", sm.GetShortcutBinding(id).keyCombinationSequence.Select(k => k.ToString()));
+                if (keys.Contains("Ctrl") && keys.Contains("Shift")) log.AppendLine($"  {keys} = {id}");
+            }
+            File.WriteAllText(Path.Combine(dir, "run.txt"), log.ToString(), Encoding.UTF8);
+            Debug.Log("[PlayerMotionAnalysis] run candidates written to " + dir);
+        }
+
+        /// <summary>골반 높이 범위와 1/60초 사이 최대 변화 m.</summary>
+        public static (float low, float high, float step) MeasureHips(AnimationClip clip)
+        {
+            using var rig = new Rig();
+            float low = float.MaxValue, high = float.MinValue, step = 0f, last = 0f;
+            for (int f = 0; f <= Mathf.RoundToInt(clip.length / Dt); f++)
+            {
+                rig.Sample(clip, f * Dt);
+                float y = rig.Local(rig.Hips.position).y;
+                if (f > 0) step = Mathf.Max(step, Mathf.Abs(y - last));
+                last = y; low = Mathf.Min(low, y); high = Mathf.Max(high, y);
+            }
+            return (low, high, step);
+        }
+
+        static string MeasureRunPose(AnimationClip clip)
+        {
+            using var rig = new Rig();
+            Transform thigh = rig.Bone("thigh.L"), shin = rig.Bone("shin.L"), foot = rig.Bone("foot.L"), toe = rig.Bone("toe.L_end");
+            float front = float.MinValue, back = float.MaxValue, hipLow = float.MaxValue, hipHigh = float.MinValue, reach = 0f, low = float.MaxValue, step = 0f, hipLast = 0f;
+            for (int f = 0; f <= Mathf.RoundToInt(clip.length / Dt); f++)
+            {
+                rig.Sample(clip, f * Dt);
+                Vector3 d = rig.Local(shin.position) - rig.Local(thigh.position);
+                float angle = Mathf.Atan2(d.z, -d.y) * Mathf.Rad2Deg;
+                front = Mathf.Max(front, angle); back = Mathf.Min(back, angle);
+                float hip = rig.Local(rig.Hips.position).y;
+                if (f > 0) step = Mathf.Max(step, Mathf.Abs(hip - hipLast));
+                hipLast = hip;
+                hipLow = Mathf.Min(hipLow, hip); hipHigh = Mathf.Max(hipHigh, hip);
+                reach = Mathf.Max(reach, Vector3.Distance(foot.position, thigh.position));
+                low = Mathf.Min(low, rig.Local(toe.position).y);
+            }
+            return $"thigh {back:F0}..{front:F0} deg, hips y {hipLow:F3}..{hipHigh:F3} (max {step * 1000f:F0} mm/frame), leg reach {reach:F3} m, lowest toe {low:F3}";
+        }
+
         public struct Gait
         {
             public string clip;
@@ -132,12 +210,13 @@ namespace AlicesLastHope.Editor
         }
 
         /// <summary>실제 Animator Controller를 일정한 Speed로 돌려 평평하게 닿은 발의 뒤쪽 속도를 잰다. 이동 속도와의 차이가 미끄러짐이다.</summary>
-        public static float MeasureControllerFootSpeed(string controllerPath, float speed)
+        public static float MeasureControllerFootSpeed(string controllerPath, float speed, int runCandidate = -1)
         {
             using var rig = new Rig();
             var animator = rig.Animate(AssetDatabase.LoadAssetAtPath<AnimatorController>(controllerPath));
             animator.SetFloat("Speed", speed);
             animator.SetBool("Grounded", true);
+            if (runCandidate >= 0) animator.SetFloat(Dev.DevLocomotionCompare.RunCandidateParameter, runCandidate);
             Transform[] ankles = { rig.Bone("foot.L"), rig.Bone("foot.R") };
             for (int i = 0; i < 30; i++) animator.Update(Dt);
             const int frames = 240;
@@ -204,9 +283,11 @@ namespace AlicesLastHope.Editor
 
         /// <summary>클립 자세를 일정 간격으로 찍어 한 장에 모은다(위 줄 옆모습, 아래 줄 앞모습). 왼쪽부터 시간 순서.</summary>
         static void Sheet(string dir, string clipName, float start, float step, int count)
+            => Sheet(dir, clipName == "ALC_Walk_F_Stride" ? AliceCharacterImport.LoadStrideWalk() : clipName == "ALC_Run_F_Stride" ? AliceCharacterImport.LoadStrideRun() : AliceCharacterImport.LoadClip(clipName), clipName, start, step, count);
+
+        static void Sheet(string dir, AnimationClip clip, string clipName, float start, float step, int count)
         {
             const int w = 180, h = 230;
-            var clip = clipName == "ALC_Walk_F_Stride" ? AliceCharacterImport.LoadStrideWalk() : AliceCharacterImport.LoadClip(clipName);
             if (clip == null) return;
             int cols = Mathf.Min(count, 14), rows = Mathf.CeilToInt(count / (float)cols);
             var sheet = new Texture2D(cols * w, rows * h * 2, TextureFormat.RGB24, false);

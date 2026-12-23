@@ -13,8 +13,10 @@ namespace AlicesLastHope.Dev
     /// <item>Ctrl+Shift+\: 이동(마력숲의 V 무적 토글과 겹치지 않는 키). 속도·가감속·회전과 Animator Controller를 항상 함께 바꾼다.</item>
     /// <item>Ctrl+Shift+9: 전투. 새 값 → 새 값 + 공격 중 회피 불가 → 이전 값.</item>
     /// <item>Ctrl+Shift+E: 아기 인형 난이도. 공격·경직 중인 인형은 끝난 뒤 바뀐다.</item>
-    /// <item>Ctrl+Shift+C: 카메라 거리 3.5 → 4.0 → 3.2 m.</item>
+    /// <item>Ctrl+Shift+H: 달리기 표시 후보(배속·보폭). 이동 속도 6m/s는 그대로다.</item>
+    /// <item>Ctrl+Shift+U: 카메라 거리 3.5 → 4.0 → 3.2 m. 실제 거리도 화면에 표시한다.</item>
     /// </list>
+    /// 키는 Unity Editor 기본 단축키(예: Ctrl+Shift+C 콘솔)·다른 개발 키와 겹치지 않아야 한다(DevShortcutTests가 확인).
     /// 이동·전투는 땅에서 아무 행동도 하지 않을 때만 바뀐다. 실행 중 복사본만 쓰고 에셋은 바꾸지 않는다. 씬을 다시 열면 새 값으로 돌아온다.
     /// Unity Editor와 Development Build에서만 동작한다(출시 빌드에서는 Awake에서 스스로 꺼진다).
     /// </summary>
@@ -22,11 +24,19 @@ namespace AlicesLastHope.Dev
     {
         static readonly float[] CameraDistances = { 0f, 4f, 3.2f };
 
+        public const Key MovementKey = Key.Backslash, CombatKey = Key.Digit9, EnemyKey = Key.E, RunKey = Key.H, CameraKey = Key.U;
+        public const string RunCandidateParameter = "RunCandidate";
+        /// <summary>달리기 후보 이름. 0번은 게임 기본(추천)이다.</summary>
+        public static readonly string[] RunCandidateNames =
+            { "보폭 넓힘 ×1.4 (추천)", "보폭 넓힘 ×1.25", "원본 ×1.25", "원본 ×1.4", "원본 ×1.5", "원본 ×1.75 (직전 값)" };
+
         [SerializeField] PlayerAnimatorBridge bridge;
         [Tooltip("이전 이동 표시 컨트롤러(3.5m/s에 Run_F). 비우면 이동 비교가 꺼진다.")]
         [SerializeField] RuntimeAnimatorController variantB;
+        [Tooltip("달리기 후보를 담은 컨트롤러. 비우면 달리기 비교가 꺼진다.")]
+        [SerializeField] RuntimeAnimatorController runCompare;
 
-        RuntimeAnimatorController currentController;
+        RuntimeAnimatorController currentController, gameController;
         PlayerController player;
         PlayerCombat combat;
         PlayerCameraController cameraRig;
@@ -34,6 +44,7 @@ namespace AlicesLastHope.Dev
         PlayerCombatTuning combatTuning, committedCombat, previousCombat;
         BabyDollTuning previousBaby, currentBaby;
         int cameraIndex;
+        bool cameraShown;
         float nextEnemyScan, labelUntil;
         string label;
 
@@ -42,6 +53,8 @@ namespace AlicesLastHope.Dev
         /// <summary>전투 비교 단계: 0 새 값, 1 새 값 + 공격 중 회피 불가, 2 이전 값.</summary>
         public int CombatVariant { get; private set; }
         public bool UsingPreviousEnemies { get; private set; }
+        /// <summary>달리기 후보 번호(<see cref="RunCandidateNames"/>). 0은 게임 기본.</summary>
+        public int RunCandidate { get; private set; }
 
         void Awake()
         {
@@ -61,10 +74,11 @@ namespace AlicesLastHope.Dev
             var k = Keyboard.current;
             if (k == null) return;
             if (!(k.leftCtrlKey.isPressed || k.rightCtrlKey.isPressed) || !(k.leftShiftKey.isPressed || k.rightShiftKey.isPressed)) return;
-            if (k.backslashKey.wasPressedThisFrame) Toggle();
-            else if (k.digit9Key.wasPressedThisFrame) CycleCombat();
-            else if (k.eKey.wasPressedThisFrame) ToggleEnemies();
-            else if (k.cKey.wasPressedThisFrame) CycleCameraDistance();
+            if (k[MovementKey].wasPressedThisFrame) Toggle();
+            else if (k[CombatKey].wasPressedThisFrame) CycleCombat();
+            else if (k[EnemyKey].wasPressedThisFrame) ToggleEnemies();
+            else if (k[RunKey].wasPressedThisFrame) CycleRun();
+            else if (k[CameraKey].wasPressedThisFrame) CycleCameraDistance();
         }
 
         bool Idle => player != null && player.IsGrounded && (combat == null || combat.State == CombatAction.None);
@@ -91,7 +105,26 @@ namespace AlicesLastHope.Dev
             UsingVariantB = !UsingVariantB;
             player.SetTuning(UsingVariantB ? previousMovement : movement);
             animator.runtimeAnimatorController = UsingVariantB ? variantB : currentController;
+            if (!UsingVariantB && RunCandidate != 0) animator.SetFloat(RunCandidateParameter, RunCandidate); // 컨트롤러가 바뀌면 값이 지워진다
             return Show(UsingVariantB ? "이동: 이전 값 (걷기 3.5 m/s, 달리기 모션)" : $"이동: 새 값 (걷기 {movement.walkSpeed:F1} m/s, 걷기 모션)");
+        }
+
+        /// <summary>달리기 표시만 바꾼다(이동 값은 그대로). 이전 이동 값을 비교하는 중이거나 행동 중이면 바꾸지 않는다.</summary>
+        public bool CycleRun()
+        {
+            var animator = bridge != null ? bridge.Animator : null;
+            if (UsingVariantB)
+            {
+                Show("달리기 비교는 이동 새 값에서만 가능 (Ctrl+Shift+\\로 되돌린 뒤)");
+                return false;
+            }
+            if (animator == null || runCompare == null || !Idle) return Refuse();
+            if (RunCandidate == 0) gameController = animator.runtimeAnimatorController;
+            RunCandidate = (RunCandidate + 1) % RunCandidateNames.Length;
+            var want = RunCandidate == 0 ? gameController : runCompare;
+            if (animator.runtimeAnimatorController != want) animator.runtimeAnimatorController = want;
+            if (RunCandidate != 0) animator.SetFloat(RunCandidateParameter, RunCandidate);
+            return Show("달리기: " + RunCandidateNames[RunCandidate]);
         }
 
         public bool CycleCombat()
@@ -138,7 +171,21 @@ namespace AlicesLastHope.Dev
             if (cameraRig == null) return Refuse();
             cameraIndex = (cameraIndex + 1) % CameraDistances.Length;
             cameraRig.DistanceOverride = CameraDistances[cameraIndex];
-            return Show($"카메라 거리: {cameraRig.DesiredRadius:F1} m" + (cameraIndex == 0 ? " (새 값)" : ""));
+            cameraShown = true;
+            Debug.Log($"[DevLocomotionCompare] 카메라 목표 거리: {cameraRig.DesiredRadius:F1} m");
+            return true;
+        }
+
+        /// <summary>카메라 목표 거리와 지금 화면 카메라에서 잰 실제 거리. 벽에 가까우면 실제 거리가 더 짧다.</summary>
+        public string CameraDistanceText
+        {
+            get
+            {
+                if (cameraRig == null) return "";
+                var cam = Camera.main;
+                float actual = cam != null && cameraRig.Pivot != null ? Vector3.Distance(cam.transform.position, cameraRig.Pivot.position) : 0f;
+                return $"카메라 거리: 목표 {cameraRig.DesiredRadius:F1} m{(cameraIndex == 0 ? " (새 값)" : "")} / 실제 {actual:F2} m";
+            }
         }
 
         bool Refuse()
@@ -167,8 +214,9 @@ namespace AlicesLastHope.Dev
         {
             string active = Time.unscaledTime <= labelUntil ? label
                 : (UsingVariantB ? "이동 이전 값 (\\)  " : "") + (CombatVariant == 1 ? "공격 중 회피 불가 (9)  " : CombatVariant == 2 ? "전투 이전 값 (9)  " : "")
-                + (UsingPreviousEnemies ? "인형 이전 값 (E)  " : "") + (cameraIndex != 0 ? $"카메라 {CameraDistances[cameraIndex]:F1} m (C)" : "");
+                + (UsingPreviousEnemies ? "인형 이전 값 (E)  " : "") + (RunCandidate != 0 && !UsingVariantB ? $"달리기 {RunCandidateNames[RunCandidate]} (H)" : "");
             if (!string.IsNullOrEmpty(active)) GUI.Label(new Rect(12, Screen.height - 36, 700, 24), active);
+            if (cameraShown) GUI.Label(new Rect(12, Screen.height - 58, 700, 24), CameraDistanceText);
         }
     }
 }

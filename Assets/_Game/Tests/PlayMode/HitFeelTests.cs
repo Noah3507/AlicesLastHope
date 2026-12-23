@@ -345,9 +345,33 @@ namespace AlicesLastHope.Tests.PlayMode
             Assert.That(baby.Tuning, Is.SameAs(babyTuning));
 
             var radii = new List<float>();
-            for (int i = 0; i < 3; i++) { yield return Tap(Key.LeftCtrl, Key.LeftShift, Key.C); radii.Add(cam.DesiredRadius); }
+            for (int i = 0; i < 3; i++) { yield return Tap(Key.LeftCtrl, Key.LeftShift, DevLocomotionCompare.CameraKey); radii.Add(cam.DesiredRadius); }
             Assert.That(radii, Is.EqualTo(new[] { 4f, 3.2f, 3.5f }));
             Assert.That(cam.Tuning.distance, Is.EqualTo(3.5f), "asset untouched");
+            Assert.That(tool.CameraDistanceText, Does.Contain("목표 3.5 m"));
+        }
+
+        [UnityTest]
+        public IEnumerator DevCompare_RunCandidates_ChangeOnlyTheRunDisplay()
+        {
+            var tool = player.GetComponentInChildren<DevLocomotionCompare>();
+            var controller = bridge.Animator.runtimeAnimatorController;
+            var tuning = pc.Tuning;
+            yield return Frames(3);
+            for (int i = 1; i < DevLocomotionCompare.RunCandidateNames.Length; i++)
+            {
+                yield return Tap(Key.LeftCtrl, Key.LeftShift, DevLocomotionCompare.RunKey);
+                Assert.That(tool.RunCandidate, Is.EqualTo(i));
+                Assert.That(bridge.Animator.GetFloat(DevLocomotionCompare.RunCandidateParameter), Is.EqualTo((float)i));
+                Assert.That(pc.Tuning, Is.SameAs(tuning), "movement values stay");
+            }
+            Assert.That(tool.Toggle(), Is.True);
+            Assert.That(tool.CycleRun(), Is.False, "not while showing the previous movement");
+            Assert.That(tool.Toggle(), Is.True);
+            Assert.That(bridge.Animator.GetFloat(DevLocomotionCompare.RunCandidateParameter), Is.EqualTo(5f), "candidate kept after the movement comparison");
+            yield return Tap(Key.LeftCtrl, Key.LeftShift, DevLocomotionCompare.RunKey);
+            Assert.That(tool.RunCandidate, Is.Zero);
+            Assert.That(bridge.Animator.runtimeAnimatorController, Is.SameAs(controller));
         }
     }
 }

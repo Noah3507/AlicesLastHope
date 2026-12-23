@@ -277,7 +277,7 @@ namespace AlicesLastHope.Tests
             var tree = (BlendTree)S("Locomotion").motion;
             var expected = new (string clip, float threshold, float timeScale)[]
             {
-                ("ALC_Idle", 0f, 1f), ("ALC_Walk_F_Stride", 1.5f, 1f), ("ALC_Walk_F_Stride", 2.4f, 1.6f), ("ALC_Run_F", 6f, 1.75f), // Step 16
+                ("ALC_Idle", 0f, 1f), ("ALC_Walk_F_Stride", 1.5f, 1f), ("ALC_Walk_F_Stride", 2.4f, 1.6f), ("ALC_Run_F_Stride", 6f, 1.4f), // Step 16
             };
             Assert.That(tree.blendParameter, Is.EqualTo("Speed"));
             Assert.That(tree.children.Length, Is.EqualTo(expected.Length));
@@ -302,7 +302,7 @@ namespace AlicesLastHope.Tests
             Assert.That(any.Single(t => t.destinationState.name == "JumpRun").offset, Is.EqualTo(8f / 73f).Within(1e-3f), "starts at takeoff frame 8");
 
             var used = ac.animationClips.Select(c => c.name).Distinct().OrderBy(n => n).ToArray();
-            var expectedClips = AliceCharacterImport.LocomotionClips.Select(n => n == "ALC_Jump" || n == "ALC_Jump_Run" ? n + "_InPlace" : n == "ALC_Walk_F" ? n + "_Stride" : n)
+            var expectedClips = AliceCharacterImport.LocomotionClips.Select(n => n == "ALC_Jump" || n == "ALC_Jump_Run" ? n + "_InPlace" : n == "ALC_Walk_F" || n == "ALC_Run_F" ? n + "_Stride" : n)
                 // Step 9: 공격 3종·앞/뒤 회피는 제자리 파생, 피격·사망·회복은 원본. 측면·대각선 회피 6종은 연결하지 않는다.
                 .Concat(new[] { "ALC_Attack_01_InPlace", "ALC_Attack_02_InPlace", "ALC_Attack_03_InPlace", "ALC_Dodge_F_InPlace", "ALC_Dodge_B_InPlace", "ALC_Hit_F", "ALC_Death", "ALC_Item_Heal" });
             Assert.That(used, Is.EquivalentTo(expectedClips), "the 7 base motions (Step 8, jumps via in-place derived clips) plus the Step 9 combat clips");
@@ -315,6 +315,55 @@ namespace AlicesLastHope.Tests
             Assert.That(bTree.children[2].threshold, Is.EqualTo(3.5f).Within(0.01f));
             Assert.That(bTree.children[2].timeScale, Is.EqualTo(1.25f).Within(0.01f));
             Assert.That(bTree.children[3].timeScale, Is.EqualTo(1.6f).Within(0.01f));
+        }
+
+        [Test]
+        public void StrideRun_WiderSteps_KeepsTimingFloorAndHipMotion()
+        {
+            var src = AliceCharacterImport.LoadClip("ALC_Run_F");
+            var stride = AliceCharacterImport.LoadStrideRun();
+            Assert.That(stride, Is.Not.Null);
+            Assert.That(AssetDatabase.GetAssetPath(src), Does.EndWith(".fbx"), "source clip still comes from the untouched FBX");
+            Assert.That(stride.length, Is.EqualTo(src.length).Within(1e-3f));
+            Assert.That(AnimationUtility.GetAnimationClipSettings(stride).loopTime, Is.True);
+            Assert.That(PlayerMotionAnalysis.MeasureGait(stride).speed / PlayerMotionAnalysis.MeasureGait(src).speed, Is.InRange(1.2f, 1.45f));
+            Assert.That(PlayerMotionAnalysis.PoseGap(stride, 0f, stride, stride.length).meters, Is.LessThan(0.01f), "loop start and end meet");
+            var a = PlayerMotionAnalysis.MeasureHips(src);
+            var b = PlayerMotionAnalysis.MeasureHips(stride);
+            TestContext.WriteLine($"hips source {a} stride {b}");
+            Assert.That(b.step, Is.LessThan(a.step + 0.002f), "hips do not jerk between frames");
+            Assert.That(a.low - b.low, Is.LessThan(0.03f), "hips stay close to the source height");
+        }
+
+        [Test]
+        public void RunCompareController_HoldsTheRequestedRunCandidates()
+        {
+            var ac = AssetDatabase.LoadAssetAtPath<AnimatorController>(PlayerPrototypeBuilder.RunCompareControllerPath);
+            var tree = (BlendTree)ac.layers[0].stateMachine.states.Single(s => s.state.name == "Locomotion").state.motion;
+            var runs = (BlendTree)tree.children.Last().motion;
+            Assert.That(runs.children.Select(c => (c.motion.name, System.Math.Round(c.timeScale, 2))), Is.EqualTo(new[]
+            {
+                ("ALC_Run_F_Stride", 1.4), ("ALC_Run_F_Stride", 1.25), ("ALC_Run_F", 1.25), ("ALC_Run_F", 1.4), ("ALC_Run_F", 1.5), ("ALC_Run_F", 1.75),
+            }));
+            Assert.That(runs.children.Select(c => c.threshold), Is.EqualTo(new[] { 0f, 1f, 2f, 3f, 4f, 5f }));
+            Assert.That(DevLocomotionCompare.RunCandidateNames.Length, Is.EqualTo(runs.children.Length));
+            Assert.That(PlayerMotionAnalysis.MeasureControllerFootSpeed(PlayerPrototypeBuilder.RunCompareControllerPath, 6f, 0),
+                Is.EqualTo(PlayerMotionAnalysis.MeasureControllerFootSpeed(ControllerPath, 6f)).Within(0.1f), "candidate 0 looks like the game");
+        }
+
+        /// <summary>비교 키가 Editor의 Ctrl+Shift 단축키와 겹치지 않는지 본다(Ctrl+Shift+C는 콘솔을 연다). 9는 저장된 선택 불러오기와 겹치지만 저장한 선택이 없으면 아무 일도 없다.</summary>
+        [Test]
+        public void CompareKeys_AreFreeInTheEditor()
+        {
+            var shortcuts = UnityEditor.ShortcutManagement.ShortcutManager.instance;
+            var used = shortcuts.GetAvailableShortcutIds().SelectMany(id => shortcuts.GetShortcutBinding(id).keyCombinationSequence.Select(k => (id, k)))
+                .Where(x => x.k.action && x.k.shift && !x.k.alt).ToArray();
+            Assert.That(used.Any(x => x.k.keyCode == KeyCode.C), Is.True, "the check sees the console shortcut");
+            foreach (var key in new[] { DevLocomotionCompare.MovementKey, DevLocomotionCompare.EnemyKey, DevLocomotionCompare.RunKey, DevLocomotionCompare.CameraKey })
+            {
+                var code = (KeyCode)System.Enum.Parse(typeof(KeyCode), key.ToString());
+                Assert.That(used.Where(x => x.k.keyCode == code).Select(x => x.id), Is.Empty, "Ctrl+Shift+" + key);
+            }
         }
 
         [Test]
@@ -352,9 +401,9 @@ namespace AlicesLastHope.Tests
         {
             string[] paths =
             {
-                PlayerPrefabPath, ControllerPath, PlayerPrototypeBuilder.WalkCompareControllerPath,
+                PlayerPrefabPath, ControllerPath, PlayerPrototypeBuilder.WalkCompareControllerPath, PlayerPrototypeBuilder.RunCompareControllerPath,
                 AliceCharacterImport.ModelPath + ".meta", AliceCharacterImport.AnimationPath("ALC_Jump") + ".meta",
-                AliceCharacterImport.StrideWalkPath, PlayerPrototypeBuilder.CameraRigPrefabPath, AliceCharacterImport.InPlaceJumpPath("ALC_Jump"), AliceCharacterImport.InPlaceJumpPath("ALC_Jump_Run"),
+                AliceCharacterImport.StrideWalkPath, AliceCharacterImport.StrideRunPath, PlayerPrototypeBuilder.CameraRigPrefabPath, AliceCharacterImport.InPlaceJumpPath("ALC_Jump"), AliceCharacterImport.InPlaceJumpPath("ALC_Jump_Run"),
                 // Step 9: 전투 제자리 파생 클립과 전투 조정 데이터도 반복 적용에 바뀌지 않는다
                 AliceCharacterImport.InPlaceCombatPath("ALC_Attack_01"), AliceCharacterImport.InPlaceCombatPath("ALC_Attack_02"), AliceCharacterImport.InPlaceCombatPath("ALC_Attack_03"),
                 AliceCharacterImport.InPlaceCombatPath("ALC_Dodge_F"), AliceCharacterImport.InPlaceCombatPath("ALC_Dodge_B"), PlayerPrototypeBuilder.CombatTuningPath,
