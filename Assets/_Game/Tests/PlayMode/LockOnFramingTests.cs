@@ -17,7 +17,13 @@ namespace AlicesLastHope.Tests.PlayMode
         const float MinViewportSeparation = 0.012f;
 
         [UnitySetUp]
-        public IEnumerator SetUp() => SetUpWorld();
+        public IEnumerator SetUp()
+        {
+            yield return SetUpWorld();
+            // 락온은 보류 중이고(DD-090) 화면 배치는 3.5m까지만 확인했다. 게임 거리 3.2m에서는 5m 대상과 벽 가림 구도를 다시 조정해야 한다(Q-145).
+            cam.DistanceOverride = 3.5f;
+            while (Mathf.Abs(cam.Radius - 3.5f) > 1e-3f) yield return null;
+        }
 
         [TearDown]
         public void TearDown() => TearDownWorld();

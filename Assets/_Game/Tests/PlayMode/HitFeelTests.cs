@@ -346,9 +346,9 @@ namespace AlicesLastHope.Tests.PlayMode
 
             var radii = new List<float>();
             for (int i = 0; i < 3; i++) { yield return Tap(Key.LeftCtrl, Key.LeftShift, DevLocomotionCompare.CameraKey); radii.Add(cam.DesiredRadius); }
-            Assert.That(radii, Is.EqualTo(new[] { 4f, 3.2f, 3.5f }));
-            Assert.That(cam.Tuning.distance, Is.EqualTo(3.5f), "asset untouched");
-            Assert.That(tool.CameraDistanceText, Does.Contain("목표 3.5 m"));
+            Assert.That(radii, Is.EqualTo(new[] { 3.5f, 4f, 3.2f }));
+            Assert.That(cam.Tuning.distance, Is.EqualTo(3.2f), "asset untouched");
+            Assert.That(tool.CameraDistanceText, Does.Contain("목표 3.2 m"));
         }
 
         [UnityTest]
@@ -368,10 +368,38 @@ namespace AlicesLastHope.Tests.PlayMode
             Assert.That(tool.Toggle(), Is.True);
             Assert.That(tool.CycleRun(), Is.False, "not while showing the previous movement");
             Assert.That(tool.Toggle(), Is.True);
-            Assert.That(bridge.Animator.GetFloat(DevLocomotionCompare.RunCandidateParameter), Is.EqualTo(5f), "candidate kept after the movement comparison");
+            Assert.That(bridge.Animator.GetFloat(DevLocomotionCompare.RunCandidateParameter), Is.EqualTo(3f), "candidate kept after the movement comparison");
             yield return Tap(Key.LeftCtrl, Key.LeftShift, DevLocomotionCompare.RunKey);
             Assert.That(tool.RunCandidate, Is.Zero);
             Assert.That(bridge.Animator.runtimeAnimatorController, Is.SameAs(controller));
+        }
+
+        [UnityTest]
+        public IEnumerator DevCompare_WalkCandidates_ChangeSpeedAndDisplayTogether()
+        {
+            var tool = player.GetComponentInChildren<DevLocomotionCompare>();
+            var controller = bridge.Animator.runtimeAnimatorController;
+            var tuning = pc.Tuning;
+            float walk = tuning.walkSpeed;
+            yield return Frames(3);
+            for (int i = 1; i < DevLocomotionCompare.WalkCandidates.Length; i++)
+            {
+                yield return Tap(Key.LeftCtrl, Key.LeftShift, DevLocomotionCompare.WalkKey);
+                Assert.That(tool.WalkCandidate, Is.EqualTo(i));
+                Assert.That(pc.Tuning.walkSpeed, Is.EqualTo(DevLocomotionCompare.WalkCandidates[i].speed));
+                Assert.That(bridge.Animator.GetFloat(DevLocomotionCompare.WalkCandidateParameter), Is.EqualTo((float)i));
+                Assert.That((pc.Tuning.runSpeed, pc.Tuning.runStopDeceleration, pc.Tuning.airStandingMaxSpeed), Is.EqualTo((tuning.runSpeed, tuning.runStopDeceleration, tuning.airStandingMaxSpeed)));
+            }
+            Assert.That(tool.CycleRun(), Is.True, "run candidates combine with walk candidates");
+            Assert.That(tool.Toggle() && tool.Toggle(), Is.True);
+            Assert.That(pc.Tuning.walkSpeed, Is.EqualTo(2.4f), "walk candidate kept after the movement comparison");
+            Assert.That(bridge.Animator.GetFloat(DevLocomotionCompare.WalkCandidateParameter), Is.EqualTo(5f));
+            Assert.That(bridge.Animator.GetFloat(DevLocomotionCompare.RunCandidateParameter), Is.EqualTo(1f));
+            yield return Tap(Key.LeftCtrl, Key.LeftShift, DevLocomotionCompare.WalkKey);
+            Assert.That(pc.Tuning, Is.SameAs(tuning));
+            while (tool.RunCandidate != 0) Assert.That(tool.CycleRun(), Is.True);
+            Assert.That(bridge.Animator.runtimeAnimatorController, Is.SameAs(controller));
+            Assert.That(tuning.walkSpeed, Is.EqualTo(walk), "asset untouched");
         }
     }
 }

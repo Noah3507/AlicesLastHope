@@ -59,13 +59,13 @@ namespace AlicesLastHope.Editor
             Directory.CreateDirectory(dir);
             float scale = PlayerPrototypeBuilder.VisualScale;
             var log = new StringBuilder($"visual scale {scale:F4}\n");
-            foreach (var (swing, smooth) in new[] { (1f, 0), (1.2f, 3), (1.25f, 0), (1.25f, 3), (1.3f, 3) })
+            foreach (var (swing, smooth) in new[] { (1f, 0), (1.25f, 3) })
             {
                 var clip = swing == 1f ? AliceCharacterImport.LoadClip("ALC_Run_F") : AliceCharacterImport.MakeStrideClip("ALC_Run_F", swing, smooth);
                 if (smooth > 0) clip.name += "_s" + smooth;
                 var g = MeasureGait(clip);
                 log.AppendLine($"{clip.name}: {g.speed * scale:F2} m/s x1 (min {g.speedMin * scale:F2} max {g.speedMax * scale:F2}), contact {g.contactFraction:P0}, loop gap {g.loopGapMeters:F4} m | {MeasureRunPose(clip)}");
-                foreach (float rate in new[] { 1.25f, 1.4f, 1.5f, 1.6f, 1.75f })
+                foreach (float rate in new[] { 1f, 1.25f, 1.4f })
                     log.AppendLine($"   x{rate:F2}: foot {g.speed * scale * rate:F2} m/s, slip at 6 m/s {1f - g.speed * scale * rate / 6f:P0}, {120f / clip.length * rate:F0} steps/min");
                 Sheet(dir, clip, clip.name, 0f, clip.length / 12f, 12);
             }
@@ -76,6 +76,20 @@ namespace AlicesLastHope.Editor
                 log.AppendLine($"  game controller: {MeasureControllerFootSpeed(PlayerPrototypeBuilder.ControllerPath, 4.2f):F2} / {MeasureControllerFootSpeed(PlayerPrototypeBuilder.ControllerPath, 6f):F2}");
                 for (int c = 0; c < PlayerPrototypeBuilder.RunCandidates.Length; c++)
                     log.AppendLine($"  {PlayerPrototypeBuilder.RunCandidates[c]}: {MeasureControllerFootSpeed(PlayerPrototypeBuilder.RunCompareControllerPath, 4.2f, c):F2} / {MeasureControllerFootSpeed(PlayerPrototypeBuilder.RunCompareControllerPath, 6f, c):F2}");
+            }
+            if (compare != null)
+                for (int w = 0; w < Dev.DevLocomotionCompare.WalkCandidates.Length; w++)
+                {
+                    var c = Dev.DevLocomotionCompare.WalkCandidates[w];
+                    float foot = MeasureControllerFootSpeed(PlayerPrototypeBuilder.RunCompareControllerPath, c.speed, 0, w);
+                    log.AppendLine($"  walk {c.clip} {c.speed:F1} m/s x{c.rate:F2}: foot {foot:F2} m/s, slip {1f - foot / c.speed:P0}, {120f * c.rate:F0} steps/min");
+                }
+            var walkClips = new List<AnimationClip> { AliceCharacterImport.LoadClip("ALC_Walk_F"), AliceCharacterImport.LoadStrideWalk(), AliceCharacterImport.LoadGracefulWalk() };
+            foreach (var clip in walkClips)
+            {
+                var (sink, rise) = MeasureSoleError(clip, walkClips[0]);
+                log.AppendLine($"{clip.name}: x1 foot {MeasureGait(clip).speed:F2} m/s, {MeasureRunPose(clip)}, sole vs source {-sink * 1000f:F0}..+{rise * 1000f:F0} mm");
+                Sheet(dir, clip, clip.name, 0f, clip.length / 12f, 12);
             }
             log.AppendLine("== Editor shortcuts with Ctrl+Shift");
             var sm = UnityEditor.ShortcutManagement.ShortcutManager.instance;
@@ -101,6 +115,25 @@ namespace AlicesLastHope.Editor
                 last = y; low = Mathf.Min(low, y); high = Mathf.Max(high, y);
             }
             return (low, high, step);
+        }
+
+        /// <summary>낮은 발의 바닥 높이가 원본보다 가장 많이 내려간·올라간 정도 m(음수 없이).</summary>
+        public static (float sink, float rise) MeasureSoleError(AnimationClip clip, AnimationClip source)
+        {
+            using var rig = new Rig();
+            Transform[] toes = { rig.Bone("toe.L_end"), rig.Bone("toe.R_end") }, ankles = { rig.Bone("foot.L"), rig.Bone("foot.R") };
+            float Sole(AnimationClip c, float t)
+            {
+                rig.Sample(c, t);
+                return Mathf.Min(toes.Min(b => rig.Local(b.position).y), ankles.Min(b => rig.Local(b.position).y) - AliceCharacterImport.AnkleHeight);
+            }
+            float sink = 0f, rise = 0f;
+            for (int f = 0; f <= Mathf.RoundToInt(source.length / Dt); f++)
+            {
+                float d = Sole(clip, f * Dt) - Sole(source, f * Dt);
+                sink = Mathf.Max(sink, -d); rise = Mathf.Max(rise, d);
+            }
+            return (sink, rise);
         }
 
         static string MeasureRunPose(AnimationClip clip)
@@ -210,13 +243,14 @@ namespace AlicesLastHope.Editor
         }
 
         /// <summary>실제 Animator Controller를 일정한 Speed로 돌려 평평하게 닿은 발의 뒤쪽 속도를 잰다. 이동 속도와의 차이가 미끄러짐이다.</summary>
-        public static float MeasureControllerFootSpeed(string controllerPath, float speed, int runCandidate = -1)
+        public static float MeasureControllerFootSpeed(string controllerPath, float speed, int runCandidate = -1, int walkCandidate = 0)
         {
             using var rig = new Rig();
             var animator = rig.Animate(AssetDatabase.LoadAssetAtPath<AnimatorController>(controllerPath));
             animator.SetFloat("Speed", speed);
             animator.SetBool("Grounded", true);
             if (runCandidate >= 0) animator.SetFloat(Dev.DevLocomotionCompare.RunCandidateParameter, runCandidate);
+            if (walkCandidate > 0) animator.SetFloat(Dev.DevLocomotionCompare.WalkCandidateParameter, walkCandidate);
             Transform[] ankles = { rig.Bone("foot.L"), rig.Bone("foot.R") };
             for (int i = 0; i < 30; i++) animator.Update(Dt);
             const int frames = 240;

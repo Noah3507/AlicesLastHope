@@ -99,10 +99,10 @@ namespace AlicesLastHope.Tests.PlayMode
             Vector3 d = unityCamera.transform.position - pivot.position;
             Measure($"distance {d.magnitude:F3}, horizontal {new Vector2(d.x, d.z).magnitude:F3}, cam height from feet {unityCamera.transform.position.y - player.transform.position.y:F3}, pitch {cam.Pitch:F2}");
             Assert.That(pivot.position.y - player.transform.position.y, Is.EqualTo(cam.Tuning.pivotHeight).Within(1e-3f));
-            Assert.That(d.magnitude, Is.EqualTo(3.5f).Within(0.01f));
+            Assert.That(d.magnitude, Is.EqualTo(3.2f).Within(0.01f));
             Assert.That(cam.Pitch, Is.EqualTo(15f).Within(0.01f));
-            Assert.That(new Vector2(d.x, d.z).magnitude, Is.EqualTo(3.381f).Within(0.01f));
-            Assert.That(unityCamera.transform.position.y - player.transform.position.y, Is.EqualTo(2.106f).Within(0.01f)); // 1.2 + 3.5·sin15° (Step 16, 이전 거리 4에서 2.235)
+            Assert.That(new Vector2(d.x, d.z).magnitude, Is.EqualTo(3.091f).Within(0.01f));
+            Assert.That(unityCamera.transform.position.y - player.transform.position.y, Is.EqualTo(2.028f).Within(0.01f)); // 1.2 + 3.2·sin15° (Step 16 2차 검수, 이전 거리 4에서 2.235)
             // 등 뒤: 카메라는 캐릭터 정면 반대쪽
             Assert.That(Vector3.Dot(d.normalized, player.transform.forward), Is.LessThan(-0.9f));
         }
@@ -286,7 +286,7 @@ namespace AlicesLastHope.Tests.PlayMode
             cam.SnapBehind(0f);
             yield return WaitSeconds(0.2f);
             float end = 1f + (count - 1) * 0.6f + 1.5f;
-            for (int i = 0; i < 300 && player.transform.position.z < end; i++)
+            for (int i = 0; i < 3000 && player.transform.position.z < end; i++) // 느린 걷기로도 계단을 다 내려갈 만큼
             {
                 pc.SetCommand(PlayerTestWorld.Move(Vector3.forward));
                 pc.Simulate(Time.deltaTime > 0f ? Mathf.Min(Time.deltaTime, 1f / 30f) : 1f / 60f);
@@ -315,6 +315,7 @@ namespace AlicesLastHope.Tests.PlayMode
             // 높이 변화의 꺾임 정도(2차 차분 합)와 프레임당 최대 변화량을 루트와 비교한다.
             float Rough(System.Collections.Generic.List<float> ys) { float r = 0f; for (int i = 2; i < ys.Count; i++) r += Mathf.Abs(ys[i] - 2f * ys[i - 1] + ys[i - 2]); return r; }
             float MaxStep(System.Collections.Generic.List<float> ys) { float m = 0f; for (int i = 1; i < ys.Count; i++) m = Mathf.Max(m, Mathf.Abs(ys[i] - ys[i - 1])); return m; }
+            Assert.That(roots[0] - roots[^1], Is.EqualTo(1.5f).Within(0.05f), "walked down all the stairs");
             float rootRough = Rough(roots), pivotRough = Rough(cams);
             Measure($"stairs 0.3m: root max step {MaxStep(roots):F3}m/frame, pivot max step {MaxStep(cams):F3}m/frame, roughness root {rootRough:F3} / pivot {pivotRough:F3}, max offset {maxOffset:F3}m, final offset {smoother.Offset:F4}, frames {roots.Count}");
             Assert.That(pivotRough, Is.LessThan(rootRough * 0.6f), "Camera pivot height should change more smoothly than the root");

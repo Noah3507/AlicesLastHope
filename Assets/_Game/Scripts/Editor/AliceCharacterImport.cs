@@ -75,6 +75,7 @@ namespace AlicesLastHope.Editor
             BuildInPlaceJumpClips(log);
             BuildInPlaceCombatClips(log);
             BuildStrideClip("ALC_Walk_F", WalkStrideScale, 0, StrideWalkPath, log);
+            BuildStrideClip("ALC_Walk_F", GracefulWalkScale, GracefulSmoothFrames, GracefulWalkPath, log);
             BuildStrideClip("ALC_Run_F", RunStrideScale, RunSmoothFrames, StrideRunPath, log);
             AssetDatabase.SaveAssets();
             return log.ToString();
@@ -328,7 +329,7 @@ namespace AlicesLastHope.Editor
         public static readonly (string clip, int takeoff, int land)[] JumpAirWindows = { ("ALC_Jump", 41, 71), ("ALC_Jump_Run", 8, 46) };
         public const string HipsPath = "Alice/hips";
         // 발 바닥 높이 추정: 발끝(toe_end)과 발목 뼈 높이에서 발목~발바닥 거리(바인드 포즈 0.12m)를 뺀 값 중 낮은 쪽.
-        const float AnkleHeight = 0.12f;
+        internal const float AnkleHeight = 0.12f;
 
         /// <summary>
         /// 점프 2종의 hips 상승을 뺀 파생 클립(.anim)을 만든다. 원본 FBX·클립은 그대로 둔다.
@@ -479,6 +480,11 @@ namespace AlicesLastHope.Editor
         public static AnimationClip LoadStrideWalk() => AssetDatabase.LoadAssetAtPath<AnimationClip>(StrideWalkPath);
         /// <summary>허벅지가 앞뒤로 흔들리는 폭 배율. 원본 걸음은 1배속에서 약 1.2m/s라, 그대로 빠르게만 돌리면 게임 걷기 속도에서 종종걸음이 된다.</summary>
         public const float WalkStrideScale = 1.25f;
+        public const string GracefulWalkPath = DerivedFolder + "/ALC_Walk_F_Graceful.anim";
+        /// <summary>게임 기본 걷기(Step 16 2차 검수): 보폭을 조금만 넓히고 몸의 위아래 흔들림을 줄여 원본의 곧은 자세에 가깝게 둔다.</summary>
+        public static AnimationClip LoadGracefulWalk() => AssetDatabase.LoadAssetAtPath<AnimationClip>(GracefulWalkPath);
+        public const float GracefulWalkScale = 1.15f;
+        const int GracefulSmoothFrames = 5;
         public const string StrideRunPath = DerivedFolder + "/ALC_Run_F_Stride.anim";
         public static AnimationClip LoadStrideRun() => AssetDatabase.LoadAssetAtPath<AnimationClip>(StrideRunPath);
         /// <summary>달리기 허벅지 폭 배율. 낮은 배속에서도 6m/s를 따라가게 한다. 1.3배를 넘으면 골반이 눈에 띄게 낮아진다.</summary>

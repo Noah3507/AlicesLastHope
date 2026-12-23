@@ -14,7 +14,8 @@ namespace AlicesLastHope.Dev
     /// <item>Ctrl+Shift+9: 전투. 새 값 → 새 값 + 공격 중 회피 불가 → 이전 값.</item>
     /// <item>Ctrl+Shift+E: 아기 인형 난이도. 공격·경직 중인 인형은 끝난 뒤 바뀐다.</item>
     /// <item>Ctrl+Shift+H: 달리기 표시 후보(배속·보폭). 이동 속도 6m/s는 그대로다.</item>
-    /// <item>Ctrl+Shift+U: 카메라 거리 3.5 → 4.0 → 3.2 m. 실제 거리도 화면에 표시한다.</item>
+    /// <item>Ctrl+Shift+Y: 걷기 후보. 실제 걷기 속도와 표시를 항상 함께 바꾼다.</item>
+    /// <item>Ctrl+Shift+U: 카메라 거리 3.2 → 3.5 → 4.0 m. 실제 거리도 화면에 표시한다.</item>
     /// </list>
     /// 키는 Unity Editor 기본 단축키(예: Ctrl+Shift+C 콘솔)·다른 개발 키와 겹치지 않아야 한다(DevShortcutTests가 확인).
     /// 이동·전투는 땅에서 아무 행동도 하지 않을 때만 바뀐다. 실행 중 복사본만 쓰고 에셋은 바꾸지 않는다. 씬을 다시 열면 새 값으로 돌아온다.
@@ -22,13 +23,22 @@ namespace AlicesLastHope.Dev
     /// </summary>
     public sealed class DevLocomotionCompare : MonoBehaviour
     {
-        static readonly float[] CameraDistances = { 0f, 4f, 3.2f };
+        static readonly float[] CameraDistances = { 0f, 3.5f, 4f };
 
-        public const Key MovementKey = Key.Backslash, CombatKey = Key.Digit9, EnemyKey = Key.E, RunKey = Key.H, CameraKey = Key.U;
+        public const Key MovementKey = Key.Backslash, CombatKey = Key.Digit9, EnemyKey = Key.E, RunKey = Key.H, WalkKey = Key.Y, CameraKey = Key.U;
         public const string RunCandidateParameter = "RunCandidate";
         /// <summary>달리기 후보 이름. 0번은 게임 기본(추천)이다.</summary>
         public static readonly string[] RunCandidateNames =
-            { "보폭 넓힘 ×1.4 (추천)", "보폭 넓힘 ×1.25", "원본 ×1.25", "원본 ×1.4", "원본 ×1.5", "원본 ×1.75 (직전 값)" };
+            { "원본 ×1.25 (기본)", "원본 ×1.0", "보폭 넓힘 ×1.25", "보폭 넓힘 ×1.4 (직전 값)" };
+        public const string WalkCandidateParameter = "WalkCandidate";
+        /// <summary>걷기 클립: 보폭을 조금 넓히고 흔들림을 줄인 기본, 원본 Walk_F, 보폭을 1.25배 넓힌 직전 클립.</summary>
+        public enum WalkClip { Graceful, Source, Wide }
+        /// <summary>걷기 후보(클립, 이동 속도 m/s, 배속, 이름). 0번은 게임 기본이며 게임 조정 데이터를 그대로 쓴다.</summary>
+        public static readonly (WalkClip clip, float speed, float rate, string name)[] WalkCandidates =
+        {
+            (WalkClip.Graceful, 1.8f, 1.1f, "B 1.8 m/s ×1.1 (기본)"), (WalkClip.Graceful, 1.6f, 1f, "A 1.6 m/s ×1.0"), (WalkClip.Graceful, 2f, 1.2f, "C 2.0 m/s ×1.2"),
+            (WalkClip.Source, 1.8f, 1.1f, "원본 클립 1.8 m/s ×1.1"), (WalkClip.Wide, 1.8f, 1.1f, "보폭 더 넓힘 1.8 m/s ×1.1"), (WalkClip.Wide, 2.4f, 1.6f, "2.4 m/s ×1.6 (직전 값)"),
+        };
 
         [SerializeField] PlayerAnimatorBridge bridge;
         [Tooltip("이전 이동 표시 컨트롤러(3.5m/s에 Run_F). 비우면 이동 비교가 꺼진다.")]
@@ -40,7 +50,7 @@ namespace AlicesLastHope.Dev
         PlayerController player;
         PlayerCombat combat;
         PlayerCameraController cameraRig;
-        PlayerMovementTuning movement, previousMovement;
+        PlayerMovementTuning movement, previousMovement, gameMovement, walkMovement;
         PlayerCombatTuning combatTuning, committedCombat, previousCombat;
         BabyDollTuning previousBaby, currentBaby;
         int cameraIndex;
@@ -55,6 +65,8 @@ namespace AlicesLastHope.Dev
         public bool UsingPreviousEnemies { get; private set; }
         /// <summary>달리기 후보 번호(<see cref="RunCandidateNames"/>). 0은 게임 기본.</summary>
         public int RunCandidate { get; private set; }
+        /// <summary>걷기 후보 번호(<see cref="WalkCandidates"/>). 0은 게임 기본.</summary>
+        public int WalkCandidate { get; private set; }
 
         void Awake()
         {
@@ -78,6 +90,7 @@ namespace AlicesLastHope.Dev
             else if (k[CombatKey].wasPressedThisFrame) CycleCombat();
             else if (k[EnemyKey].wasPressedThisFrame) ToggleEnemies();
             else if (k[RunKey].wasPressedThisFrame) CycleRun();
+            else if (k[WalkKey].wasPressedThisFrame) CycleWalk();
             else if (k[CameraKey].wasPressedThisFrame) CycleCameraDistance();
         }
 
@@ -105,7 +118,7 @@ namespace AlicesLastHope.Dev
             UsingVariantB = !UsingVariantB;
             player.SetTuning(UsingVariantB ? previousMovement : movement);
             animator.runtimeAnimatorController = UsingVariantB ? variantB : currentController;
-            if (!UsingVariantB && RunCandidate != 0) animator.SetFloat(RunCandidateParameter, RunCandidate); // 컨트롤러가 바뀌면 값이 지워진다
+            if (!UsingVariantB) SetCandidates(animator); // 컨트롤러가 바뀌면 값이 지워진다
             return Show(UsingVariantB ? "이동: 이전 값 (걷기 3.5 m/s, 달리기 모션)" : $"이동: 새 값 (걷기 {movement.walkSpeed:F1} m/s, 걷기 모션)");
         }
 
@@ -113,18 +126,56 @@ namespace AlicesLastHope.Dev
         public bool CycleRun()
         {
             var animator = bridge != null ? bridge.Animator : null;
+            if (!CanCycleCandidates(animator)) return false;
+            RunCandidate = (RunCandidate + 1) % RunCandidateNames.Length;
+            ApplyCandidates(animator);
+            return Show("달리기: " + RunCandidateNames[RunCandidate]);
+        }
+
+        /// <summary>걷기 이동 속도와 표시를 함께 바꾼다(가감속 시간·회전·달리기·점프 값은 그대로).</summary>
+        public bool CycleWalk()
+        {
+            var animator = bridge != null ? bridge.Animator : null;
+            if (!CanCycleCandidates(animator)) return false;
+            if (WalkCandidate == 0) gameMovement = player.Tuning;
+            WalkCandidate = (WalkCandidate + 1) % WalkCandidates.Length;
+            Destroy(walkMovement);
+            walkMovement = null;
+            if (WalkCandidate != 0)
+            {
+                walkMovement = Instantiate(gameMovement);
+                walkMovement.name = gameMovement.name + " (walk candidate)";
+                walkMovement.walkSpeed = WalkCandidates[WalkCandidate].speed;
+            }
+            player.SetTuning(WalkCandidate == 0 ? gameMovement : walkMovement);
+            ApplyCandidates(animator);
+            return Show("걷기: " + WalkCandidates[WalkCandidate].name);
+        }
+
+        bool CanCycleCandidates(Animator animator)
+        {
             if (UsingVariantB)
             {
-                Show("달리기 비교는 이동 새 값에서만 가능 (Ctrl+Shift+\\로 되돌린 뒤)");
+                Show("걷기·달리기 후보는 이동 새 값에서만 비교 가능 (Ctrl+Shift+\\로 되돌린 뒤)");
                 return false;
             }
             if (animator == null || runCompare == null || !Idle) return Refuse();
-            if (RunCandidate == 0) gameController = animator.runtimeAnimatorController;
-            RunCandidate = (RunCandidate + 1) % RunCandidateNames.Length;
-            var want = RunCandidate == 0 ? gameController : runCompare;
+            if (RunCandidate == 0 && WalkCandidate == 0) gameController = animator.runtimeAnimatorController;
+            return true;
+        }
+
+        void ApplyCandidates(Animator animator)
+        {
+            var want = RunCandidate == 0 && WalkCandidate == 0 ? gameController : runCompare;
             if (animator.runtimeAnimatorController != want) animator.runtimeAnimatorController = want;
-            if (RunCandidate != 0) animator.SetFloat(RunCandidateParameter, RunCandidate);
-            return Show("달리기: " + RunCandidateNames[RunCandidate]);
+            SetCandidates(animator);
+        }
+
+        void SetCandidates(Animator animator)
+        {
+            if (animator.runtimeAnimatorController != runCompare) return;
+            animator.SetFloat(RunCandidateParameter, RunCandidate);
+            animator.SetFloat(WalkCandidateParameter, WalkCandidate);
         }
 
         public bool CycleCombat()
@@ -205,6 +256,7 @@ namespace AlicesLastHope.Dev
         void OnDestroy()
         {
             Destroy(previousMovement);
+            Destroy(walkMovement);
             Destroy(committedCombat);
             Destroy(previousCombat);
             Destroy(previousBaby);
@@ -214,7 +266,8 @@ namespace AlicesLastHope.Dev
         {
             string active = Time.unscaledTime <= labelUntil ? label
                 : (UsingVariantB ? "이동 이전 값 (\\)  " : "") + (CombatVariant == 1 ? "공격 중 회피 불가 (9)  " : CombatVariant == 2 ? "전투 이전 값 (9)  " : "")
-                + (UsingPreviousEnemies ? "인형 이전 값 (E)  " : "") + (RunCandidate != 0 && !UsingVariantB ? $"달리기 {RunCandidateNames[RunCandidate]} (H)" : "");
+                + (UsingPreviousEnemies ? "인형 이전 값 (E)  " : "") + (RunCandidate != 0 && !UsingVariantB ? $"달리기 {RunCandidateNames[RunCandidate]} (H)  " : "")
+                + (WalkCandidate != 0 && !UsingVariantB ? $"걷기 {WalkCandidates[WalkCandidate].name} (Y)" : "");
             if (!string.IsNullOrEmpty(active)) GUI.Label(new Rect(12, Screen.height - 36, 700, 24), active);
             if (cameraShown) GUI.Label(new Rect(12, Screen.height - 58, 700, 24), CameraDistanceText);
         }

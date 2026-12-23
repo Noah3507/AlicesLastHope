@@ -112,7 +112,7 @@ namespace AlicesLastHope.Editor
             if (AssetDatabase.LoadAssetAtPath<PlayerMovementTuning>(CandidatePresetPath) != null) { log.AppendLine("Kept " + CandidatePresetPath); return; }
             EnsureFolder(Path.GetDirectoryName(CandidatePresetPath));
             var t = ScriptableObject.CreateInstance<PlayerMovementTuning>();
-            t.walkSpeed = 2.4f;
+            t.walkSpeed = 1.8f;
             t.walkAccelTime = 0.14f;
             t.walkDecelTime = 0.16f;
             t.runStopDeceleration = 3.5f / 0.12f; // 달리다 멈추는 감속은 이전 값 그대로
@@ -269,7 +269,7 @@ namespace AlicesLastHope.Editor
         public static AnimatorController BuildAnimatorController(bool overwrite, System.Text.StringBuilder log)
             => BuildController(ControllerPath, BlendKind.Game, overwrite, log);
 
-        /// <summary>달리기 후보 비교 컨트롤러(개발 검수 전용). 게임 기본과 같고 달리기 자리만 후보를 고르는 Blend Tree다.</summary>
+        /// <summary>걷기·달리기 후보 비교 컨트롤러(개발 검수 전용). 게임 기본과 같고 걷기·달리기 자리만 후보를 고르는 Blend Tree다.</summary>
         public const string RunCompareControllerPath = "Assets/_Game/Animation/Player/Dev/PlayerLocomotion_RunCompare.controller";
 
         public static AnimatorController BuildRunCompareController(bool overwrite, System.Text.StringBuilder log)
@@ -278,8 +278,19 @@ namespace AlicesLastHope.Editor
         enum BlendKind { Game, Previous, RunCompare }
 
         /// <summary>달리기 후보(보폭을 넓힌 클립인지, 배속). 0번은 게임 기본과 같다. 순서는 <see cref="DevLocomotionCompare.RunCandidateNames"/>와 같다.</summary>
-        public static readonly (bool stride, float rate)[] RunCandidates =
-            { (true, RunPlayback), (true, 1.25f), (false, 1.25f), (false, 1.4f), (false, 1.5f), (false, 1.75f) };
+        public static readonly (bool stride, float rate)[] RunCandidates = { (false, RunPlayback), (false, 1f), (true, 1.25f), (true, 1.4f) };
+
+        /// <summary>
+        /// 걷기 재생 배속(1.8m/s에서 x1.1). 디딘 발에 완전히 맞추면 x1.18이지만 걸음이 빨라 보여, 약 7% 미끄러짐을 두고 여유 있는 걸음 수를 택했다.
+        /// </summary>
+        static float WalkPlayback(float speed) => speed / (GracefulWalkUnitSpeed * VisualScale);
+
+        static AnimationClip WalkClipOf(DevLocomotionCompare.WalkClip clip) => clip switch
+        {
+            DevLocomotionCompare.WalkClip.Source => AliceCharacterImport.LoadClip("ALC_Walk_F"),
+            DevLocomotionCompare.WalkClip.Wide => AliceCharacterImport.LoadStrideWalk(),
+            _ => AliceCharacterImport.LoadGracefulWalk(),
+        };
 
         public static AnimatorController BuildWalkCompareController(bool overwrite, System.Text.StringBuilder log)
             => BuildController(WalkCompareControllerPath, BlendKind.Previous, overwrite, log);
@@ -324,8 +335,12 @@ namespace AlicesLastHope.Editor
         // 앨리스 클립 원래 이동 속도 m/s(적용 명세 3장 권장 이동 속도, 원본 1.65m 기준). 클립 자체는 제자리다.
         const float WalkClipSpeed = 1.2f;
         const float RunClipSpeed = 2.8f;
-        /// <summary>달리기 재생 배속(Step 16 후보). 보폭을 넓힌 Run_F를 쓴다. 이전 걷기의 Run_F x1.25에 가까운 묵직한 걸음 수를 기준으로 골랐다.</summary>
-        public const float RunPlayback = 1.4f;
+        /// <summary>달리기 재생 배속(Step 16, 사용자 2차 검수 선택: 원본 Run_F x1.25). 6m/s에서 발이 미끄러지는 것을 알고 자세의 자연스러움을 택했다. 수치만을 이유로 바꾸지 않는다.</summary>
+        public const float RunPlayback = 1.25f;
+        /// <summary>게임 걷기 클립을 1배속으로 재생할 이동 속도 m/s(디딘 발 실측은 1.52).</summary>
+        const float GracefulWalkUnitSpeed = 1.8f / 1.1f;
+        /// <summary>스틱을 조금만 기울였을 때를 위한 느린 걷기 지점 m/s. 이보다 느리면 Idle과 섞는다.</summary>
+        const float SlowWalkSpeed = 1.2f;
         /// <summary>달리기 클립의 발 순서를 걷기와 맞추는 시작 위치(주기 비율). 왼발이 바닥에 평평하게 닿는 때가 걷기 약 0.25, 달리기 약 0.53이다.</summary>
         public const float RunCycleOffset = 0.28f;
         // Step 15까지의 이동 표시(비교용): 걷기 3.5m/s에 Run_F, 달리기 배속 상한 1.6.
@@ -379,22 +394,38 @@ namespace AlicesLastHope.Editor
             var tree = new BlendTree { name = "Locomotion", blendParameter = "Speed", blendType = BlendTreeType.Simple1D, useAutomaticThresholds = false, hideFlags = HideFlags.HideInHierarchy };
             AssetDatabase.AddObjectToAsset(tree, ac);
             var blend = LocomotionBlend(scale, previous);
-            var children = new ChildMotion[blend.Length];
-            for (int i = 0; i < blend.Length; i++)
-                children[i] = new ChildMotion { motion = blend[i].clip, threshold = blend[i].threshold, timeScale = blend[i].timeScale, cycleOffset = blend[i].cycleOffset };
+            ChildMotion[] Children((AnimationClip clip, float threshold, float timeScale, float cycleOffset)[] b) => System.Array.ConvertAll(b,
+                c => new ChildMotion { motion = c.clip, threshold = c.threshold, timeScale = c.timeScale, cycleOffset = c.cycleOffset });
             if (kind == BlendKind.RunCompare)
             {
-                ac.AddParameter(DevLocomotionCompare.RunCandidateParameter, AnimatorControllerParameterType.Float);
-                var runs = new BlendTree { name = "RunCandidates", blendParameter = DevLocomotionCompare.RunCandidateParameter, blendType = BlendTreeType.Simple1D, useAutomaticThresholds = false, hideFlags = HideFlags.HideInHierarchy };
-                AssetDatabase.AddObjectToAsset(runs, ac);
-                runs.children = System.Array.ConvertAll(RunCandidates, c => new ChildMotion
+                // 걷기 후보 → 속력 → (달리기 자리에서) 달리기 후보. 후보 값은 정수로만 바꾼다.
+                BlendTree Sub(string name, string parameter)
                 {
-                    motion = c.stride ? AliceCharacterImport.LoadStrideRun() : AliceCharacterImport.LoadClip("ALC_Run_F"),
-                    threshold = System.Array.IndexOf(RunCandidates, c), timeScale = c.rate, cycleOffset = RunCycleOffset,
-                });
-                children[^1] = new ChildMotion { motion = runs, threshold = children[^1].threshold, timeScale = 1f };
+                    var sub = new BlendTree { name = name, blendParameter = parameter, blendType = BlendTreeType.Simple1D, useAutomaticThresholds = false, hideFlags = HideFlags.HideInHierarchy };
+                    AssetDatabase.AddObjectToAsset(sub, ac);
+                    return sub;
+                }
+                ac.AddParameter(DevLocomotionCompare.RunCandidateParameter, AnimatorControllerParameterType.Float);
+                ac.AddParameter(DevLocomotionCompare.WalkCandidateParameter, AnimatorControllerParameterType.Float);
+                tree.blendParameter = DevLocomotionCompare.WalkCandidateParameter;
+                var walks = DevLocomotionCompare.WalkCandidates;
+                var options = new ChildMotion[walks.Length];
+                for (int w = 0; w < walks.Length; w++)
+                {
+                    var runs = Sub("Run" + w, DevLocomotionCompare.RunCandidateParameter);
+                    var runChildren = new ChildMotion[RunCandidates.Length];
+                    for (int r = 0; r < runChildren.Length; r++)
+                        runChildren[r] = new ChildMotion { motion = RunClip(RunCandidates[r].stride), threshold = r, timeScale = RunCandidates[r].rate, cycleOffset = RunCycleOffset };
+                    runs.children = runChildren;
+                    var speeds = Children(GameBlend(walks[w].clip, walks[w].speed, walks[w].rate, blend[^1].threshold));
+                    speeds[^1] = new ChildMotion { motion = runs, threshold = speeds[^1].threshold, timeScale = 1f };
+                    var walk = Sub("Walk" + w, "Speed");
+                    walk.children = speeds;
+                    options[w] = new ChildMotion { motion = walk, threshold = w, timeScale = 1f };
+                }
+                tree.children = options;
             }
-            tree.children = children;
+            else tree.children = Children(blend);
 
             var (standSpeed, runSpeed) = JumpPlaybackSpeeds();
             var locomotion = sm.AddState("Locomotion", new Vector3(300, 100));
@@ -504,7 +535,7 @@ namespace AlicesLastHope.Editor
 
         /// <summary>
         /// Locomotion Blend Tree(실제 수평 속력 Speed 기준). 배속은 이동 조정 데이터의 걷기·달리기 속도와 클립 원래 속도에서 계산한다.
-        /// 기본(Step 16): 0 Idle / 1.5 보폭 넓힌 걷기 x1 / 2.4 같은 걷기 x1.6 / 6 보폭 넓힌 Run_F x1.4. 걷기 속도까지는 달리기 클립을 쓰지 않는다.
+        /// 기본(Step 16): 0 Idle / 1.2 보폭을 조금 넓힌 걷기 x0.73 / 1.8 같은 걷기 x1.1 / 6 원본 Run_F x1.25. 걷기 속도까지는 달리기 클립을 쓰지 않는다.
         /// 비교(Step 15까지): 0 Idle / 1.2 Walk_F x1 / 3.5 Run_F x1.25 / 6 Run_F x1.6.
         /// </summary>
         static (AnimationClip clip, float threshold, float timeScale, float cycleOffset)[] LocomotionBlend(float scale, bool previous)
@@ -513,7 +544,7 @@ namespace AlicesLastHope.Editor
             try
             {
                 float runNative = RunClipSpeed * scale;
-                AnimationClip idle = AliceCharacterImport.LoadClip("ALC_Idle"), run = previous ? AliceCharacterImport.LoadClip("ALC_Run_F") : AliceCharacterImport.LoadStrideRun();
+                AnimationClip idle = AliceCharacterImport.LoadClip("ALC_Idle"), run = RunClip(false);
                 if (previous)
                     return new[]
                     {
@@ -522,17 +553,23 @@ namespace AlicesLastHope.Editor
                         (run, PreviousWalkSpeed, PreviousWalkSpeed / runNative, 0f),
                         (run, t.runSpeed, Mathf.Min(PreviousRunPlaybackCap, t.runSpeed / runNative), 0f),
                     };
-                var stride = AliceCharacterImport.LoadStrideWalk();
-                float strideNative = WalkClipSpeed * AliceCharacterImport.WalkStrideScale * scale;
-                return new[]
-                {
-                    (idle, 0f, 1f, 0f),
-                    (stride, strideNative, 1f, 0f),
-                    (stride, t.walkSpeed, t.walkSpeed / strideNative, 0f),
-                    (run, t.runSpeed, RunPlayback, RunCycleOffset),
-                };
+                return GameBlend(DevLocomotionCompare.WalkClip.Graceful, t.walkSpeed, WalkPlayback(t.walkSpeed), t.runSpeed);
             }
             finally { if (temp) Object.DestroyImmediate(t); }
+        }
+
+        static AnimationClip RunClip(bool stride) => stride ? AliceCharacterImport.LoadStrideRun() : AliceCharacterImport.LoadClip("ALC_Run_F");
+
+        static (AnimationClip clip, float threshold, float timeScale, float cycleOffset)[] GameBlend(DevLocomotionCompare.WalkClip walkClip, float walkSpeed, float walkRate, float runSpeed)
+        {
+            var walk = WalkClipOf(walkClip);
+            return new[]
+            {
+                (AliceCharacterImport.LoadClip("ALC_Idle"), 0f, 1f, 0f),
+                (walk, SlowWalkSpeed, walkRate * SlowWalkSpeed / walkSpeed, 0f),
+                (walk, walkSpeed, walkRate, 0f),
+                (RunClip(false), runSpeed, RunPlayback, RunCycleOffset),
+            };
         }
 
         /// <summary>컨트롤러 구성 요약(비교용). 클립은 에셋 경로와 이름, 상태·전이·조건·시간 값을 모두 포함한다.</summary>
