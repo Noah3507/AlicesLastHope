@@ -385,7 +385,7 @@ namespace AlicesLastHope.Combat
             dodgeForward = forward;
             dodgeStartFrame = Time.frameCount; // 시작 프레임에는 무적이 아니다(저fps에서 첫 프레임 경과가 0.05초를 넘어도)
             // 재사용 기준(D-4): 정상 회피 + 착지 + 일어나기 뒤 재사용 대기. 취소돼도 이 시각보다 빨리 다시 쓰지 못한다(무한 무적 방지).
-            dodgeReadyAt = clock - Time.deltaTime + tuning.DodgeCycle;
+            dodgeReadyAt = clock - Time.deltaTime + tuning.DodgeCycle(forward);
             EnterState(CombatAction.Dodge, forward
                 ? new CombatVisual(CombatStates.DodgeF, tuning.dodgeForwardClipStart, Speed(tuning.dodgeForwardClipStart, tuning.dodgeForwardClipEnd, tuning.dodgeDuration), tuning.dodgeBlendIn)
                 : new CombatVisual(CombatStates.DodgeB, tuning.dodgeBackClipStart, Speed(tuning.dodgeBackClipStart, tuning.dodgeBackClipEnd, tuning.dodgeDuration), tuning.dodgeBlendIn));
@@ -534,7 +534,7 @@ namespace AlicesLastHope.Combat
                 case CombatAction.Attack3: return CurrentStep.duration;
                 case CombatAction.ComboRecovery: return tuning.comboRecovery;
                 case CombatAction.Dodge: return tuning.dodgeDuration;
-                case CombatAction.DodgeRecovery: return tuning.DodgeRecoveryTotal;
+                case CombatAction.DodgeRecovery: return tuning.DodgeRecoveryTotal(dodgeForward);
                 case CombatAction.HitStun: return tuning.hitStun;
                 case CombatAction.Heal: return tuning.healDuration;
                 default: return float.PositiveInfinity;
@@ -600,7 +600,7 @@ namespace AlicesLastHope.Combat
         {
             float start = dodgeForward ? tuning.dodgeForwardGetUpStart : tuning.dodgeBackGetUpStart;
             float end = dodgeForward ? tuning.dodgeForwardGetUpEnd : tuning.dodgeBackGetUpEnd;
-            return new CombatVisual(dodgeForward ? CombatStates.DodgeGetUpF : CombatStates.DodgeGetUpB, start, Speed(start, end, tuning.dodgeRecovery), 0.08f);
+            return new CombatVisual(dodgeForward ? CombatStates.DodgeGetUpF : CombatStates.DodgeGetUpB, start, Speed(start, end, tuning.DodgeGetUpTime(dodgeForward)), 0.08f);
         }
 
         /// <summary>착지가 끝나 일어나기 표시로 바꾼다. 논리 상태(DodgeRecovery)와 시간은 그대로다.</summary>

@@ -12,7 +12,7 @@ namespace AlicesLastHope.Dev
     /// <list type="bullet">
     /// <item>Ctrl+Shift+\: 이동(마력숲의 V 무적 토글과 겹치지 않는 키). 속도·가감속·회전과 Animator Controller를 항상 함께 바꾼다.</item>
     /// <item>Ctrl+Shift+9: 전투. 새 값(공격 중 회피 불가) → 새 값 + 휘두르기 전까지 회피 허용 → 이전 값.</item>
-    /// <item>Ctrl+Shift+[: 회피 뒤 착지·일어나기 시간 후보.</item>
+    /// <item>Ctrl+Shift+[: 회피 뒤 일어나기 후보 0.95초 → 0.80초 → 원본 배속.</item>
     /// <item>Ctrl+Shift+]: 타격감. 새 흔들림 + 효과 → 이전 흔들림 + 효과 → 이전 흔들림, 효과 없음.</item>
     /// <item>Ctrl+Shift+E: 아기 인형 난이도. 공격·경직 중인 인형은 끝난 뒤 바뀐다.</item>
     /// <item>Ctrl+Shift+H: 달리기 표시 후보(배속·보폭). 이동 속도 6m/s는 그대로다.</item>
@@ -42,9 +42,9 @@ namespace AlicesLastHope.Dev
             (WalkClip.Source, 1.8f, 1.1f, "원본 클립 1.8 m/s ×1.1"), (WalkClip.Wide, 1.8f, 1.1f, "보폭 더 넓힘 1.8 m/s ×1.1"), (WalkClip.Wide, 2.4f, 1.6f, "2.4 m/s ×1.6"),
         };
 
-        /// <summary>회피 착지·일어나기 후보(s, 이름). 0번은 게임 기본이며 조정 데이터를 그대로 쓴다.</summary>
-        public static readonly (float landing, float getUp, string name)[] GetUpCandidates =
-            { (0.20f, 0.80f, "착지 0.20 + 기상 0.80초 (기본)"), (0.20f, 0.95f, "착지 0.20 + 기상 0.95초"), (0.15f, 0.55f, "착지 0.15 + 기상 0.55초 (이전)") };
+        /// <summary>회피 일어나기 후보(시간 s, 원본 배속, 이름). 배속이 0보다 크면 시간 대신 쓴다. 0번은 게임 기본이며 조정 데이터를 그대로 쓴다.</summary>
+        public static readonly (float getUp, float rate, string name)[] GetUpCandidates =
+            { (0.95f, 0f, "0.95초 (기본)"), (0.80f, 0f, "0.80초"), (0.95f, 1f, "원본 배속 ×1.0 (앞 1.35 / 뒤 1.40초)") };
         public static readonly string[] ImpactNames = { "새 흔들림 + 타격 효과 (기본)", "이전 흔들림 + 타격 효과", "이전 흔들림, 효과 없음 (직전 검수 상태)" };
         /// <summary>이전 설정 0.02/0.025/0.045m가 실제 화면에 보이던 크기. 이전에는 첫 프레임을 건너뛰어 약 절반만 보였다.</summary>
         static readonly (float amplitude, float duration)[] PreviousShake = { (0.01f, 0.10f), (0.0125f, 0.10f), (0.0225f, 0.16f) };
@@ -72,7 +72,7 @@ namespace AlicesLastHope.Dev
         public bool UsingVariantB { get; private set; }
         /// <summary>전투 비교 단계: 0 새 값, 1 새 값 + 휘두르기 전까지 회피 허용, 2 이전 값(Step 15).</summary>
         public int CombatVariant { get; private set; }
-        /// <summary>착지·일어나기 후보 번호(<see cref="GetUpCandidates"/>). 전투 이전 값에서는 적용하지 않는다.</summary>
+        /// <summary>일어나기 후보 번호(<see cref="GetUpCandidates"/>). 전투 이전 값에서는 적용하지 않는다.</summary>
         public int GetUpCandidate { get; private set; }
         /// <summary>타격감 비교 번호(<see cref="ImpactNames"/>).</summary>
         public int ImpactVariant { get; private set; }
@@ -203,7 +203,7 @@ namespace AlicesLastHope.Dev
             return Show(CombatVariant == 0 ? "전투: 새 값 (공격 중 회피 불가)" : CombatVariant == 1 ? "전투: 새 값 + 휘두르기 전까지 회피 허용" : "전투: 이전 값");
         }
 
-        /// <summary>회피 뒤 착지·일어나기 시간만 바꾼다(이동 거리·시간, 무적, 재사용 대기는 그대로).</summary>
+        /// <summary>회피 뒤 일어나기 시간만 바꾼다(이동 거리·시간, 착지, 무적, 재사용 대기는 그대로).</summary>
         public bool CycleGetUp()
         {
             if (CombatVariant == 2)
@@ -245,7 +245,7 @@ namespace AlicesLastHope.Dev
                 if (CombatVariant == 1) comparedCombat.dodgeCancel = DodgeCancelPolicy.BeforeHit;
                 if (CombatVariant != 2)
                 {
-                    if (GetUpCandidate != 0) (comparedCombat.dodgeLanding, comparedCombat.dodgeRecovery, _) = GetUpCandidates[GetUpCandidate];
+                    if (GetUpCandidate != 0) (comparedCombat.dodgeRecovery, comparedCombat.dodgeGetUpRate, _) = GetUpCandidates[GetUpCandidate];
                     for (int i = 0; ImpactVariant != 0 && i < PreviousShake.Length; i++)
                         (comparedCombat.attacks[i].shakeAmplitude, comparedCombat.attacks[i].shakeDuration) = PreviousShake[i];
                 }
@@ -325,7 +325,7 @@ namespace AlicesLastHope.Dev
         {
             string active = Time.unscaledTime <= labelUntil ? label
                 : (UsingVariantB ? "이동 이전 값 (\\)  " : "") + (CombatVariant == 1 ? "휘두르기 전 회피 허용 (9)  " : CombatVariant == 2 ? "전투 이전 값 (9)  " : "")
-                + (GetUpCandidate != 0 && CombatVariant != 2 ? GetUpCandidates[GetUpCandidate].name + " ([)  " : "") + (ImpactVariant != 0 ? ImpactNames[ImpactVariant] + " (])  " : "")
+                + (GetUpCandidate != 0 && CombatVariant != 2 ? "기상 " + GetUpCandidates[GetUpCandidate].name + " ([)  " : "") + (ImpactVariant != 0 ? ImpactNames[ImpactVariant] + " (])  " : "")
                 + (UsingPreviousEnemies ? "인형 이전 값 (E)  " : "") + (RunCandidate != 0 && !UsingVariantB ? $"달리기 {RunCandidateNames[RunCandidate]} (H)  " : "")
                 + (WalkCandidate != 0 && !UsingVariantB ? $"걷기 {WalkCandidates[WalkCandidate].name} (Y)" : "");
             if (!string.IsNullOrEmpty(active)) GUI.Label(new Rect(12, Screen.height - 36, 700, 24), active);

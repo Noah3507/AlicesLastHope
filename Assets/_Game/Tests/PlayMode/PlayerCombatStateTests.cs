@@ -89,7 +89,7 @@ namespace AlicesLastHope.Tests.PlayMode
             yield return Tap(Key.R);
             Assert.That(combat.State, Is.EqualTo(CombatAction.None), "R during cooldown is ignored: " + combat.LastRejectReason);
             yield return Until(() => combat.DodgeCooldownRemaining <= 0f, 1f, "cooldown");
-            TestContext.WriteLine($"[Measure] cooldown {Time.time - idleAt:F3} s, cycle {t.DodgeCycle:F2} s");
+            TestContext.WriteLine($"[Measure] cooldown {Time.time - idleAt:F3} s, cycle {t.DodgeCycle(false):F2} s");
             yield return Tap(Key.R);
             Assert.That(combat.State, Is.EqualTo(CombatAction.Dodge), "dodge again after the cooldown");
         }
@@ -653,7 +653,7 @@ namespace AlicesLastHope.Tests.PlayMode
             }
             finally { combat.SetTuning(current); Object.Destroy(old); }
             TestContext.WriteLine($"[Measure] {(forward ? "Dodge_F" : "Dodge_B")} get-up: peak hips rise speed old {oldPeak:F2} m/s -> new {newPeak:F2} m/s; hips below standing when control returns old {oldGap:F3} m -> new {newGap:F3} m; control returns at {newIdle:F3} s; 0.35 s later {newFinal:F3} m below standing");
-            Assert.That(newIdle, Is.EqualTo(current.dodgeDuration + current.DodgeRecoveryTotal).Within(2 * Dt), "control returns after the dodge, landing and get-up");
+            Assert.That(newIdle, Is.EqualTo(current.dodgeDuration + current.DodgeRecoveryTotal(forward)).Within(2 * Dt), "control returns after the dodge, landing and get-up");
             Assert.That(newPeak, Is.LessThan(oldPeak), "get-up rises less abruptly than before");
             Assert.That(newGap, Is.LessThan(oldGap), "pose is closer to standing when control returns");
             Assert.That(Mathf.Abs(newFinal), Is.LessThan(0.03f), "settled at standing height");
@@ -665,23 +665,30 @@ namespace AlicesLastHope.Tests.PlayMode
         {
             var original = combat.Tuning;
             var peaks = new List<float>();
-            foreach (var (landing, getUp, name) in AlicesLastHope.Dev.DevLocomotionCompare.GetUpCandidates)
+            var candidates = new List<(float landing, float getUp, float rate, string name)>();
+            foreach (var c in AlicesLastHope.Dev.DevLocomotionCompare.GetUpCandidates) candidates.Add((original.dodgeLanding, c.getUp, c.rate, c.name));
+            candidates.Add((0.15f, 0.55f, 0f, "착지 0.15 + 기상 0.55초 (1차 후보)"));
+            foreach (var (landing, seconds, rate, name) in candidates)
             {
                 var t = Object.Instantiate(original);
                 extras.Add(t);
-                (t.dodgeLanding, t.dodgeRecovery) = (landing, getUp);
+                (t.dodgeLanding, t.dodgeRecovery, t.dodgeGetUpRate) = (landing, seconds, rate);
+                float getUp = t.DodgeGetUpTime(forward);
                 combat.SetTuning(t);
                 yield return new WaitForSeconds(0.6f);
                 if (forward) Press(Key.W);
                 yield return Tap(Key.R);
                 if (forward) Release(Key.W);
                 Assert.That(combat.State, Is.EqualTo(CombatAction.Dodge), combat.LastRejectReason);
+                int visualEnd = 0;
+                float shownEnd = 0f;
                 float start = Time.time - 2 * Dt, landed = 0f, idle = 0f, rise = 0f, jump = 0f, jumpAt = 0f, last = HipsY(), lowest = 9f;
                 while (idle == 0f || Time.time - start < idle + 0.3f)
                 {
                     yield return null;
                     float y = HipsY(), now = Time.time - start;
                     if (landed == 0f && combat.State == CombatAction.DodgeRecovery) landed = now;
+                    if (combat.State == CombatAction.DodgeRecovery && combat.Visual.state is CombatStates.DodgeGetUpF or CombatStates.DodgeGetUpB) { visualEnd++; shownEnd = combat.Visual.clipStart + combat.VisualElapsed * combat.Visual.speed; }
                     if (idle == 0f && combat.State == CombatAction.None) idle = now;
                     if (landed > 0f)
                     {
@@ -695,14 +702,41 @@ namespace AlicesLastHope.Tests.PlayMode
                 float dive = forward ? t.dodgeForwardClipEnd - t.dodgeForwardClipStart : t.dodgeBackClipEnd - t.dodgeBackClipStart;
                 float land = forward ? t.dodgeForwardLandingEnd - t.dodgeForwardClipEnd : t.dodgeBackLandingEnd - t.dodgeBackClipEnd;
                 float up = forward ? t.dodgeForwardGetUpEnd - t.dodgeForwardGetUpStart : t.dodgeBackGetUpEnd - t.dodgeBackGetUpStart;
-                TestContext.WriteLine($"[Measure] {(forward ? "Dodge_F" : "Dodge_B")} {name}: rates dive x{dive / t.dodgeDuration:F2} landing x{land / landing:F2} get-up x{up / getUp:F2}; control back at {idle:F3} s; peak rise {rise:F2} m/s; largest hips step after landing {jump * 100f:F1} cm/frame at {jumpAt:F2} s; lowest hips {lowest:F3} m; cycle {t.DodgeCycle:F2} s");
+                TestContext.WriteLine($"[Measure] {(forward ? "Dodge_F" : "Dodge_B")} {name}: rates dive x{dive / t.dodgeDuration:F2} landing x{land / landing:F2} get-up x{up / getUp:F2}; control back at {idle:F3} s; peak rise {rise:F2} m/s; largest hips step after landing {jump * 100f:F1} cm/frame at {jumpAt:F2} s; lowest hips {lowest:F3} m; cycle {t.DodgeCycle(forward):F2} s; get-up shown until clip {shownEnd:F2} s");
                 Assert.That(idle, Is.EqualTo(t.dodgeDuration + landing + getUp).Within(2 * Dt));
+                Assert.That(visualEnd, Is.GreaterThan(0));
+                Assert.That(shownEnd, Is.EqualTo(forward ? t.dodgeForwardGetUpEnd : t.dodgeBackGetUpEnd).Within(2 * Dt * up / getUp + 1e-3f), "the get-up section ends when control returns");
+                if (rate > 0f) Assert.That(up / getUp, Is.EqualTo(rate).Within(1e-4f), "played at the source rate");
                 Assert.That(jump, Is.LessThan(0.08f), "no sudden drop or rise between frames");
                 Assert.That(lowest, Is.InRange(-0.02f, 0.2f), "the body reaches the ground without sinking");
             }
             combat.SetTuning(original);
-            Assert.That(peaks[0], Is.LessThan(peaks[2]), "0.80 s rises more gently than 0.55 s");
-            Assert.That(peaks[1], Is.LessThan(peaks[0]));
+            Assert.That(peaks[1], Is.LessThan(peaks[3]), "0.80 s rises more gently than 0.55 s");
+            Assert.That(peaks[0], Is.LessThan(peaks[1]), "0.95 s more gently than 0.80 s");
+            Assert.That(peaks[2], Is.LessThan(peaks[0]), "the source rate most gently");
+        }
+
+        [UnityTest]
+        public IEnumerator DodgeGetUp_SourceRate_ControlAndCooldownFollowEachDirection([Values(false, true)] bool forward)
+        {
+            var original = combat.Tuning;
+            var t = Object.Instantiate(original);
+            extras.Add(t);
+            t.dodgeGetUpRate = 1f;
+            combat.SetTuning(t);
+            yield return new WaitForSeconds(0.3f);
+            if (forward) Press(Key.W);
+            yield return Tap(Key.R);
+            if (forward) Release(Key.W);
+            float start = Time.time - 2 * Dt;
+            Assert.That((combat.State, combat.DodgeWasForward), Is.EqualTo((CombatAction.Dodge, forward)));
+            yield return UntilIdle();
+            Assert.That(Time.time - start, Is.EqualTo(0.62f + (forward ? 1.35f : 1.40f)).Within(2 * Dt), "control returns with the end of the source section");
+            Assert.That(combat.DodgeCooldownRemaining, Is.EqualTo(0.30f).Within(2 * Dt), "the full 0.30 s wait follows");
+            Assert.That(combat.LastEndReason, Is.EqualTo(CombatEndReason.Completed));
+            yield return Click();
+            Assert.That(combat.State, Is.EqualTo(CombatAction.Attack1), "attacking works at once");
+            combat.SetTuning(original);
         }
 
         [UnityTest]
@@ -807,7 +841,7 @@ namespace AlicesLastHope.Tests.PlayMode
             float landSpeed = (t.dodgeBackLandingEnd - t.dodgeBackClipEnd) / t.dodgeLanding;
             yield return Check("landingB", CombatAction.DodgeRecovery, CombatStates.DodgeB, t.dodgeBackClipEnd, landSpeed);
             Assert.That(combat.ActionElapsed, Is.LessThan(t.dodgeLanding), "landing pose belongs to the landing part");
-            float upSpeed = (t.dodgeBackGetUpEnd - t.dodgeBackGetUpStart) / t.dodgeRecovery;
+            float upSpeed = (t.dodgeBackGetUpEnd - t.dodgeBackGetUpStart) / t.DodgeGetUpTime(false);
             yield return Check("getupB", CombatAction.DodgeRecovery, CombatStates.DodgeGetUpB, t.dodgeBackGetUpStart, upSpeed);
             TestContext.WriteLine(report.ToString());
         }

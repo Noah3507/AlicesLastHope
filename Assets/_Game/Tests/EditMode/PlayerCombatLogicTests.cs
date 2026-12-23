@@ -56,14 +56,15 @@ namespace AlicesLastHope.Tests.EditMode
             Assert.That(t.dodgeInvulnerableStart, Is.EqualTo(0.05f).Within(1e-4f));
             Assert.That(t.dodgeInvulnerableEnd, Is.EqualTo(0.30f).Within(1e-4f));
             Assert.That(t.dodgeLanding, Is.EqualTo(0.20f).Within(1e-4f));
-            Assert.That(t.dodgeRecovery, Is.EqualTo(0.80f).Within(1e-4f), "Step 16: get-up 0.40 -> 0.55 -> 0.80 s");
+            Assert.That(t.dodgeRecovery, Is.EqualTo(0.95f).Within(1e-4f), "Step 16: get-up 0.40 -> 0.55 -> 0.80 -> 0.95 s");
+            Assert.That(t.dodgeGetUpRate, Is.Zero, "same get-up time for both directions");
             Assert.That(t.dodgeCooldown, Is.EqualTo(0.3f).Within(1e-4f));
-            Assert.That(t.DodgeCycle, Is.EqualTo(1.72f).Within(1e-4f), "0.42 dodge + 0.20 landing + 0.80 get-up + 0.3 cooldown from the end of the get-up (D-4)");
+            foreach (bool forward in new[] { true, false }) Assert.That(t.DodgeCycle(forward), Is.EqualTo(1.87f).Within(1e-4f), "0.42 dodge + 0.20 landing + 0.95 get-up + 0.3 cooldown from the end of the get-up (D-4)");
             Assert.That(t.dodgeExitBlend, Is.EqualTo(0.20f).Within(1e-4f));
             Assert.That(t.comboRecoveryBlend, Is.InRange(0.2f, t.comboRecovery), "return-to-idle blend fits inside the recovery");
-            // 일어나기 구간은 거의 선 자세(hips 0.88m 이상, 선 자세 0.917m)까지 쓰고 배속은 ×1.8 이하(이전 ×2.5, 그 전 ×3.2).
-            Assert.That((t.dodgeForwardGetUpEnd - t.dodgeForwardGetUpStart) / t.dodgeRecovery, Is.LessThanOrEqualTo(1.8f));
-            Assert.That((t.dodgeBackGetUpEnd - t.dodgeBackGetUpStart) / t.dodgeRecovery, Is.LessThanOrEqualTo(1.8f));
+            // 일어나기 구간은 거의 선 자세(hips 0.88m 이상, 선 자세 0.917m)까지 쓰고 배속은 ×1.5 이하(이전 ×2.5, 그 전 ×3.2).
+            Assert.That((t.dodgeForwardGetUpEnd - t.dodgeForwardGetUpStart) / t.dodgeRecovery, Is.LessThanOrEqualTo(1.5f));
+            Assert.That((t.dodgeBackGetUpEnd - t.dodgeBackGetUpStart) / t.dodgeRecovery, Is.LessThanOrEqualTo(1.5f));
             Assert.That(t.dodgeForwardGetUpEnd, Is.GreaterThanOrEqualTo(2.5f));
             Assert.That(t.dodgeBackGetUpEnd, Is.GreaterThanOrEqualTo(2.55f));
             Assert.That(t.maxHealth, Is.EqualTo(100));
@@ -92,6 +93,24 @@ namespace AlicesLastHope.Tests.EditMode
                 Assert.That(clip, Is.Not.Null);
                 Assert.That(a.clipEnd, Is.LessThanOrEqualTo(clip.length + 1e-3f), "segment inside the clip");
             }
+        }
+
+        [Test]
+        public void DodgeGetUp_AtSourceRate_TakesItsOwnSectionLengthPerDirection()
+        {
+            var t = Object.Instantiate(Tuning);
+            try
+            {
+                t.dodgeGetUpRate = 1f;
+                Assert.That(t.DodgeGetUpTime(true), Is.EqualTo(1.35f).Within(1e-4f), "Dodge_F 1.15 -> 2.50 s");
+                Assert.That(t.DodgeGetUpTime(false), Is.EqualTo(1.40f).Within(1e-4f), "Dodge_B 1.15 -> 2.55 s");
+                Assert.That((t.DodgeRecoveryTotal(true), t.DodgeRecoveryTotal(false)), Is.EqualTo((0.20f + t.DodgeGetUpTime(true), 0.20f + t.DodgeGetUpTime(false))));
+                Assert.That(t.DodgeCycle(false) - t.DodgeCycle(true), Is.EqualTo(0.05f).Within(1e-4f), "the cooldown follows each direction's own get-up");
+                t.dodgeGetUpRate = 0f;
+                Assert.That((t.DodgeGetUpTime(true), t.DodgeGetUpTime(false)), Is.EqualTo((0.95f, 0.95f)));
+                Assert.That(Tuning.dodgeGetUpRate, Is.Zero, "asset untouched");
+            }
+            finally { Object.DestroyImmediate(t); }
         }
 
         [Test]
