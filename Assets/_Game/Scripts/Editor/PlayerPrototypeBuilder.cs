@@ -662,8 +662,24 @@ namespace AlicesLastHope.Editor
             }
             finally { PrefabUtility.UnloadPrefabContents(contents); }
             log.Append(ApplyVisualHeight());
+            EnsureCameraHitShake(log);
             AssetDatabase.SaveAssets();
             return log.ToString();
+        }
+
+        /// <summary>기존 카메라 리그 프리팹에 타격 흔들림(Step 16)이 없으면 추가한다. 다른 구성은 바꾸지 않는다.</summary>
+        static void EnsureCameraHitShake(System.Text.StringBuilder log)
+        {
+            var rig = PrefabUtility.LoadPrefabContents(CameraRigPrefabPath);
+            try
+            {
+                var cam = rig.GetComponentInChildren<PlayerCameraController>(true);
+                if (cam == null || cam.GetComponent<CameraHitShake>() != null) return;
+                cam.gameObject.AddComponent<CameraHitShake>();
+                PrefabUtility.SaveAsPrefabAsset(rig, CameraRigPrefabPath);
+                log.AppendLine("Added CameraHitShake to " + CameraRigPrefabPath);
+            }
+            finally { PrefabUtility.UnloadPrefabContents(rig); }
         }
 
         /// <summary>
@@ -833,6 +849,7 @@ namespace AlicesLastHope.Editor
             vcamGo.AddComponent<CinemachineOrbitalFollow>();
             vcamGo.AddComponent<CinemachineHardLookAt>();
             vcamGo.AddComponent<CinemachineDeoccluder>();
+            vcamGo.AddComponent<CameraHitShake>();
             var controller = vcamGo.AddComponent<PlayerCameraController>();
             SetRef(controller, "tuning", cameraTuning);
             LockOnTestBuilder.EnsureMarker(root, log);

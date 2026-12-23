@@ -349,6 +349,7 @@ GameObject:
   - component: {fileID: 5987336525549417311}
   - component: {fileID: 8649380186176479656}
   - component: {fileID: 2121543387041916482}
+  - component: {fileID: 978736567221092441}
   m_Layer: 0
   m_Name: PlayerCamera
   m_TagString: Untagged
@@ -545,3 +546,15 @@ MonoBehaviour:
   target: {fileID: 0}
   pivot: {fileID: 0}
   sensitivityScale: 1
+--- !u!114 &978736567221092441
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7801842676599753580}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c38a6b767c52f6640b657b64665bcffb, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: AlicesLastHope.Runtime::AlicesLastHope.PlayerCamera.CameraHitShake
