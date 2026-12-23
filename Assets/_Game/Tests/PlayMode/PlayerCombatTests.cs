@@ -54,7 +54,7 @@ namespace AlicesLastHope.Tests.PlayMode
             for (int i = 0; i < 3; i++)
                 Assert.That(hits[i].t, Is.InRange(t.Attack(i).hitStart, t.Attack(i).hitEnd + Dt), $"hit {i + 1} lands inside its window");
             Assert.That(dummy.IsAlive, Is.False, "40 HP dummy defeated by one full combo");
-            Assert.That(recovery, Is.EqualTo(t.comboRecovery).Within(2 * Dt), "0.4 s combo recovery");
+            Assert.That(recovery, Is.EqualTo(t.comboRecovery).Within(2 * Dt), "combo recovery");
         }
 
         [UnityTest]

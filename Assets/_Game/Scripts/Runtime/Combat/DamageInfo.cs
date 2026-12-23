@@ -31,7 +31,8 @@ namespace AlicesLastHope.Combat
     /// <item><see cref="source"/>: 공격자(없으면 null). 중복 판정 키의 한쪽이다.</item>
     /// <item><see cref="origin"/>: 넉백 방향 기준점(공격자 발 위치 등, 월드). 수신자에서 수평으로 멀어지는 방향이 넉백 방향이다.</item>
     /// <item><see cref="attackId"/>: 공격 회차 식별자. 휘두르기·브레스 한 번마다 <see cref="AttackIds.Next"/>로 새로 받는다. 0은 "회차 없음"(중복 판정 안 함).</item>
-    /// <item><see cref="knockbackDistance"/>: 넉백 거리 m. 음수면 수신자 기본값, 0이면 넉백 없음.</item>
+    /// <item><see cref="knockbackDistance"/>: 넉백 거리 m. 음수면 수신자 기본값, 0이면 넉백 없음. 적은 자기 배율을 곱하고, 음수면 밀리지 않는다.</item>
+    /// <item><see cref="knockbackDuration"/>: 적 넉백 시간 s. 플레이어는 자기 조정 데이터의 시간을 쓴다.</item>
     /// </list>
     /// </summary>
     public readonly struct DamageInfo
@@ -41,14 +42,16 @@ namespace AlicesLastHope.Combat
         public readonly Vector3 origin;
         public readonly int attackId;
         public readonly float knockbackDistance;
+        public readonly float knockbackDuration;
 
-        public DamageInfo(int amount, GameObject source, Vector3 origin, int attackId, float knockbackDistance = -1f)
+        public DamageInfo(int amount, GameObject source, Vector3 origin, int attackId, float knockbackDistance = -1f, float knockbackDuration = 0.15f)
         {
             this.amount = amount;
             this.source = source;
             this.origin = origin;
             this.attackId = attackId;
             this.knockbackDistance = knockbackDistance;
+            this.knockbackDuration = knockbackDuration;
         }
 
         public override string ToString() => $"damage {amount} from {(source != null ? source.name : "none")} attack #{attackId}";
