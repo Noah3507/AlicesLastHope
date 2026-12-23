@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Generic;
 using AlicesLastHope.Combat;
 using AlicesLastHope.Player;
 using NUnit.Framework;
@@ -93,32 +94,62 @@ namespace AlicesLastHope.Tests.PlayMode
             Assert.That(combat.State, Is.EqualTo(CombatAction.Dodge), "dodge again after the cooldown");
         }
 
-        [UnityTest]
-        public IEnumerator Dodge_CancelsAttack1BeforeTheHitWindow_ButNotAttack3OrRecovery()
+        /// <summary>클릭으로 index 타까지 이어 간다(각 타의 예약 창 사용).</summary>
+        IEnumerator ReachAttack(int index)
         {
             yield return Click();
-            Assert.That(combat.State, Is.EqualTo(CombatAction.Attack1));
+            for (int i = 1; i <= index; i++)
+            {
+                yield return Until(() => combat.InComboWindow, 1f, "window " + i);
+                yield return Click();
+                var next = CombatAction.Attack1 + i;
+                yield return Until(() => combat.State == next, 1f, "attack " + (i + 1));
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator Dodge_RefusedInEveryPartOfEveryAttack_NotStored_AvailableRightAfter([Values(0, 1, 2)] int index, [Values("raise", "hit window", "after the hit")] string part)
+        {
+            var step = combat.Tuning.Attack(index);
+            float at = part == "raise" ? 0f : part == "hit window" ? step.hitStart : step.hitEnd + 2f * Dt;
+            yield return ReachAttack(index);
+            var state = CombatAction.Attack1 + index;
+            yield return Until(() => combat.ActionElapsed >= at, 1f, part);
+            Assert.That(combat.State, Is.EqualTo(state));
             yield return Tap(Key.R);
-            Assert.That(combat.State, Is.EqualTo(CombatAction.Dodge), "valid R cancels attack 1 while the teaspoon is still being raised");
-            Assert.That(combat.LastEndReason, Is.EqualTo(CombatEndReason.DodgeCancel));
-            Assert.That(weapon.ShouldShow, Is.False, "teaspoon hidden on dodge cancel");
+            Assert.That(combat.State, Is.EqualTo(state), "the attack goes on");
+            Assert.That(combat.LastRejectReason, index < 2 ? Is.EqualTo("dodge: attack committed") : Is.Not.Null);
+            if (index == 2)
+            {
+                yield return Until(() => combat.State == CombatAction.ComboRecovery, 1f, "recovery");
+                yield return Tap(Key.R);
+                Assert.That(combat.State, Is.EqualTo(CombatAction.ComboRecovery), "refused in the final recovery as well");
+            }
             yield return UntilIdle();
-            yield return new WaitForSeconds(0.6f);
-            // 3타까지 진행
-            yield return Click();
-            yield return Until(() => combat.InComboWindow, 1f, "window 1");
-            yield return Click();
-            yield return Until(() => combat.State == CombatAction.Attack2 && combat.InComboWindow, 1f, "window 2");
-            yield return Click();
-            yield return Until(() => combat.State == CombatAction.Attack3, 1f, "attack 3");
-            yield return Tap(Key.R);
-            Assert.That(combat.State, Is.EqualTo(CombatAction.Attack3), "R ignored during attack 3");
-            yield return Until(() => combat.State == CombatAction.ComboRecovery, 1f, "recovery");
-            yield return Tap(Key.R);
-            Assert.That(combat.State, Is.EqualTo(CombatAction.ComboRecovery), "R ignored during combo recovery");
+            Assert.That(combat.LastEndReason, Is.EqualTo(CombatEndReason.Completed));
+            if (part == "after the hit")
+            {
+                yield return Tap(Key.R);
+                Assert.That(combat.State, Is.EqualTo(CombatAction.Dodge), "a new press works as soon as the attack is over: " + combat.LastRejectReason);
+                yield break;
+            }
+            for (int i = 0; i < 20; i++)
+            {
+                yield return null;
+                Assert.That(combat.State, Is.EqualTo(CombatAction.None), "the refused R never runs later");
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator NoDodgePolicy_HitAndDeathStillInterruptTheAttack([Values(0, 1, 2)] int index)
+        {
+            yield return ReachAttack(index);
+            Assert.That(Hit(15), Is.EqualTo(DamageResult.Applied));
+            Assert.That((combat.State, combat.LastEndReason), Is.EqualTo((CombatAction.HitStun, CombatEndReason.Hit)));
             yield return UntilIdle();
-            yield return Tap(Key.R);
-            Assert.That(combat.State, Is.EqualTo(CombatAction.Dodge), "control returns after the recovery");
+            yield return ReachAttack(index);
+            health.Kill(null);
+            Assert.That(combat.State, Is.EqualTo(CombatAction.Dead));
         }
 
         [UnityTest]
@@ -158,6 +189,12 @@ namespace AlicesLastHope.Tests.PlayMode
                 yield return null;
                 Release(Key.R);
                 Assert.That(combat.State, Is.EqualTo(policyValue == DodgeCancelPolicy.Never ? action : CombatAction.Dodge), "R just before the hit window");
+                if (policyValue != DodgeCancelPolicy.Never)
+                {
+                    Assert.That(combat.LastEndReason, Is.EqualTo(CombatEndReason.DodgeCancel));
+                    yield return null;
+                    Assert.That(weapon.ShouldShow, Is.False, "teaspoon hidden on dodge cancel");
+                }
                 yield return UntilIdle(3f);
             }
             finally { combat.SetTuning(original); Object.Destroy(copy); }
@@ -166,6 +203,11 @@ namespace AlicesLastHope.Tests.PlayMode
         [UnityTest]
         public IEnumerator Dodge_DuringCooldown_DoesNotCancelAttack()
         {
+            var original = combat.Tuning;
+            var copy = Object.Instantiate(original);
+            extras.Add(copy);
+            copy.dodgeCancel = DodgeCancelPolicy.Anytime; // 정책이 허용해도 재사용 대기 중에는 끊지 못한다(비교용 정책의 규칙)
+            combat.SetTuning(copy);
             yield return Tap(Key.R);
             yield return UntilIdle();
             Assert.That(combat.DodgeCooldownRemaining, Is.GreaterThan(0.2f));
@@ -173,6 +215,8 @@ namespace AlicesLastHope.Tests.PlayMode
             Assert.That(combat.State, Is.EqualTo(CombatAction.Attack1));
             yield return Tap(Key.R);
             Assert.That(combat.State, Is.EqualTo(CombatAction.Attack1), "an invalid R keeps the attack");
+            Assert.That(combat.LastRejectReason, Does.Contain("cooldown"));
+            combat.SetTuning(original);
         }
 
         [UnityTest]
@@ -609,10 +653,90 @@ namespace AlicesLastHope.Tests.PlayMode
             }
             finally { combat.SetTuning(current); Object.Destroy(old); }
             TestContext.WriteLine($"[Measure] {(forward ? "Dodge_F" : "Dodge_B")} get-up: peak hips rise speed old {oldPeak:F2} m/s -> new {newPeak:F2} m/s; hips below standing when control returns old {oldGap:F3} m -> new {newGap:F3} m; control returns at {newIdle:F3} s; 0.35 s later {newFinal:F3} m below standing");
-            Assert.That(newIdle, Is.EqualTo(current.dodgeDuration + current.DodgeRecoveryTotal).Within(2 * Dt), "control returns after 0.42 + 0.15 + 0.55 s");
+            Assert.That(newIdle, Is.EqualTo(current.dodgeDuration + current.DodgeRecoveryTotal).Within(2 * Dt), "control returns after the dodge, landing and get-up");
             Assert.That(newPeak, Is.LessThan(oldPeak), "get-up rises less abruptly than before");
             Assert.That(newGap, Is.LessThan(oldGap), "pose is closer to standing when control returns");
             Assert.That(Mathf.Abs(newFinal), Is.LessThan(0.03f), "settled at standing height");
+        }
+
+        /// <summary>착지·일어나기 후보를 같은 조건에서 잰다: 배속, 일어나는 최고 속도, 프레임 사이 자세 변화, 조작 복귀 시각.</summary>
+        [UnityTest]
+        public IEnumerator DodgeGetUp_Candidates_ContinuousPose_NewDefaultCalmerThanBefore([Values(false, true)] bool forward)
+        {
+            var original = combat.Tuning;
+            var peaks = new List<float>();
+            foreach (var (landing, getUp, name) in AlicesLastHope.Dev.DevLocomotionCompare.GetUpCandidates)
+            {
+                var t = Object.Instantiate(original);
+                extras.Add(t);
+                (t.dodgeLanding, t.dodgeRecovery) = (landing, getUp);
+                combat.SetTuning(t);
+                yield return new WaitForSeconds(0.6f);
+                if (forward) Press(Key.W);
+                yield return Tap(Key.R);
+                if (forward) Release(Key.W);
+                Assert.That(combat.State, Is.EqualTo(CombatAction.Dodge), combat.LastRejectReason);
+                float start = Time.time - 2 * Dt, landed = 0f, idle = 0f, rise = 0f, jump = 0f, jumpAt = 0f, last = HipsY(), lowest = 9f;
+                while (idle == 0f || Time.time - start < idle + 0.3f)
+                {
+                    yield return null;
+                    float y = HipsY(), now = Time.time - start;
+                    if (landed == 0f && combat.State == CombatAction.DodgeRecovery) landed = now;
+                    if (idle == 0f && combat.State == CombatAction.None) idle = now;
+                    if (landed > 0f)
+                    {
+                        rise = Mathf.Max(rise, (y - last) / Dt);
+                        if (Mathf.Abs(y - last) > jump) { jump = Mathf.Abs(y - last); jumpAt = now; }
+                    }
+                    lowest = Mathf.Min(lowest, y);
+                    last = y;
+                }
+                peaks.Add(rise);
+                float dive = forward ? t.dodgeForwardClipEnd - t.dodgeForwardClipStart : t.dodgeBackClipEnd - t.dodgeBackClipStart;
+                float land = forward ? t.dodgeForwardLandingEnd - t.dodgeForwardClipEnd : t.dodgeBackLandingEnd - t.dodgeBackClipEnd;
+                float up = forward ? t.dodgeForwardGetUpEnd - t.dodgeForwardGetUpStart : t.dodgeBackGetUpEnd - t.dodgeBackGetUpStart;
+                TestContext.WriteLine($"[Measure] {(forward ? "Dodge_F" : "Dodge_B")} {name}: rates dive x{dive / t.dodgeDuration:F2} landing x{land / landing:F2} get-up x{up / getUp:F2}; control back at {idle:F3} s; peak rise {rise:F2} m/s; largest hips step after landing {jump * 100f:F1} cm/frame at {jumpAt:F2} s; lowest hips {lowest:F3} m; cycle {t.DodgeCycle:F2} s");
+                Assert.That(idle, Is.EqualTo(t.dodgeDuration + landing + getUp).Within(2 * Dt));
+                Assert.That(jump, Is.LessThan(0.08f), "no sudden drop or rise between frames");
+                Assert.That(lowest, Is.InRange(-0.02f, 0.2f), "the body reaches the ground without sinking");
+            }
+            combat.SetTuning(original);
+            Assert.That(peaks[0], Is.LessThan(peaks[2]), "0.80 s rises more gently than 0.55 s");
+            Assert.That(peaks[1], Is.LessThan(peaks[0]));
+        }
+
+        [UnityTest]
+        public IEnumerator Dodge_OnSlopeAndSteps_FinishesOnTheGround([Values("up slope", "down slope", "up steps", "down steps")] string ground)
+        {
+            bool slope = ground.EndsWith("slope"), up = ground.StartsWith("up");
+            if (slope)
+            {
+                var ramp = Wall(new Vector3(0f, 0f, 20f), new Vector3(4f, 0.5f, 14f));
+                ramp.transform.rotation = Quaternion.Euler(-20f, 0f, 0f);
+                pc.Teleport(new Vector3(0f, 0.35f, 20f), 0f);
+            }
+            else
+            {
+                for (int i = 0; i < 12; i++) Wall(new Vector3(0f, 0.075f * (i + 1), 16f + 0.35f * i), new Vector3(4f, 0.15f * (i + 1), 0.35f));
+                pc.Teleport(up ? new Vector3(0f, 0.1f, 15f) : new Vector3(0f, 1.55f, 19.2f), 0f);
+            }
+            Physics.SyncTransforms();
+            yield return new WaitForSeconds(0.6f);
+            Assert.That(pc.IsGrounded, Is.True, "standing before the dodge");
+            Vector3 from = player.transform.position;
+            var key = up ? Key.W : Key.S;
+            Press(key);
+            yield return Tap(Key.R);
+            Release(key);
+            Assert.That(combat.State, Is.EqualTo(CombatAction.Dodge), combat.LastRejectReason);
+            bool recovered = false;
+            float end = Time.time + 3f;
+            while (combat.State != CombatAction.None && Time.time < end) { recovered |= combat.State == CombatAction.DodgeRecovery; yield return null; }
+            Vector3 moved = player.transform.position - from;
+            TestContext.WriteLine($"[Measure] dodge {ground}: moved {new Vector2(moved.x, moved.z).magnitude:F2} m, height {moved.y:F2} m, get-up shown {recovered}, end {combat.LastEndReason}, grounded {pc.IsGrounded}");
+            Assert.That(combat.State, Is.EqualTo(CombatAction.None));
+            Assert.That(up ? moved.y : -moved.y, Is.GreaterThan(0.2f), "followed the ground");
+            Assert.That(recovered && pc.IsGrounded, Is.True, "landing and get-up play on the ground");
         }
 
         [UnityTest]

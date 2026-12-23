@@ -24,6 +24,7 @@ namespace AlicesLastHope.PlayerCamera
         PlayerCombat combat;
         PlayerController player;
         float amplitude, duration, elapsed;
+        int startFrame;
 
         /// <summary>카메라 기준 현재 흔들림 m(x 오른쪽, y 위). 쉬는 동안 정확히 0.</summary>
         public Vector2 Offset { get; private set; }
@@ -71,6 +72,7 @@ namespace AlicesLastHope.PlayerCamera
             amplitude = Mathf.Max(step.shakeAmplitude, amplitude * Envelope); // 더하지 않고 큰 쪽을 쓴다
             duration = step.shakeDuration;
             elapsed = 0f;
+            startFrame = Time.frameCount;
             ShakeCount++;
             Offset = new Vector2(0f, -amplitude);
         }
@@ -88,6 +90,7 @@ namespace AlicesLastHope.PlayerCamera
             Bind();
             if (!(duration > 0f)) return;
             if (combat == null || combat.IsDead || combat.Gate != null && combat.Gate.IsBlocked) { Clear(); return; }
+            if (Time.frameCount == startFrame) return; // 맞은 프레임에는 설정한 크기를 그대로 보인다(바로 줄이면 60fps에서 절반만 보인다)
             elapsed += Time.deltaTime;
             if (elapsed >= duration) { Clear(); return; }
             float phase = 2f * Mathf.PI * Frequency * elapsed;

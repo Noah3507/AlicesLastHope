@@ -32,7 +32,7 @@ MonoBehaviour:
     clipEnd: 2.03
     blendIn: 0.15
     knockbackDistance: 0.25
-    shakeAmplitude: 0.02
+    shakeAmplitude: 0.04
     shakeDuration: 0.1
   - damage: 10
     duration: 0.64
@@ -45,7 +45,7 @@ MonoBehaviour:
     clipEnd: 1.4
     blendIn: 0.08
     knockbackDistance: 0.25
-    shakeAmplitude: 0.025
+    shakeAmplitude: 0.055
     shakeDuration: 0.1
   - damage: 20
     duration: 0.74
@@ -58,11 +58,11 @@ MonoBehaviour:
     clipEnd: 1.2
     blendIn: 0.08
     knockbackDistance: 0.7
-    shakeAmplitude: 0.045
-    shakeDuration: 0.16
+    shakeAmplitude: 0.075
+    shakeDuration: 0.2
   comboWindow: 0.35
   comboRecovery: 0.5
-  dodgeCancel: 0
+  dodgeCancel: 2
   enemyKnockbackDuration: 0.15
   comboRecoveryClipStart: 1.2
   comboRecoveryClipEnd: 2
@@ -77,8 +77,8 @@ MonoBehaviour:
   dodgeDuration: 0.42
   dodgeInvulnerableStart: 0.05
   dodgeInvulnerableEnd: 0.3
-  dodgeLanding: 0.15
-  dodgeRecovery: 0.55
+  dodgeLanding: 0.2
+  dodgeRecovery: 0.8
   dodgeCooldown: 0.3
   dodgeForwardClipStart: 0.15
   dodgeForwardClipEnd: 0.77

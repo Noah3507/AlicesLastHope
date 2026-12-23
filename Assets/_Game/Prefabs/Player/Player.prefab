@@ -16,6 +16,7 @@ GameObject:
   - component: {fileID: 4612558559645706756}
   - component: {fileID: 7912678295209590829}
   - component: {fileID: 948132883280270269}
+  - component: {fileID: 4986628084779846390}
   m_Layer: 0
   m_Name: Player
   m_TagString: Player
@@ -165,6 +166,24 @@ MonoBehaviour:
   occlusionMask:
     serializedVersion: 2
     m_Bits: 1
+--- !u!114 &4986628084779846390
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3483933090042477143}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 83788d1f4b16f8642957448563614bf3, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: AlicesLastHope.Runtime::AlicesLastHope.Combat.HitImpactFeedback
+  combat: {fileID: 948132883280270269}
+  lightEffect: {fileID: 1604343657660621756, guid: 4ee0733cf8ddcd941b7a5ea207d5ca7e, type: 3}
+  heavyEffect: {fileID: 6594683586165535608, guid: 3ceaa669add62b946b9fedb19fc8a561, type: 3}
+  lightClips: []
+  heavyClips: []
+  volume: 0.8
 --- !u!1 &5021310277178656086
 GameObject:
   m_ObjectHideFlags: 0

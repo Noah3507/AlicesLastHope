@@ -841,7 +841,7 @@ namespace AlicesLastHope.Editor
             dirty |= EnsureComponentRef<PlayerHealth>(root, "tuning", tuning);
             dirty |= EnsureComponentRef<PlayerCombat>(root, "tuning", tuning);
             dirty |= EnsureComponentRef<PlayerCombat>(root, "health", health);
-            return dirty;
+            return dirty | HitImpactBuilder.Ensure(root, combat, log);
         }
 
         static bool EnsureComponentRef<T>(GameObject go, string field, Object value) where T : Component

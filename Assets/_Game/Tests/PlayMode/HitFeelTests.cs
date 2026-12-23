@@ -201,7 +201,7 @@ namespace AlicesLastHope.Tests.PlayMode
             var step = combat.Tuning.Attack(0);
             Measure($"attack 1 shake: peak {peak:F4} m (tuned {step.shakeAmplitude}), lasted {last - at:F3} s, camera turned {turned:F4} deg");
             Assert.That(Shake.ShakeCount, Is.EqualTo(1), "two enemies (one with three colliders), one shake");
-            Assert.That(peak, Is.InRange(step.shakeAmplitude * 0.4f, step.shakeAmplitude * 1.2f));
+            Assert.That(peak, Is.InRange(step.shakeAmplitude * 0.9f, step.shakeAmplitude * 1.2f), "the tuned size is really shown (plus a few mm of Alice's advance in this measurement)");
             Assert.That(last - at, Is.LessThanOrEqualTo(step.shakeDuration + Dt));
             Assert.That(turned, Is.LessThan(0.01f), "position only");
             Assert.That(Shake.Offset, Is.EqualTo(Vector2.zero), "exactly zero afterwards");
@@ -263,6 +263,98 @@ namespace AlicesLastHope.Tests.PlayMode
             health.Kill();
             yield return null;
             Assert.That(Shake.Offset, Is.EqualTo(Vector2.zero), "death");
+        }
+
+        // ---------------------------------------------------------------- 타격 효과
+
+        HitImpactFeedback Impact => player.GetComponent<HitImpactFeedback>();
+
+        [UnityTest]
+        public IEnumerator Impact_RealEnemy_EffectShakeStaggerAndPush_StartWithTheDamage([Values] bool tumbler)
+        {
+            PlaceAlice(Vector3.zero);
+            EncounterEnemy e = tumbler ? Tumbler(new Vector3(0f, 0f, 1.25f)) : Baby(new Vector3(0f, 0f, 1.25f));
+            e.Health.Configure(400); // 3타의 밀림까지 보도록 죽지 않게 한다
+            bool Stunned() => tumbler ? ((TumblerController)e).Brain.State == TumblerState.Hit : ((BabyDollController)e).Brain.State == BabyDollState.Hit;
+            bool Pushed() => tumbler ? ((TumblerController)e).IsKnockedBack : ((BabyDollController)e).IsKnockedBack;
+            var body = e.GetComponent<CharacterController>();
+            yield return Frames(3);
+            var report = new List<string>();
+            int hits = 0, hitFrame = -1, damageFrame = -1;
+            Vector3 before = default;
+            e.Health.Damaged += (_, _) => { damageFrame = Time.frameCount; before = e.transform.position; };
+            combat.HitApplied += (_, _, index) =>
+            {
+                hits++;
+                hitFrame = Time.frameCount;
+                Assert.That(damageFrame, Is.EqualTo(hitFrame), "effect and damage share the frame");
+                Assert.That((Impact.PlayedCount, Shake.ShakeCount), Is.EqualTo((hits, hits)), "one effect and one shake per hit");
+                Assert.That(Impact.LastEffect.name, Does.StartWith(index == 2 ? "FX_HitHeavy" : "FX_HitLight"));
+                Assert.That(Impact.LastEffect.isPlaying, Is.True);
+                Assert.That(Stunned() && Pushed(), Is.True, "stagger and push begin in the same call");
+                float surface = PlanarDistance(Impact.LastPosition, e.transform.position) - body.radius;
+                float side = player.transform.InverseTransformPoint(Impact.LastPosition).x;
+                Assert.That(Mathf.Sign(side), Is.EqualTo(index == 1 ? -1f : 1f), "on the side the teaspoon passes, not hidden behind Alice");
+                report.Add($"hit {index + 1}: effect {surface:F2} m in front of the surface, height {Impact.LastPosition.y - e.transform.position.y:F2} m");
+                Assert.That(surface, Is.InRange(-0.15f, 0.2f), "on the side that was hit");
+                Assert.That(Impact.LastPosition.y - e.transform.position.y, Is.InRange(0.1f, body.height), "on the body");
+            };
+            yield return Click();
+            for (int i = 0; i < 3; i++)
+            {
+                int want = i + 1;
+                yield return Until(() => hits == want, 2f, "hit " + want);
+                // 코루틴은 맞은 프레임의 Update 뒤에 이어지므로 밀림과 피격 표시가 이미 시작됐어야 한다
+                Assert.That(Time.frameCount, Is.EqualTo(hitFrame));
+                report.Add($"moved {PlanarDistance(before, e.transform.position) * 100f:F1} cm in the hit frame");
+                Assert.That(PlanarDistance(before, e.transform.position), Is.GreaterThan(0.01f), "the push shows in the hit frame");
+                if (!tumbler) Assert.That(e.GetComponent<BabyDollAnimatorDriver>().ShownState, Is.EqualTo("Hit"), "the hit animation starts in the hit frame");
+                if (i == 2) break;
+                yield return Until(() => combat.InComboWindow, 1f, "window"); yield return Click();
+            }
+            yield return UntilIdle();
+            Measure($"{e.name}: {string.Join(", ", report)}");
+            Assert.That(hits, Is.EqualTo(3));
+            yield return WaitSeconds(0.6f);
+            Assert.That(Impact.LastEffect.IsAlive(true), Is.False, "the effect ends by itself");
+            Assert.That(Shake.Offset, Is.EqualTo(Vector2.zero));
+        }
+
+        [UnityTest]
+        public IEnumerator Impact_NothingOnMissOrIneffectiveHit_OnePerEnemy_CappedForGroups()
+        {
+            yield return Click();
+            yield return UntilIdle();
+            Assert.That((Impact.PlayedCount, Shake.ShakeCount), Is.EqualTo((0, 0)), "miss");
+
+            var shielded = Dummy("Shielded", new Vector3(0f, 0f, 1.6f), 0.3f);
+            shielded.Configure(40, 100f);
+            shielded.TryApplyDamage(new DamageInfo(1, player, Vector3.zero, AttackIds.Next()));
+            yield return Click();
+            yield return UntilIdle();
+            Assert.That(shielded.LastResult, Is.EqualTo(DamageResult.IgnoredInvulnerable), "the swing reached it");
+            Assert.That((Impact.PlayedCount, Shake.ShakeCount), Is.EqualTo((0, 0)), "ineffective hit");
+            Object.Destroy(shielded.gameObject);
+            yield return WaitSeconds(0.3f);
+
+            PlaceAlice(Vector3.zero);
+            yield return Frames(3);
+            var many = Dummy("Many colliders", new Vector3(0f, 0f, 1.6f), 0.3f, 1.6f, 40, true);
+            yield return Click();
+            yield return UntilIdle();
+            Assert.That((many.AppliedCount, Impact.PlayedCount), Is.EqualTo((1, 1)), "three colliders, one effect");
+
+            PlaceAlice(Vector3.zero);
+            yield return Frames(3);
+            var group = new List<EnemyHealth> { many };
+            foreach (float x in new[] { -0.8f, -0.4f, 0.4f, 0.8f }) group.Add(Dummy("Group " + x, new Vector3(x, 0f, 1.35f), 0.15f));
+            yield return Click();
+            yield return UntilIdle();
+            int hit = group.Count(g => g.AppliedCount > (g == many ? 1 : 0));
+            Measure($"group swing: {hit} enemies hit, {Impact.PlayedCount - 1} effects, {Shake.ShakeCount - 1} shake");
+            Assert.That(hit, Is.GreaterThan(HitImpactFeedback.MaxPerSwing));
+            Assert.That(Impact.PlayedCount - 1, Is.EqualTo(HitImpactFeedback.MaxPerSwing));
+            Assert.That(Shake.ShakeCount - 1, Is.EqualTo(1));
         }
 
         // ---------------------------------------------------------------- 섞인 전투의 압박
@@ -330,11 +422,28 @@ namespace AlicesLastHope.Tests.PlayMode
             Assert.That(bridge.Animator.runtimeAnimatorController, Is.SameAs(controller));
 
             yield return Tap(Key.LeftCtrl, Key.LeftShift, Key.Digit9);
-            Assert.That(combat.Tuning.dodgeCancel, Is.EqualTo(DodgeCancelPolicy.Never));
+            Assert.That(fight.dodgeCancel, Is.EqualTo(DodgeCancelPolicy.Never), "game default");
+            Assert.That(combat.Tuning.dodgeCancel, Is.EqualTo(DodgeCancelPolicy.BeforeHit));
             yield return Tap(Key.LeftCtrl, Key.LeftShift, Key.Digit9);
             Assert.That(combat.Tuning.Attack(0).duration, Is.EqualTo(0.46f).Within(1e-4f));
             yield return Tap(Key.LeftCtrl, Key.LeftShift, Key.Digit9);
             Assert.That(combat.Tuning, Is.SameAs(fight));
+
+            // 기상 시간과 타격감 후보는 서로 섞이고, 모두 돌리면 원래 에셋으로 온다
+            var impact = player.GetComponent<HitImpactFeedback>();
+            yield return Tap(Key.LeftCtrl, Key.LeftShift, DevLocomotionCompare.GetUpKey);
+            Assert.That((combat.Tuning.dodgeLanding, combat.Tuning.dodgeRecovery, combat.Tuning.dodgeCancel), Is.EqualTo((0.20f, 0.95f, DodgeCancelPolicy.Never)));
+            yield return Tap(Key.LeftCtrl, Key.LeftShift, DevLocomotionCompare.ImpactKey);
+            Assert.That((combat.Tuning.dodgeRecovery, combat.Tuning.Attack(2).shakeAmplitude, impact.EffectsEnabled), Is.EqualTo((0.95f, 0.0225f, true)));
+            yield return Tap(Key.LeftCtrl, Key.LeftShift, DevLocomotionCompare.ImpactKey);
+            Assert.That(impact.EffectsEnabled, Is.False);
+            yield return Tap(Key.LeftCtrl, Key.LeftShift, DevLocomotionCompare.GetUpKey);
+            Assert.That((combat.Tuning.dodgeLanding, combat.Tuning.dodgeRecovery), Is.EqualTo((0.15f, 0.55f)));
+            yield return Tap(Key.LeftCtrl, Key.LeftShift, DevLocomotionCompare.GetUpKey);
+            yield return Tap(Key.LeftCtrl, Key.LeftShift, DevLocomotionCompare.ImpactKey);
+            Assert.That(combat.Tuning, Is.SameAs(fight));
+            Assert.That(impact.EffectsEnabled, Is.True);
+            Assert.That((fight.dodgeRecovery, fight.Attack(2).shakeAmplitude), Is.EqualTo((0.80f, 0.075f)), "asset untouched");
 
             baby.Health.TryApplyDamage(new DamageInfo(10, player, Vector3.zero, AttackIds.Next()));
             yield return Tap(Key.LeftCtrl, Key.LeftShift, Key.E);

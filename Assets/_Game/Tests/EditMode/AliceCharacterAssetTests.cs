@@ -388,7 +388,7 @@ namespace AlicesLastHope.Tests
             var used = shortcuts.GetAvailableShortcutIds().SelectMany(id => shortcuts.GetShortcutBinding(id).keyCombinationSequence.Select(k => (id, k)))
                 .Where(x => x.k.action && x.k.shift && !x.k.alt).ToArray();
             Assert.That(used.Any(x => x.k.keyCode == KeyCode.C), Is.True, "the check sees the console shortcut");
-            foreach (var key in new[] { DevLocomotionCompare.MovementKey, DevLocomotionCompare.EnemyKey, DevLocomotionCompare.RunKey, DevLocomotionCompare.WalkKey, DevLocomotionCompare.CameraKey })
+            foreach (var key in new[] { DevLocomotionCompare.GetUpKey, DevLocomotionCompare.ImpactKey, DevLocomotionCompare.MovementKey, DevLocomotionCompare.EnemyKey, DevLocomotionCompare.RunKey, DevLocomotionCompare.WalkKey, DevLocomotionCompare.CameraKey })
             {
                 var code = (KeyCode)System.Enum.Parse(typeof(KeyCode), key.ToString());
                 Assert.That(used.Where(x => x.k.keyCode == code).Select(x => x.id), Is.Empty, "Ctrl+Shift+" + key);

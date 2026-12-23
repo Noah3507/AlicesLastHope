@@ -44,7 +44,9 @@ namespace AlicesLastHope.Tests.EditMode
             CollectionAssert.AreEqual(damage, PlayerCombatTuning.OriginalSpecDamage);
             Assert.That(t.comboWindow, Is.EqualTo(0.35f).Within(1e-4f));
             Assert.That(t.comboRecovery, Is.EqualTo(0.5f).Within(1e-4f));
-            Assert.That(t.dodgeCancel, Is.EqualTo(DodgeCancelPolicy.BeforeHit));
+            Assert.That(t.dodgeCancel, Is.EqualTo(DodgeCancelPolicy.Never), "no dodge while attacking (DD-156)");
+            Assert.That(t.attacks.Select(a => (a.shakeAmplitude, a.shakeDuration)), Is.EqualTo(new[] { (0.04f, 0.10f), (0.055f, 0.10f), (0.075f, 0.20f) }));
+            Assert.That(ScriptableObject.CreateInstance<PlayerCombatTuning>().dodgeCancel, Is.EqualTo(DodgeCancelPolicy.Never), "new assets start with the same rule");
             Assert.That(t.attackRange, Is.EqualTo(1.5f).Within(1e-4f));
             Assert.That(t.attackHalfAngle, Is.EqualTo(45f).Within(1e-4f));
             Assert.That(t.attackHeightMin, Is.EqualTo(-0.3f).Within(1e-4f));
@@ -53,15 +55,15 @@ namespace AlicesLastHope.Tests.EditMode
             Assert.That(t.dodgeDuration, Is.EqualTo(0.42f).Within(1e-4f));
             Assert.That(t.dodgeInvulnerableStart, Is.EqualTo(0.05f).Within(1e-4f));
             Assert.That(t.dodgeInvulnerableEnd, Is.EqualTo(0.30f).Within(1e-4f));
-            Assert.That(t.dodgeLanding, Is.EqualTo(0.15f).Within(1e-4f));
-            Assert.That(t.dodgeRecovery, Is.EqualTo(0.55f).Within(1e-4f), "Step 16: get-up 0.40 -> 0.55 s");
+            Assert.That(t.dodgeLanding, Is.EqualTo(0.20f).Within(1e-4f));
+            Assert.That(t.dodgeRecovery, Is.EqualTo(0.80f).Within(1e-4f), "Step 16: get-up 0.40 -> 0.55 -> 0.80 s");
             Assert.That(t.dodgeCooldown, Is.EqualTo(0.3f).Within(1e-4f));
-            Assert.That(t.DodgeCycle, Is.EqualTo(1.42f).Within(1e-4f), "0.42 dodge + 0.15 landing + 0.55 get-up + 0.3 cooldown from the end of the get-up (D-4)");
+            Assert.That(t.DodgeCycle, Is.EqualTo(1.72f).Within(1e-4f), "0.42 dodge + 0.20 landing + 0.80 get-up + 0.3 cooldown from the end of the get-up (D-4)");
             Assert.That(t.dodgeExitBlend, Is.EqualTo(0.20f).Within(1e-4f));
             Assert.That(t.comboRecoveryBlend, Is.InRange(0.2f, t.comboRecovery), "return-to-idle blend fits inside the recovery");
-            // 일어나기 구간은 거의 선 자세(hips 0.88m 이상, 선 자세 0.917m)까지 쓰고 배속은 ×2.6 이하(검수 전 ×3.2).
-            Assert.That((t.dodgeForwardGetUpEnd - t.dodgeForwardGetUpStart) / t.dodgeRecovery, Is.LessThanOrEqualTo(2.6f));
-            Assert.That((t.dodgeBackGetUpEnd - t.dodgeBackGetUpStart) / t.dodgeRecovery, Is.LessThanOrEqualTo(2.6f));
+            // 일어나기 구간은 거의 선 자세(hips 0.88m 이상, 선 자세 0.917m)까지 쓰고 배속은 ×1.8 이하(이전 ×2.5, 그 전 ×3.2).
+            Assert.That((t.dodgeForwardGetUpEnd - t.dodgeForwardGetUpStart) / t.dodgeRecovery, Is.LessThanOrEqualTo(1.8f));
+            Assert.That((t.dodgeBackGetUpEnd - t.dodgeBackGetUpStart) / t.dodgeRecovery, Is.LessThanOrEqualTo(1.8f));
             Assert.That(t.dodgeForwardGetUpEnd, Is.GreaterThanOrEqualTo(2.5f));
             Assert.That(t.dodgeBackGetUpEnd, Is.GreaterThanOrEqualTo(2.55f));
             Assert.That(t.maxHealth, Is.EqualTo(100));

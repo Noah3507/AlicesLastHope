@@ -154,6 +154,10 @@ namespace AlicesLastHope.Combat
         public int TotalHitsApplied { get; private set; }
         public int SwingHitCount { get; private set; }
         public string LastHitResult { get; private set; } = "-";
+        /// <summary>마지막 유효 타격이 닿은 대상 표면 위치(월드). <see cref="HitApplied"/> 안에서 읽는다.</summary>
+        public Vector3 LastHitPoint { get; private set; }
+        /// <summary>마지막 유효 타격이 닿은 콜라이더의 범위(맞은 순간).</summary>
+        public Bounds LastHitBounds { get; private set; }
         public int LastHealAmount { get; private set; }
         /// <summary>물약을 마시는 중이고 아직 회복·차감하지 않았는지.</summary>
         public bool ItemHealPending => itemHeal != null;
@@ -360,7 +364,7 @@ namespace AlicesLastHope.Combat
             return true;
         }
 
-        /// <summary>지금 1·2타를 회피로 끊을 수 있는 때인지(조정 데이터의 정책). 타격 창이 열린 뒤에는 기본으로 끊지 못한다.</summary>
+        /// <summary>지금 1·2타를 회피로 끊을 수 있는 때인지(조정 데이터의 정책). 게임 기본(Never)에서는 항상 false.</summary>
         bool CanDodgeCancelNow => tuning.dodgeCancel == DodgeCancelPolicy.Anytime
             || tuning.dodgeCancel == DodgeCancelPolicy.BeforeHit && elapsed < CurrentStep.hitStart;
 
@@ -635,6 +639,7 @@ namespace AlicesLastHope.Combat
                 if (!CombatMath.InArc(feet, forward, point, range, tuning.attackHalfAngle, tuning.attackHeightMin, tuning.attackHeightMax)) continue;
                 if (Occluded(eye, point, target)) continue;
                 frameOwners.Add(key);
+                var bounds = c.bounds; // 처치되면 콜라이더가 꺼지므로 먼저 읽는다
                 var result = target.TryApplyDamage(new DamageInfo(step.damage, gameObject, feet, CurrentAttackId, step.knockbackDistance, tuning.enemyKnockbackDuration));
                 LastHitResult = $"{((Component)target).name}: {result}";
                 // 무적·꺼짐은 같은 휘두르기의 남은 창에서 다시 시도할 수 있다(호출당 부작용 없음). 나머지 결과는 이 휘두르기에서 끝.
@@ -643,6 +648,8 @@ namespace AlicesLastHope.Combat
                 {
                     TotalHitsApplied++;
                     SwingHitCount++;
+                    LastHitPoint = point;
+                    LastHitBounds = bounds;
                     Safe(() => HitApplied?.Invoke(target, result, attackIndex));
                     if (!IsAttacking) return;
                 }

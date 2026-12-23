@@ -3,14 +3,14 @@ using UnityEngine;
 
 namespace AlicesLastHope.Combat
 {
-    /// <summary>공격 1·2타를 회피로 끊을 수 있는 때(Step 16). 3타와 마무리 경직은 어느 값에서도 끊을 수 없다.</summary>
+    /// <summary>공격 1·2타를 회피로 끊을 수 있는 때(Step 16). 게임 기본은 <see cref="Never"/>(DD-156), 나머지는 개발 비교용이다. 3타와 마무리 경직은 어느 값에서도 끊을 수 없다.</summary>
     public enum DodgeCancelPolicy
     {
-        /// <summary>타격 창이 열리기 전(티스푼을 드는 동안)만. 휘두르기 시작하면 끝까지 간다.</summary>
+        /// <summary>타격 창이 열리기 전(티스푼을 드는 동안)만. 휘두르기 시작하면 끝까지 간다(비교용).</summary>
         BeforeHit,
-        /// <summary>1·2타 전체(Step 9~15 방식).</summary>
+        /// <summary>1·2타 전체(Step 9~15 방식, 비교용).</summary>
         Anytime,
-        /// <summary>공격 중에는 회피할 수 없다(비교용).</summary>
+        /// <summary>게임 기본: 공격을 시작하면 그 공격이 끝날 때까지 회피할 수 없다. 누른 R은 저장하지 않는다.</summary>
         Never,
     }
 
@@ -81,7 +81,7 @@ namespace AlicesLastHope.Combat
         [Tooltip("3타 뒤 마무리 경직 s.")]
         [Min(0f)] public float comboRecovery = 0.5f;
         [Tooltip("1·2타를 회피로 끊을 수 있는 때.")]
-        public DodgeCancelPolicy dodgeCancel = DodgeCancelPolicy.BeforeHit;
+        public DodgeCancelPolicy dodgeCancel = DodgeCancelPolicy.Never;
         [Tooltip("적을 미는 시간 s(적의 경직보다 길면 경직 길이로 줄인다).")]
         [Min(0.01f)] public float enemyKnockbackDuration = 0.15f;
         [Tooltip("시각: 3타 꼬리 구간(원본 Attack_03) 시작·끝 s. Step 9 검수 뒤 마무리 경직 표시에는 쓰지 않는다(옆으로 든 자세가 남음): 3타 끝 자세에서 기본 자세로 바로 블렌딩한다.")]
@@ -110,9 +110,9 @@ namespace AlicesLastHope.Combat
         public float dodgeInvulnerableStart = 0.05f;
         public float dodgeInvulnerableEnd = 0.30f;
         [Tooltip("착지해 엎드린 구간 s. 무적이 아니다.")]
-        [Min(0f)] public float dodgeLanding = 0.15f;
+        [Min(0f)] public float dodgeLanding = 0.20f;
         [Tooltip("일어나기 s(착지 다음).")]
-        [Min(0f)] public float dodgeRecovery = 0.55f;
+        [Min(0f)] public float dodgeRecovery = 0.80f;
         [Tooltip("재사용 대기 s. 일어나기 끝부터(D-4).")]
         [Min(0f)] public float dodgeCooldown = 0.3f;
         [Tooltip("시각: Dodge_F 몸 던지기 구간, 착지 끝, 일어나기 구간(원본 s). 착지는 던지기 끝부터, 일어나기는 착지 끝부터 이어서 중간에 건너뛰는 자세가 없다(실측: 1.05초→1.33초로 건너뛰면 뼈가 최대 0.4m 튄다).")]
@@ -152,9 +152,9 @@ namespace AlicesLastHope.Combat
         /// </summary>
         public static AttackStep[] DefaultAttacks() => new[]
         {
-            new AttackStep { damage = 10, duration = 0.68f, hitStart = 0.31f, hitEnd = 0.41f, advanceDistance = 0.24f, advanceStart = 0.12f, advanceDuration = 0.25f, clipStart = 1.05f, clipEnd = 2.03f, blendIn = 0.15f, knockbackDistance = 0.25f, shakeAmplitude = 0.02f, shakeDuration = 0.10f },
-            new AttackStep { damage = 10, duration = 0.64f, hitStart = 0.19f, hitEnd = 0.32f, advanceDistance = 0.73f, advanceStart = 0.00f, advanceDuration = 0.30f, clipStart = 0.50f, clipEnd = 1.40f, blendIn = 0.08f, knockbackDistance = 0.25f, shakeAmplitude = 0.025f, shakeDuration = 0.10f },
-            new AttackStep { damage = 20, duration = 0.74f, hitStart = 0.20f, hitEnd = 0.31f, advanceDistance = 0.41f, advanceStart = 0.00f, advanceDuration = 0.30f, clipStart = 0.20f, clipEnd = 1.20f, blendIn = 0.08f, knockbackDistance = 0.70f, shakeAmplitude = 0.045f, shakeDuration = 0.16f },
+            new AttackStep { damage = 10, duration = 0.68f, hitStart = 0.31f, hitEnd = 0.41f, advanceDistance = 0.24f, advanceStart = 0.12f, advanceDuration = 0.25f, clipStart = 1.05f, clipEnd = 2.03f, blendIn = 0.15f, knockbackDistance = 0.25f, shakeAmplitude = 0.04f, shakeDuration = 0.10f },
+            new AttackStep { damage = 10, duration = 0.64f, hitStart = 0.19f, hitEnd = 0.32f, advanceDistance = 0.73f, advanceStart = 0.00f, advanceDuration = 0.30f, clipStart = 0.50f, clipEnd = 1.40f, blendIn = 0.08f, knockbackDistance = 0.25f, shakeAmplitude = 0.055f, shakeDuration = 0.10f },
+            new AttackStep { damage = 20, duration = 0.74f, hitStart = 0.20f, hitEnd = 0.31f, advanceDistance = 0.41f, advanceStart = 0.00f, advanceDuration = 0.30f, clipStart = 0.20f, clipEnd = 1.20f, blendIn = 0.08f, knockbackDistance = 0.70f, shakeAmplitude = 0.075f, shakeDuration = 0.20f },
         };
 
         /// <summary>
