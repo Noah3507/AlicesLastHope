@@ -1,6 +1,6 @@
 # 플레이어 시스템 (Phase 1: 이동·점프·3인칭 카메라)
 
-> **Step 16 후보 적용 중(사용자 검수 전, Q-142)**: 걷기 2.4 m/s, 지상 가감속 0.14/0.16초, 몸 회전 0.22초, 카메라 거리 3.5m, 새 Blend Tree. 아래 수치는 이전 승인값이며 비교와 근거는 [이동·전투·타격감 개선](GameplayFeel.md)에 있다.
+> **Step 16 후보 적용 중(사용자 검수 전, Q-142)**: 걷기 1.8 m/s, 지상 가감속 0.14/0.16초, 몸 회전 0.22초, 카메라 거리 3.2m, 새 Blend Tree. 아래 수치는 이전 승인값이며 비교와 근거는 [이동·전투·타격감 개선](GameplayFeel.md)에 있다.
 
 승인 근거는 [DESIGN_DECISIONS.md](../DESIGN_DECISIONS.md)의 DD-005~DD-020이다(현재 조작감 개발 기준은 DD-018). 임시 해석은 [OPEN_QUESTIONS.md](../OPEN_QUESTIONS.md)의 Q-002~Q-024에 있다. 이 문서는 현재 코드에 구현된 내용만 다룬다. 락온(Phase 2)은 [LockOnSystem.md](LockOnSystem.md)에 있다.
 

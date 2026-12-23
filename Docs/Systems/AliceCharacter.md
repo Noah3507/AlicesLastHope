@@ -1,6 +1,6 @@
 # 정식 앨리스 캐릭터와 기본 애니메이션 (Step 8)
 
-> **Step 16 후보 적용 중(사용자 검수 전, Q-142)**: 걷기와 달리기는 보폭을 넓힌 파생 클립을 쓰고(달리기 ×1.4), `PlayerLocomotion_WalkB`는 이전 A안(걷기에 Run_F)을 담는 비교용으로 바뀌었다. 아래 A/B 설명은 이전 기록이다. [이동·전투·타격감 개선](GameplayFeel.md)
+> **Step 16 후보 적용 중(사용자 검수 전, Q-142)**: 걷기는 보폭을 조금 넓힌 파생 클립(1.8 m/s ×1.1), 달리기는 원본 Run_F ×1.25를 쓰고, `PlayerLocomotion_WalkB`는 이전 A안(걷기에 Run_F)을 담는 비교용으로 바뀌었다. 아래 A/B 설명은 이전 기록이다. [이동·전투·타격감 개선](GameplayFeel.md)
 
 승인 근거는 [DESIGN_DECISIONS.md](../DESIGN_DECISIONS.md)의 DD-086~DD-091, 관련 질문은 [OPEN_QUESTIONS.md](../OPEN_QUESTIONS.md)의 Q-102~Q-106이다(Q-102·Q-103·Q-105 해결). 이동·점프 물리와 카메라는 [PlayerSystem.md](PlayerSystem.md)를 따르며 이번 단계에서 바뀌지 않았다. 이 문서는 현재 코드와 에셋에 구현된 내용만 다룬다.
 
