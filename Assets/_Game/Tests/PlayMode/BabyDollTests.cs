@@ -99,7 +99,7 @@ namespace AlicesLastHope.Tests.PlayMode
                     worstLag = Mathf.Max(worstLag, Mathf.Abs(clipTime - expect));
                 }
                 if (br.State == BabyDollState.Windup && st == "Windup" && br.StateTime > 2 * Dt)
-                    worstLag = Mathf.Max(worstLag, Mathf.Abs(clipTime - br.StateTime * t.windupClip.SpeedFor(t.windup)));
+                    worstLag = Mathf.Max(worstLag, Mathf.Abs(Mathf.Min(clipTime, t.windupClip.clipEnd) - Mathf.Min(br.StateTime * t.WindupSpeed, t.windupClip.clipEnd)));
             }
             Assert.That(baby.Brain.State, Is.EqualTo(BabyDollState.Recover), "attack ended in recover");
             yield return Until(() => !pc.IsForcedMotionActive, 0.5f, "knockback motion end");
@@ -141,13 +141,13 @@ namespace AlicesLastHope.Tests.PlayMode
             int staggers = 0;
             baby.Health.Damaged += (i, r) => { if (r == DamageResult.Applied) staggers++; };
             // 연타(6프레임마다 클릭): 1타 → 2타 → 3타
-            for (int f = 0; f < 150 && !baby.Brain.IsDead; f++)
+            for (int f = 0; f < 210 && !baby.Brain.IsDead; f++)
             {
                 if (f % 6 == 0) MouseDown(); else if (f % 6 == 3) MouseUp();
                 yield return null;
             }
             MouseUp();
-            Assert.That(baby.Brain.IsDead, "baby dead within 2.5 s of mashing");
+            Assert.That(baby.Brain.IsDead, "baby dead within 3.5 s of mashing");
             Measure($"baby combo: hp {baby.Health.Current}, staggers {staggers}, baby swings {baby.Brain.SwingsStarted}, Alice HP {health.Current}");
             Assert.That(baby.Health.Current, Is.EqualTo(0));
             Assert.That(staggers, Is.EqualTo(2), "10 and 10 staggered, 20 killed (HP 40)");

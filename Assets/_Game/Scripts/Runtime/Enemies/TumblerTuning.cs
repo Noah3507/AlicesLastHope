@@ -51,6 +51,8 @@ namespace AlicesLastHope.Enemies
 
         [Header("피격·사망")]
         public float hitStun = 0.4f;
+        [Tooltip("넉백 거리 배율(플레이어 공격 데이터의 거리에 곱함). 무거운 몸이라 아기 인형보다 덜 밀린다.")]
+        public float knockbackScale = 0.7f;
         public float deathDuration = 1f;
         public float fadeDuration = 0.8f;
 
