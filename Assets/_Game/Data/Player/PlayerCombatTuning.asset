@@ -22,37 +22,48 @@ MonoBehaviour:
   hitBlendIn: 0.05
   attacks:
   - damage: 10
-    duration: 0.46
-    hitStart: 0.13
-    hitEnd: 0.22
+    duration: 0.68
+    hitStart: 0.31
+    hitEnd: 0.41
     advanceDistance: 0.24
-    advanceStart: 0.05
-    advanceDuration: 0.2
-    clipStart: 1.3
+    advanceStart: 0.12
+    advanceDuration: 0.25
+    clipStart: 1.05
     clipEnd: 2.03
-    blendIn: 0.1
+    blendIn: 0.15
+    knockbackDistance: 0.25
+    shakeAmplitude: 0.04
+    shakeDuration: 0.1
   - damage: 10
-    duration: 0.53
-    hitStart: 0.14
-    hitEnd: 0.25
+    duration: 0.64
+    hitStart: 0.19
+    hitEnd: 0.32
     advanceDistance: 0.73
     advanceStart: 0
-    advanceDuration: 0.25
-    clipStart: 0.55
+    advanceDuration: 0.3
+    clipStart: 0.5
     clipEnd: 1.4
     blendIn: 0.08
+    knockbackDistance: 0.25
+    shakeAmplitude: 0.055
+    shakeDuration: 0.1
   - damage: 20
-    duration: 0.6
-    hitStart: 0.14
-    hitEnd: 0.23
+    duration: 0.74
+    hitStart: 0.2
+    hitEnd: 0.31
     advanceDistance: 0.41
     advanceStart: 0
-    advanceDuration: 0.25
-    clipStart: 0.25
+    advanceDuration: 0.3
+    clipStart: 0.2
     clipEnd: 1.2
     blendIn: 0.08
-  comboWindow: 0.3
-  comboRecovery: 0.4
+    knockbackDistance: 0.7
+    shakeAmplitude: 0.075
+    shakeDuration: 0.2
+  comboWindow: 0.35
+  comboRecovery: 0.5
+  dodgeCancel: 2
+  enemyKnockbackDuration: 0.15
   comboRecoveryClipStart: 1.2
   comboRecoveryClipEnd: 2
   comboRecoveryBlend: 0.35
@@ -63,18 +74,22 @@ MonoBehaviour:
   attackHeightMax: 2
   occlusionOriginHeight: 1
   dodgeDistance: 3
-  dodgeDuration: 0.35
+  dodgeDuration: 0.42
   dodgeInvulnerableStart: 0.05
   dodgeInvulnerableEnd: 0.3
-  dodgeRecovery: 0.4
-  dodgeCooldown: 0.5
+  dodgeLanding: 0.2
+  dodgeRecovery: 0.95
+  dodgeGetUpRate: 1
+  dodgeCooldown: 0.3
   dodgeForwardClipStart: 0.15
   dodgeForwardClipEnd: 0.77
-  dodgeForwardGetUpStart: 1.5
+  dodgeForwardLandingEnd: 1.15
+  dodgeForwardGetUpStart: 1.15
   dodgeForwardGetUpEnd: 2.5
   dodgeBackClipStart: 0.15
   dodgeBackClipEnd: 0.75
-  dodgeBackGetUpStart: 1.7
+  dodgeBackLandingEnd: 1.15
+  dodgeBackGetUpStart: 1.15
   dodgeBackGetUpEnd: 2.55
   dodgeBlendIn: 0.06
   dodgeExitBlend: 0.2

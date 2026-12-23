@@ -17,8 +17,8 @@ MonoBehaviour:
   loseRange: 10
   detectHeight: 2
   loseHeight: 3
-  moveSpeed: 3
-  turnSpeed: 540
+  moveSpeed: 2.2
+  turnSpeed: 360
   gravity: 20
   maxFallSpeed: 20
   minSurfaceGap: 0.05
@@ -26,7 +26,7 @@ MonoBehaviour:
   maxStepDown: 0.45
   fallRecoverDepth: 5
   attackStartDistance: 1.5
-  windup: 0.4
+  windup: 0.65
   swingCount: 3
   swingDuration: 0.35
   swingClipContacts:
@@ -39,11 +39,12 @@ MonoBehaviour:
   attackHeightMax: 1
   exitMargin: 0
   damage: 15
-  recover: 0.8
+  recover: 1
   swingSuperArmor: 0
   occlusionOriginHeight: 0.6
   targetAimHeight: 0.9
-  hitStun: 0.2
+  hitStun: 0.35
+  knockbackScale: 1
   deathDuration: 1.2
   fadeDuration: 0.8
   idle:
@@ -59,6 +60,7 @@ MonoBehaviour:
     clipStart: 0
     clipEnd: 0.4
     blendIn: 0.12
+  windupMinPlayback: 1
   swingClip:
     clipStart: 0
     clipEnd: 1.067

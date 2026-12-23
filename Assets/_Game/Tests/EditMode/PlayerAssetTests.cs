@@ -83,11 +83,12 @@ namespace AlicesLastHope.Tests.EditMode
             Assert.That(d, Is.Not.Null);
             Assert.That(prefab.GetComponent<PlayerController>().Tuning, Is.SameAs(d));
             Assert.That(d.Validate(), Is.Empty);
-            Assert.That(d.walkSpeed, Is.EqualTo(3.5f));
+            Assert.That(d.walkSpeed, Is.EqualTo(1.6f), "Step 16-1 final choice A");
+            Assert.That(d.airStandingMaxSpeed, Is.EqualTo(3.5f), "air control unchanged");
             Assert.That(d.runSpeed, Is.EqualTo(6f));
-            Assert.That(d.walkAccelTime, Is.EqualTo(0.10f).Within(1e-5f));
-            Assert.That(d.walkDecelTime, Is.EqualTo(0.12f).Within(1e-5f));
-            Assert.That(d.turn180Time, Is.EqualTo(0.18f).Within(1e-5f));
+            Assert.That(d.walkAccelTime, Is.EqualTo(0.14f).Within(1e-5f));
+            Assert.That(d.walkDecelTime, Is.EqualTo(0.16f).Within(1e-5f));
+            Assert.That(d.turn180Time, Is.EqualTo(0.22f).Within(1e-5f));
             Assert.That(d.moveDirectionFollowsFacing, Is.False);
             Assert.That(d.jumpHeight, Is.EqualTo(1f));
             Assert.That(d.jumpAirTime, Is.EqualTo(0.7f).Within(1e-5f));
@@ -128,7 +129,9 @@ namespace AlicesLastHope.Tests.EditMode
             var t = AssetDatabase.LoadAssetAtPath<PlayerCameraTuning>(CameraTuningPath);
             Assert.That(t, Is.Not.Null);
             Assert.That(t.pivotHeight, Is.EqualTo(1.2f)); // DD-029
-            Assert.That(t.distance, Is.EqualTo(4f));
+            Assert.That(t.distance, Is.EqualTo(3.2f)); // Step 16 2차 검수(이전 4)
+            var rig = AssetDatabase.LoadAssetAtPath<GameObject>(RigPrefabPath);
+            Assert.That(rig.GetComponentsInChildren<CameraHitShake>(true).Length, Is.EqualTo(1), "one hit shake on the camera rig");
             Assert.That(t.minPitch, Is.EqualTo(-10f));
             Assert.That(t.maxPitch, Is.EqualTo(60f));
             Assert.That(t.defaultPitch, Is.EqualTo(15f));

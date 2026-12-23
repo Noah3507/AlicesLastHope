@@ -218,10 +218,19 @@ namespace AlicesLastHope.Tests.PlayMode
             world.Run(Move(Vector3.forward, true), 0.6f, dt);
             float run = P.HorizontalSpeed;
             float stopFromRun = -1f;
+            Vector3 stopStart = P.transform.position;
             world.Run(default, 0.5f, dt, t => { if (stopFromRun < 0f && P.HorizontalSpeed < 1e-3f) stopFromRun = t; });
             log.Add($"walk {walk:F3} run {run:F3} m/s, 0→walk {accel:F3}s, walk→0 {decel:F3}s, run→0 {stopFromRun:F3}s");
-            Assert.That(walk, Is.EqualTo(3.5f).Within(0.05f));
+            Assert.That(walk, Is.EqualTo(tuning.walkSpeed).Within(0.05f));
+            Assert.That(tuning.walkSpeed, Is.EqualTo(path == PresetPaths[3] ? 1.6f : 3.5f), "Step 16 changes only the game preset");
             Assert.That(run, Is.EqualTo(6f).Within(0.05f));
+            if (path == PresetPaths[3])
+            {
+                // 걷기 감속을 부드럽게 해도 달리다 멈추는 거리는 이전(0.21초, 0.62m)과 비슷해야 한다. 걷기 1.8m/s에서 0.31초(2.4에서 0.29초), 거리는 같다.
+                Measure($"run stop {stopFromRun:F3}s, {Vector3.Distance(P.transform.position, stopStart):F3}m");
+                Assert.That(stopFromRun, Is.LessThan(0.32f), "run stop time");
+                Assert.That(Vector3.Distance(P.transform.position, stopStart), Is.LessThan(0.8f), "run stop distance");
+            }
             Assert.That(accel, Is.EqualTo(tuning.walkAccelTime).Within(dt + 1e-3f));
             Assert.That(decel, Is.EqualTo(tuning.walkDecelTime).Within(dt + 1e-3f));
 
@@ -298,11 +307,11 @@ namespace AlicesLastHope.Tests.PlayMode
             var d = LoadPreset(PresetPaths[3]);
             world.Track(d);
             Assert.That(d.Validate(), Is.Empty);
-            Assert.That(d.walkSpeed, Is.EqualTo(3.5f));
+            Assert.That(d.walkSpeed, Is.EqualTo(1.6f));
             Assert.That(d.runSpeed, Is.EqualTo(6f));
-            Assert.That(d.walkAccelTime, Is.EqualTo(0.10f).Within(1e-5f));
-            Assert.That(d.walkDecelTime, Is.EqualTo(0.12f).Within(1e-5f));
-            Assert.That(d.turn180Time, Is.EqualTo(0.18f).Within(1e-5f));
+            Assert.That(d.walkAccelTime, Is.EqualTo(0.14f).Within(1e-5f));
+            Assert.That(d.walkDecelTime, Is.EqualTo(0.16f).Within(1e-5f));
+            Assert.That(d.turn180Time, Is.EqualTo(0.22f).Within(1e-5f));
             Assert.That(d.jumpHeight, Is.EqualTo(1f));
             Assert.That(d.jumpAirTime, Is.EqualTo(0.7f).Within(1e-5f));
             Assert.That(d.moveDirectionFollowsFacing, Is.False);

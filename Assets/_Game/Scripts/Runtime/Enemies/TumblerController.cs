@@ -34,7 +34,10 @@ namespace AlicesLastHope.Enemies
         int seenEpoch;
         float hopTime;
         float nextSearchTime;
+        EnemyKnockback knockback;
 
+        /// <summary>넉백으로 밀리는 중(진단·테스트).</summary>
+        public bool IsKnockedBack => knockback.Active;
         public TumblerTuning Tuning => tuning;
         public TumblerBrain Brain => brain ??= new TumblerBrain(tuning);
         public override EnemyHealth Health => health != null ? health : (health = GetComponent<EnemyHealth>());
@@ -79,6 +82,7 @@ namespace AlicesLastHope.Enemies
         void OnDisable()
         {
             if (health != null) health.Damaged -= OnDamaged;
+            knockback.Stop();
             Brain.Cancel("disabled"); // 다시 켜져도 이전 공격을 이어 가지 않는다
             if (breathVfx != null) breathVfx.StopAndClear();
         }
@@ -92,10 +96,12 @@ namespace AlicesLastHope.Enemies
             Brain.OnDamaged(result);
             SyncState(); // 방출을 이 프레임에 바로 끊는다
             if (Brain.IsDead) Die();
+            else if (Brain.State == TumblerState.Hit) knockback.Begin(info, result, transform, tuning.knockbackScale, tuning.hitStun);
         }
 
         void Die()
         {
+            knockback.Stop();
             foreach (var c in GetComponentsInChildren<Collider>()) c.enabled = false; // CharacterController 포함
             var fade = GetComponent<EnemyDeathFade>();
             if (fade != null) fade.Begin(tuning.deathDuration, tuning.fadeDuration);
@@ -179,12 +185,20 @@ namespace AlicesLastHope.Enemies
         {
             LedgeBlocked = false;
             Vector3 step = Vector3.zero;
+            if (Brain.State != TumblerState.Hit) knockback.Stop();
+            Vector3 push = knockback.Step(dt);
             if (target != null && Motor.IsStoodOnBy(target.transform.position, TargetRadius, out Vector3 away))
             {
                 // 앨리스가 머리 위에 서 있으면 몸을 빼 내려오게 한다(활동 조건과 무관한 충돌 정리).
                 if (!Motor.Grounded || Motor.HasSupportAhead(away)) step = away * (tuning.shedSpeed * dt);
                 else LedgeBlocked = true;
                 hopTime = Brain.StateTime; // 비켜난 시간의 뛰기 거리를 나중에 몰아서 쓰지 않는다
+            }
+            else if (push != Vector3.zero)
+            {
+                LedgeBlocked = Motor.Grounded && !Motor.HasSupportAhead(knockback.Direction);
+                if (LedgeBlocked) knockback.Stop();
+                else step = push;
             }
             else if (Brain.TurnsToTarget && target != null)
             {

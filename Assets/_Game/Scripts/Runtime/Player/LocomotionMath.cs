@@ -24,7 +24,7 @@ namespace AlicesLastHope.Player
         /// <summary>
         /// 지상 속력 스칼라를 목표 속력으로 이동한다. 걷기 속도를 경계로 구간별 가속도를 다르게 쓴다.
         /// 정지↔걷기: walkSpeed/walkAccelTime(가속)·walkSpeed/walkDecelTime(감속),
-        /// 걷기↔달리기: (run-walk)/walkToRunTime(가속)·(run-walk)/runToWalkTime(감속).
+        /// 걷기↔달리기: (run-walk)/walkToRunTime(가속)·(run-walk)/runToWalkTime(감속). 달리다 멈출 때 걷기 속도까지는 runStopDeceleration(0이면 걷기 감속).
         /// 한 프레임 안에서 경계를 넘으면 남은 시간을 다음 구간 가속도로 처리해 프레임률 영향을 줄인다.
         /// </summary>
         public static float StepGroundSpeed(float current, float target, PlayerMovementTuning t, float dt)
@@ -40,6 +40,8 @@ namespace AlicesLastHope.Player
                     rate = aboveWalk ? (t.runSpeed - walk) / t.walkToRunTime : walk / t.walkAccelTime;
                 else if (aboveWalk && target >= walk - Epsilon)
                     rate = (t.runSpeed - walk) / t.runToWalkTime;
+                else if (aboveWalk && t.runStopDeceleration > 0f)
+                    rate = t.runStopDeceleration;
                 else
                     rate = walk / t.walkDecelTime;
 

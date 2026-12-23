@@ -71,8 +71,10 @@ namespace AlicesLastHope.Tests.EditMode
             var t = Asset;
             Assert.That(t, Is.Not.Null, "tuning asset exists");
             Assert.That(t.maxHealth, Is.EqualTo(40));
-            Assert.That((t.detectRange, t.loseRange, t.moveSpeed, t.attackStartDistance), Is.EqualTo((6f, 10f, 3f, 1.5f)));
-            Assert.That((t.windup, t.swingCount, t.swingDuration, t.recover, t.hitStun), Is.EqualTo((0.4f, 3, 0.35f, 0.8f, 0.2f)));
+            Assert.That((t.detectRange, t.loseRange, t.moveSpeed, t.attackStartDistance), Is.EqualTo((6f, 10f, 2.2f, 1.5f)), "Step 16 candidate E1: chase 3 -> 2.2");
+            Assert.That(t.turnSpeed, Is.EqualTo(360f));
+            Assert.That(t.knockbackScale, Is.EqualTo(1f));
+            Assert.That((t.windup, t.swingCount, t.swingDuration, t.recover, t.hitStun), Is.EqualTo((0.65f, 3, 0.35f, 1f, 0.35f)));
             Assert.That((t.attackRange, t.attackHalfAngle * 2f, t.damage), Is.EqualTo((1.2f, 120f, 15)));
             Assert.That(t.swingSuperArmor, Is.False, "D2 default: swing is interrupted by hits");
             Assert.That(t.AttackDuration, Is.EqualTo(1.05f).Within(1e-4f));
@@ -91,7 +93,8 @@ namespace AlicesLastHope.Tests.EditMode
             Assert.That(BabyDollImport.LoadClip("Death").length, Is.GreaterThanOrEqualTo(t.deathClip.clipEnd));
             // Step 9 오프셋 오류 재발 방지: 공격·예고·멈칫·피격 구간은 0에서 시작(사망만 쓰러지기 시작 0.55s부터, offset = clipTime / 배속).
             foreach (var seg in new[] { t.windupClip, t.swingClip, t.recoverClip, t.hitClip, t.idle, t.chase }) Assert.That(seg.clipStart, Is.EqualTo(0f));
-            Assert.That(t.windupClip.SpeedFor(t.windup), Is.EqualTo(1f).Within(0.01f), "windup clip 0.4s = logical 0.4s");
+            Assert.That(t.WindupSpeed, Is.EqualTo(1f).Within(0.01f), "the 0.4 s raise plays at its own pace, then the raised pose holds until the swing");
+            Assert.That(t.windupClip.clipEnd / t.WindupSpeed, Is.LessThan(t.windup), "the raise is complete before the swing");
             Assert.That(t.SwingSpeed, Is.EqualTo(1.067f / 1.05f).Within(0.01f));
             for (int i = 0; i < 3; i++)
             {
@@ -223,13 +226,13 @@ namespace AlicesLastHope.Tests.EditMode
         }
 
         [Test]
-        public void NormalAttack_Windup04_ThreeSwings035_Recover08_OneAttackIdPerSwing_FacingLockedFromSwing()
+        public void NormalAttack_Windup_ThreeSwings035_Recover_OneAttackIdPerSwing_FacingLockedFromSwing()
         {
             var t = NewTuning();
             var a = new FakeAttack { result = _ => DamageResult.IgnoredInvulnerable };
             var b = InWindup(t, a);
             Assert.That(b.TurnsToTarget, "turns during windup (D3)");
-            Assert.That(Until(b, BabyDollState.Swing, Near(), a), Is.EqualTo(0.4f).Within(Frame + 1e-4f), "swing starts at 0.4s");
+            Assert.That(Until(b, BabyDollState.Swing, Near(), a), Is.EqualTo(t.windup).Within(Frame + 1e-4f), "swing starts when the windup ends");
             Assert.That(b.TurnsToTarget, Is.False, "facing locked at first swing (D3)");
             var ids = new HashSet<int>();
             float swingTime = 0f;
@@ -251,7 +254,7 @@ namespace AlicesLastHope.Tests.EditMode
                 var w = t.HitWindow(c.swing);
                 Assert.That(c.time, Is.InRange(w.x - Frame, w.y + Frame), "attempt inside the window");
             }
-            Assert.That(Until(b, BabyDollState.Chase, Near(), a), Is.EqualTo(0.8f).Within(Frame + 1e-4f), "recover 0.8s → chase (re-evaluated)");
+            Assert.That(Until(b, BabyDollState.Chase, Near(), a), Is.EqualTo(t.recover).Within(Frame + 1e-4f), "recover → chase (re-evaluated)");
             Object.DestroyImmediate(t);
         }
 
@@ -261,14 +264,14 @@ namespace AlicesLastHope.Tests.EditMode
             var t = NewTuning();
             var a = new FakeAttack();
             var b = InWindup(t, a);
-            Run(b, 0.4f, Near(), a);
+            Run(b, t.windup, Near(), a);
             Run(b, 0.35f - Frame, Near(), a);
             Assert.That(a.calls.Count(c => c.swing == 0), Is.EqualTo(1), "applied once per swing");
 
             var t2 = NewTuning();
             var a2 = new FakeAttack { result = _ => DamageResult.IgnoredInvulnerable };
             var b2 = InWindup(t2, a2);
-            Run(b2, 0.4f, Near(), a2);
+            Run(b2, t2.windup, Near(), a2);
             Run(b2, 0.35f - Frame, Near(), a2);
             var w = t2.HitWindow(0);
             int expected = Mathf.RoundToInt((w.y - w.x) / Frame);
@@ -282,7 +285,7 @@ namespace AlicesLastHope.Tests.EditMode
             var t = NewTuning();
             var a = new FakeAttack();
             var b = InWindup(t, a);
-            Run(b, 0.4f, Near(), a);
+            Run(b, t.windup, Near(), a);
             Run(b, 0.35f - Frame, Near(), a);
             var gone = Near(1.9f, reach: false);
             b.Tick(Frame, gone, a);
@@ -306,11 +309,11 @@ namespace AlicesLastHope.Tests.EditMode
             Run(b, 0.15f, Near(), a);
             b.OnDamaged(DamageResult.Applied);
             Assert.That(b.StateTime, Is.EqualTo(0f), "re-hit resets the stun");
-            Assert.That(Until(b, BabyDollState.Chase, Near(), a), Is.EqualTo(0.2f).Within(Frame + 1e-4f), "stun 0.2s then chase");
+            Assert.That(Until(b, BabyDollState.Chase, Near(), a), Is.EqualTo(t.hitStun).Within(Frame + 1e-4f), "full stun again, then chase");
             Assert.That(a.calls, Is.Empty, "cancelled windup never swings");
 
             b.Tick(Frame, Near(), a); // → Windup
-            Run(b, 0.4f + 0.1f, Near(), a);
+            Run(b, t.windup + 0.1f, Near(), a);
             Assert.That(b.State, Is.EqualTo(BabyDollState.Swing));
             int id = b.CurrentAttackId;
             b.OnDamaged(DamageResult.Applied);
@@ -332,7 +335,7 @@ namespace AlicesLastHope.Tests.EditMode
             t.swingSuperArmor = true;
             var a2 = new FakeAttack();
             var b2 = InWindup(t, a2);
-            Run(b2, 0.45f, Near(), a2);
+            Run(b2, t.windup + 0.05f, Near(), a2);
             b2.OnDamaged(DamageResult.Applied);
             Assert.That(b2.State, Is.EqualTo(BabyDollState.Swing), "super armor keeps the swing");
             b2.OnDamaged(DamageResult.Killed);
@@ -346,14 +349,14 @@ namespace AlicesLastHope.Tests.EditMode
             var t = NewTuning();
             var a = new FakeAttack { result = _ => DamageResult.IgnoredInvulnerable };
             var b = InWindup(t, a);
-            b.Tick(2.0f, Near(), a); // 예고 0.4 + 휘두르기 1.05 + 멈칫 일부를 한 번에
+            b.Tick(2.0f, Near(), a); // 예고 + 휘두르기 1.05 + 멈칫 일부를 한 번에
             Assert.That(b.State, Is.EqualTo(BabyDollState.Recover));
-            Assert.That(b.StateTime, Is.EqualTo(2.0f - 0.4f - 1.05f).Within(1e-3f), "leftover time carried into recover");
+            Assert.That(b.StateTime, Is.EqualTo(2.0f - t.windup - 1.05f).Within(1e-3f), "leftover time carried into recover");
             Assert.That(a.calls.Select(c => c.swing), Is.EqualTo(new[] { 0, 1, 2 }), "each skipped window judged once, in order");
 
             var a2 = new FakeAttack();
             var b2 = InWindup(t, a2);
-            b2.Tick(0.4f, Near(), a2);
+            b2.Tick(t.windup, Near(), a2);
             var leftAfterFirst = Near(2f, reach: false);
             b2.Tick(0.9f, leftAfterFirst, a2);
             Assert.That(b2.State, Is.EqualTo(BabyDollState.Recover));
@@ -367,7 +370,7 @@ namespace AlicesLastHope.Tests.EditMode
             var t = NewTuning();
             var a = new FakeAttack();
             var b = InWindup(t, a);
-            Run(b, 0.45f, Near(), a);
+            Run(b, t.windup + 0.05f, Near(), a);
             Assert.That(b.State, Is.EqualTo(BabyDollState.Swing));
             var off = Near(); off.active = false;
             b.Tick(Frame, off, a);

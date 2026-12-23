@@ -6,7 +6,7 @@ namespace AlicesLastHope.Enemies
     /// <summary>
     /// 아기 인형 루트(Step 10). 감지·이동(CharacterController 직선 추적, D7)·타격 실행·피해 이벤트 연결을 맡고, 상태 판단은 <see cref="BabyDollBrain"/>에 맡긴다.
     /// <list type="bullet">
-    /// <item>피해 계약 소유자는 같은 오브젝트의 <see cref="EnemyHealth"/>(HP 40). 피격 무적·넉백 없음(1208 공통 정책).</item>
+    /// <item>피해 계약 소유자는 같은 오브젝트의 <see cref="EnemyHealth"/>(HP 40). 피격 무적 없음(1208 공통 정책). 맞으면 경직 동안 짧게 밀린다(<see cref="EnemyKnockback"/>).</item>
     /// <item>실행 순서 +10: 플레이어 입력(−100)·전투(−80)·이동(−50) 다음에 평가한다. 같은 프레임 앨리스 공격으로 쓰러지면 이 프레임에 공격하지 않는다.</item>
     /// <item>활동 조건(D6): 씬 전투 허용(<see cref="CombatScenePolicy"/>) + 살아 있는 대상 + <see cref="EnemyActivity"/> 중지 없음. 인벤토리·입력 차단·플레이어 경직은 조건이 아니다.</item>
     /// <item>지지면(D10): 이동 방향 앞에 걸을 수 있는 지면이 없으면 그 방향으로 가지 않는다. 비정상 낙하는 마지막 지면 위치로 되돌리고 경고만 남긴다(처치·보상 없음).</item>
@@ -39,7 +39,10 @@ namespace AlicesLastHope.Enemies
         bool hasSafePosition;
         bool subscribed;
         float nextSearchTime;
+        EnemyKnockback knockback;
 
+        /// <summary>넉백으로 밀리는 중(진단·테스트).</summary>
+        public bool IsKnockedBack => knockback.Active;
         public BabyDollTuning Tuning => tuning;
         public BabyDollBrain Brain => brain ??= new BabyDollBrain(tuning);
         public override EnemyHealth Health => health != null ? health : (health = GetComponent<EnemyHealth>());
@@ -60,6 +63,13 @@ namespace AlicesLastHope.Enemies
             if (brain != null) brain.Tuning = value;
             if (player != null) SetTarget(player);
             if (tuning != null && Health != null) Health.Configure(tuning.maxHealth);
+        }
+
+        /// <summary>조정 데이터만 바꾼다(개발 비교용). HP와 상태는 그대로다.</summary>
+        public void SetTuning(BabyDollTuning value)
+        {
+            tuning = value;
+            Brain.Tuning = value;
         }
 
         public override void SetTarget(PlayerHealth player)
@@ -87,6 +97,7 @@ namespace AlicesLastHope.Enemies
 
         void OnDisable()
         {
+            knockback.Stop();
             if (!subscribed || health == null) return;
             health.Damaged -= OnDamaged;
             subscribed = false;
@@ -98,10 +109,12 @@ namespace AlicesLastHope.Enemies
             bool wasDead = b.IsDead;
             b.OnDamaged(result);
             if (!wasDead && b.IsDead) Die();
+            else if (b.State == BabyDollState.Hit) knockback.Begin(info, result, transform, tuning.knockbackScale, tuning.hitStun);
         }
 
         void Die()
         {
+            knockback.Stop();
             // 충돌·타격 대상에서 즉시 빠진다. 시각 모델만 남아 쓰러짐·투명화를 보인다.
             if (body != null) body.enabled = false;
             foreach (var c in GetComponentsInChildren<Collider>()) c.enabled = false;
@@ -198,12 +211,19 @@ namespace AlicesLastHope.Enemies
             Vector3 horizontal = Vector3.zero;
             LedgeBlocked = false;
             ShedsTarget = false;
+            if (brain.State != BabyDollState.Hit) knockback.Stop(); // 활동 중지·상태 전환 뒤에는 남은 밀림을 버린다
+            Vector3 push = knockback.Step(dt);
             if (TargetStandsOnTop(out Vector3 away))
             {
                 // 앨리스가 머리 위에 서 있으면 몸을 빼 내려오게 한다(PlayerController 지면 판정은 바꾸지 않는다, Q-119). 활동 조건과 무관한 충돌 정리.
                 ShedsTarget = true;
                 if (!s.grounded || HasSupportAhead(away)) horizontal = away * tuning.moveSpeed;
                 else LedgeBlocked = true;
+            }
+            else if (push != Vector3.zero)
+            {
+                if (s.grounded && !HasSupportAhead(knockback.Direction)) { LedgeBlocked = true; knockback.Stop(); }
+                else horizontal = push / dt;
             }
             else if (brain.TurnsToTarget && s.targetValid)
             {
@@ -282,6 +302,7 @@ namespace AlicesLastHope.Enemies
         {
             FallRecoveries++;
             Debug.LogWarning($"[BabyDoll] '{name}' fell more than {tuning.fallRecoverDepth} m; returned to its last ground position (no defeat, no reward).", this);
+            knockback.Stop();
             body.enabled = false;
             transform.position = lastSafePosition;
             body.enabled = true;

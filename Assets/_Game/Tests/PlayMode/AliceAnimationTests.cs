@@ -124,7 +124,7 @@ namespace AlicesLastHope.Tests.PlayMode
             Assert.That(State(), Is.EqualTo("Locomotion"));
             yield return Drive(default, 0.6f);
             Measure($"idle toe {idleToe:F3} m, idle hips {idleHips:F3} m, Speed walk {walkSpeed:F2} / run {runSpeed:F2} / stopped {Speed:F2}");
-            Assert.That(walkSpeed, Is.EqualTo(3.5f).Within(0.1f));
+            Assert.That(walkSpeed, Is.EqualTo(1.6f).Within(0.1f));
             Assert.That(runSpeed, Is.EqualTo(6f).Within(0.1f));
             Assert.That(Speed, Is.LessThan(0.05f));
             Assert.That(State(), Is.EqualTo("Locomotion"));
@@ -273,7 +273,7 @@ namespace AlicesLastHope.Tests.PlayMode
             Measure($"move after landing: Locomotion+moving after {moveStateAt - inputAt:F3} s, speed {pc.HorizontalSpeed:F2}");
             Assert.That(moveStateAt, Is.GreaterThan(0f), "Locomotion right after landing when moving");
             Assert.That(moveStateAt - inputAt, Is.LessThan(0.2f));
-            Assert.That(pc.HorizontalSpeed, Is.EqualTo(3.5f).Within(0.1f));
+            Assert.That(pc.HorizontalSpeed, Is.EqualTo(1.6f).Within(0.1f));
             yield return Drive(default, 0.5f);
 
             // 착지 순간 재점프: 기존 물리 조건(접지)만으로 즉시 점프한다(점프 버퍼 없음)

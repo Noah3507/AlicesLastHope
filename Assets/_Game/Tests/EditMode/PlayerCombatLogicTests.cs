@@ -25,13 +25,13 @@ namespace AlicesLastHope.Tests.EditMode
             var t = Tuning;
             Assert.That(t, Is.Not.Null, "combat tuning asset exists");
             Assert.That(t.attacks.Length, Is.EqualTo(3));
-            float[] durations = { 0.46f, 0.53f, 0.60f };
+            float[] durations = { 0.68f, 0.64f, 0.74f }; // Step 16 P1
             int[] damage = { 10, 10, 20 };
             float[] advance = { 0.24f, 0.73f, 0.41f };
             for (int i = 0; i < 3; i++)
             {
                 var a = t.Attack(i);
-                Assert.That(a.duration, Is.EqualTo(durations[i]).Within(1e-4f), $"attack {i + 1} duration (D-1 initial tuning)");
+                Assert.That(a.duration, Is.EqualTo(durations[i]).Within(1e-4f), $"attack {i + 1} duration (Step 16 candidate P1)");
                 Assert.That(a.damage, Is.EqualTo(damage[i]));
                 Assert.That(a.advanceDistance, Is.EqualTo(advance[i]).Within(1e-4f));
                 Assert.That(a.hitStart, Is.GreaterThanOrEqualTo(0f));
@@ -42,25 +42,29 @@ namespace AlicesLastHope.Tests.EditMode
             Assert.That(t.attacks.Sum(a => a.damage), Is.EqualTo(40), "10 + 10 + 20 = 40 (one combo defeats a 40 HP enemy)");
             CollectionAssert.AreEqual(new[] { 0.4f, 0.4f, 0.6f }, PlayerCombatTuning.OriginalSpecDurations, "1127 original kept for comparison");
             CollectionAssert.AreEqual(damage, PlayerCombatTuning.OriginalSpecDamage);
-            Assert.That(t.comboWindow, Is.EqualTo(0.3f).Within(1e-4f));
-            Assert.That(t.comboRecovery, Is.EqualTo(0.4f).Within(1e-4f));
+            Assert.That(t.comboWindow, Is.EqualTo(0.35f).Within(1e-4f));
+            Assert.That(t.comboRecovery, Is.EqualTo(0.5f).Within(1e-4f));
+            Assert.That(t.dodgeCancel, Is.EqualTo(DodgeCancelPolicy.Never), "no dodge while attacking (DD-156)");
+            Assert.That(t.attacks.Select(a => (a.shakeAmplitude, a.shakeDuration)), Is.EqualTo(new[] { (0.04f, 0.10f), (0.055f, 0.10f), (0.075f, 0.20f) }));
+            Assert.That(ScriptableObject.CreateInstance<PlayerCombatTuning>().dodgeCancel, Is.EqualTo(DodgeCancelPolicy.Never), "new assets start with the same rule");
             Assert.That(t.attackRange, Is.EqualTo(1.5f).Within(1e-4f));
             Assert.That(t.attackHalfAngle, Is.EqualTo(45f).Within(1e-4f));
             Assert.That(t.attackHeightMin, Is.EqualTo(-0.3f).Within(1e-4f));
             Assert.That(t.attackHeightMax, Is.EqualTo(2.0f).Within(1e-4f));
             Assert.That(t.dodgeDistance, Is.EqualTo(3f).Within(1e-4f));
-            Assert.That(t.dodgeDuration, Is.EqualTo(0.35f).Within(1e-4f));
+            Assert.That(t.dodgeDuration, Is.EqualTo(0.42f).Within(1e-4f));
             Assert.That(t.dodgeInvulnerableStart, Is.EqualTo(0.05f).Within(1e-4f));
             Assert.That(t.dodgeInvulnerableEnd, Is.EqualTo(0.30f).Within(1e-4f));
-            Assert.That(t.dodgeRecovery, Is.EqualTo(0.40f).Within(1e-4f), "Step 9 playtest: get-up 0.25 -> 0.40 s (user-allowed 0.35-0.45 comparison range)");
-            Assert.That(t.dodgeCooldown, Is.EqualTo(0.5f).Within(1e-4f));
-            Assert.That(t.DodgeCycle, Is.EqualTo(1.25f).Within(1e-4f), "0.35 dodge + 0.40 get-up + 0.5 cooldown from the end of the get-up (D-4)");
+            Assert.That(t.dodgeLanding, Is.EqualTo(0.20f).Within(1e-4f));
+            Assert.That(t.dodgeGetUpRate, Is.EqualTo(1f).Within(1e-4f), "Step 16-3: get-up at the source rate (DD-161)");
+            Assert.That(t.dodgeRecovery, Is.EqualTo(0.95f).Within(1e-4f), "kept for the fixed-time comparison");
+            Assert.That(t.dodgeCooldown, Is.EqualTo(0.3f).Within(1e-4f));
+            foreach (bool forward in new[] { true, false }) Assert.That(t.DodgeCycle(forward), Is.EqualTo(forward ? 2.27f : 2.32f).Within(1e-4f), "0.42 dodge + 0.20 landing + 1.35 / 1.40 get-up + 0.3 cooldown from the end of the get-up (D-4)");
             Assert.That(t.dodgeExitBlend, Is.EqualTo(0.20f).Within(1e-4f));
-            Assert.That(t.comboRecovery, Is.EqualTo(0.4f).Within(1e-4f), "combo recovery logic unchanged");
-            Assert.That(t.comboRecoveryBlend, Is.InRange(0.2f, t.comboRecovery), "return-to-idle blend fits inside the 0.4 s recovery");
-            // 일어나기 구간은 거의 선 자세(hips 0.88m 이상, 선 자세 0.917m)까지 쓰고 배속은 ×2.6 이하(검수 전 ×3.2).
-            Assert.That((t.dodgeForwardGetUpEnd - t.dodgeForwardGetUpStart) / t.dodgeRecovery, Is.LessThanOrEqualTo(2.6f));
-            Assert.That((t.dodgeBackGetUpEnd - t.dodgeBackGetUpStart) / t.dodgeRecovery, Is.LessThanOrEqualTo(2.6f));
+            Assert.That(t.comboRecoveryBlend, Is.InRange(0.2f, t.comboRecovery), "return-to-idle blend fits inside the recovery");
+            // 일어나기 구간은 거의 선 자세(hips 0.88m 이상, 선 자세 0.917m)까지 쓰고 배속은 원본 그대로다(이전 ×2.5, 그 전 ×3.2).
+            Assert.That((t.dodgeForwardGetUpEnd - t.dodgeForwardGetUpStart) / t.DodgeGetUpTime(true), Is.EqualTo(1f).Within(1e-4f));
+            Assert.That((t.dodgeBackGetUpEnd - t.dodgeBackGetUpStart) / t.DodgeGetUpTime(false), Is.EqualTo(1f).Within(1e-4f));
             Assert.That(t.dodgeForwardGetUpEnd, Is.GreaterThanOrEqualTo(2.5f));
             Assert.That(t.dodgeBackGetUpEnd, Is.GreaterThanOrEqualTo(2.55f));
             Assert.That(t.maxHealth, Is.EqualTo(100));
@@ -88,6 +92,53 @@ namespace AlicesLastHope.Tests.EditMode
                 var clip = AliceCharacterImport.LoadInPlaceCombat(clips[i]);
                 Assert.That(clip, Is.Not.Null);
                 Assert.That(a.clipEnd, Is.LessThanOrEqualTo(clip.length + 1e-3f), "segment inside the clip");
+            }
+        }
+
+        [Test]
+        public void DodgeGetUp_AtSourceRate_TakesItsOwnSectionLengthPerDirection()
+        {
+            var t = Object.Instantiate(Tuning);
+            try
+            {
+                var rebuilt = ScriptableObject.CreateInstance<PlayerCombatTuning>(); // 생성기가 에셋을 새로 만들 때 쓰는 값
+                (float rate, float landing, DodgeCancelPolicy cancel) made = (rebuilt.dodgeGetUpRate, rebuilt.dodgeLanding, rebuilt.dodgeCancel);
+                Object.DestroyImmediate(rebuilt);
+                Assert.That(made, Is.EqualTo((t.dodgeGetUpRate, t.dodgeLanding, t.dodgeCancel)), "a rebuilt asset gets the approved values");
+                Assert.That(t.DodgeGetUpTime(true), Is.EqualTo(1.35f).Within(1e-4f), "Dodge_F 1.15 -> 2.50 s");
+                Assert.That(t.DodgeGetUpTime(false), Is.EqualTo(1.40f).Within(1e-4f), "Dodge_B 1.15 -> 2.55 s");
+                Assert.That((t.DodgeRecoveryTotal(true), t.DodgeRecoveryTotal(false)), Is.EqualTo((0.20f + t.DodgeGetUpTime(true), 0.20f + t.DodgeGetUpTime(false))));
+                Assert.That(t.DodgeCycle(false) - t.DodgeCycle(true), Is.EqualTo(0.05f).Within(1e-4f), "the cooldown follows each direction's own get-up");
+                t.dodgeGetUpRate = 0f;
+                Assert.That((t.DodgeGetUpTime(true), t.DodgeGetUpTime(false)), Is.EqualTo((0.95f, 0.95f)));
+                Assert.That(Tuning.dodgeGetUpRate, Is.EqualTo(1f), "asset untouched");
+            }
+            finally { Object.DestroyImmediate(t); }
+        }
+
+        [Test]
+        public void AttackAndDodgeClipRanges_ShowTheRaise_AndLeaveNoPoseJump()
+        {
+            var t = Tuning;
+            var a1 = t.Attack(0);
+            // 1타: 티스푼을 뒤로 내린 자세(원본 약 1.07~1.13초)부터 머리 위까지(1.47초) 드는 동작이 타격 전에 보인다.
+            Assert.That(a1.clipStart, Is.LessThanOrEqualTo(1.13f), "attack 1 starts before the raise");
+            Assert.That(a1.ClipTimeAt(a1.hitStart), Is.GreaterThanOrEqualTo(1.47f), "the raise is complete when the hit window opens");
+            Assert.That(a1.hitStart, Is.GreaterThan(0.25f), "visible wind-up time");
+            for (int i = 0; i < 3; i++) Assert.That(t.Attack(i).advanceStart + t.Attack(i).advanceDuration, Is.LessThanOrEqualTo(t.Attack(i).hitEnd + 1e-4f), $"attack {i + 1} advance ends with the swing");
+
+            // 회피: 던지기 끝 = 착지 시작(같은 클립), 착지 끝은 엎드린 구간, 일어나기는 착지가 끝난 자세부터(건너뛰는 자세 없음).
+            foreach (var (name, throwEnd, landEnd, upStart, upEnd) in new[]
+                     { ("ALC_Dodge_F", t.dodgeForwardClipEnd, t.dodgeForwardLandingEnd, t.dodgeForwardGetUpStart, t.dodgeForwardGetUpEnd), ("ALC_Dodge_B", t.dodgeBackClipEnd, t.dodgeBackLandingEnd, t.dodgeBackGetUpStart, t.dodgeBackGetUpEnd) })
+            {
+                var clip = AliceCharacterImport.LoadInPlaceCombat(name);
+                Assert.That(throwEnd, Is.LessThan(landEnd));
+                Assert.That(landEnd, Is.LessThanOrEqualTo(upStart));
+                Assert.That(upEnd, Is.LessThanOrEqualTo(clip.length));
+                float gap = PlayerMotionAnalysis.PoseGap(clip, landEnd, clip, upStart).meters;
+                float oldGap = PlayerMotionAnalysis.PoseGap(clip, throwEnd, clip, name == "ALC_Dodge_F" ? 1.50f : 1.70f).meters;
+                TestContext.WriteLine($"{name}: pose gap landing→get-up {gap:F3} m (Step 15 throw→get-up {oldGap:F3} m), get-up x{(upEnd - upStart) / t.dodgeRecovery:F2}");
+                Assert.That(gap, Is.LessThan(Mathf.Min(0.03f, oldGap)), name + " landing hands over to the get-up without a pose jump");
             }
         }
 
@@ -328,26 +379,30 @@ namespace AlicesLastHope.Tests.EditMode
         }
     
         [Test]
-        public void VariantA_Comparison_UsesOriginalDurations_ScalesWindows_KeepsAssetUnchanged()
+        public void PreviousCopy_KeepsStep15Values_SameImpactFrames_AssetUnchanged()
         {
             var tuning = AssetDatabase.LoadAssetAtPath<PlayerCombatTuning>("Assets/_Game/Data/Player/PlayerCombatTuning.asset");
             Assert.That(tuning, Is.Not.Null);
-            var a = AlicesLastHope.Dev.DevCombatTestTools.MakeVariantA(tuning);
+            var a = PlayerCombatTuning.CreatePreviousCopy(tuning);
             try
             {
-                var sb = new System.Text.StringBuilder("Variant A vs B (spec 10.2):");
+                var sb = new System.Text.StringBuilder("Step 15 vs Step 16:");
                 for (int i = 0; i < 3; i++)
                 {
                     var va = a.Attack(i); var vb = tuning.Attack(i);
-                    Assert.That(va.duration, Is.EqualTo(PlayerCombatTuning.OriginalSpecDurations[i]).Within(1e-5f));
-                    Assert.That(va.clipStart, Is.EqualTo(vb.clipStart)); Assert.That(va.clipEnd, Is.EqualTo(vb.clipEnd));
-                    Assert.That(va.ClipTimeAt(va.hitStart), Is.EqualTo(vb.ClipTimeAt(vb.hitStart)).Within(1e-3f), "same impact frame");
-                    Assert.That(va.ClipTimeAt(va.hitEnd), Is.EqualTo(vb.ClipTimeAt(vb.hitEnd)).Within(1e-3f));
-                    sb.Append($" | hit{i + 1} A {va.duration:F2}s x{va.PlaybackSpeed:F2} window {va.hitStart:F3}-{va.hitEnd:F3}s, B {vb.duration:F2}s x{vb.PlaybackSpeed:F2} window {vb.hitStart:F3}-{vb.hitEnd:F3}s");
+                    Assert.That(va.duration, Is.EqualTo(new[] { 0.46f, 0.53f, 0.60f }[i]).Within(1e-5f), "Step 15 approved duration");
+                    Assert.That(va.damage, Is.EqualTo(vb.damage));
+                    Assert.That(va.advanceDistance, Is.EqualTo(vb.advanceDistance));
+                    Assert.That((va.knockbackDistance, va.shakeAmplitude), Is.EqualTo((0f, 0f)), "no knockback or shake before Step 16");
+                    Assert.That(va.ClipTimeAt(va.hitStart), Is.EqualTo(vb.ClipTimeAt(vb.hitStart)).Within(0.04f), "same impact part of the clip (exact frames: AttackClipRanges test)");
+                    Assert.That(va.ClipTimeAt(va.hitEnd), Is.EqualTo(vb.ClipTimeAt(vb.hitEnd)).Within(0.04f));
+                    Assert.That(vb.PlaybackSpeed, Is.LessThan(va.PlaybackSpeed), "the new swing plays slower");
+                    Assert.That(vb.clipStart, Is.LessThan(va.clipStart), "the new swing shows more of the raise");
+                    sb.Append($" | hit{i + 1} old {va.duration:F2}s x{va.PlaybackSpeed:F2} window {va.hitStart:F3}-{va.hitEnd:F3}s, new {vb.duration:F2}s x{vb.PlaybackSpeed:F2} window {vb.hitStart:F3}-{vb.hitEnd:F3}s");
                 }
-                Assert.That(a.Attack(0).PlaybackSpeed, Is.InRange(1.8f, 2.15f));
-                Assert.That(a.Attack(1).PlaybackSpeed, Is.InRange(1.8f, 2.15f));
-                Assert.That(tuning.Attack(0).duration, Is.EqualTo(0.46f).Within(1e-5f), "asset untouched");
+                Assert.That((a.dodgeDuration, a.dodgeLanding, a.dodgeRecovery, a.dodgeCooldown), Is.EqualTo((0.35f, 0f, 0.40f, 0.5f)));
+                Assert.That((a.comboWindow, a.comboRecovery, a.dodgeCancel), Is.EqualTo((0.3f, 0.4f, DodgeCancelPolicy.Anytime)));
+                Assert.That(tuning.Attack(0).duration, Is.EqualTo(0.68f).Within(1e-5f), "asset untouched");
                 TestContext.WriteLine(sb.ToString());
             }
             finally { Object.DestroyImmediate(a); }

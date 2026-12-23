@@ -154,6 +154,10 @@ namespace AlicesLastHope.Combat
         public int TotalHitsApplied { get; private set; }
         public int SwingHitCount { get; private set; }
         public string LastHitResult { get; private set; } = "-";
+        /// <summary>마지막 유효 타격이 닿은 대상 표면 위치(월드). <see cref="HitApplied"/> 안에서 읽는다.</summary>
+        public Vector3 LastHitPoint { get; private set; }
+        /// <summary>마지막 유효 타격이 닿은 콜라이더의 범위(맞은 순간).</summary>
+        public Bounds LastHitBounds { get; private set; }
         public int LastHealAmount { get; private set; }
         /// <summary>물약을 마시는 중이고 아직 회복·차감하지 않았는지.</summary>
         public bool ItemHealPending => itemHeal != null;
@@ -313,7 +317,9 @@ namespace AlicesLastHope.Combat
                     return;
                 case CombatAction.Attack1:
                 case CombatAction.Attack2:
-                    if (dodgePressed && CanDodge(out _))
+                    string dodgeReason = null;
+                    if (dodgePressed && !CanDodge(out dodgeReason)) LastRejectReason = "dodge: " + dodgeReason;
+                    else if (dodgePressed)
                     {
                         // 회피 실행 조건이 모두 맞을 때만 공격을 끊는다. 이미 준 피해는 유지되고 예약·남은 판정은 사라진다.
                         Cancel(CombatEndReason.DodgeCancel);
@@ -353,9 +359,14 @@ namespace AlicesLastHope.Combat
         {
             if (!CanAct(out reason)) return false;
             if (State != CombatAction.None && State != CombatAction.Attack1 && State != CombatAction.Attack2) { reason = "busy: " + State; return false; }
+            if (State != CombatAction.None && !CanDodgeCancelNow) { reason = "attack committed"; return false; }
             if (clock < dodgeReadyAt) { reason = $"cooldown {dodgeReadyAt - clock:F2}s"; return false; }
             return true;
         }
+
+        /// <summary>지금 1·2타를 회피로 끊을 수 있는 때인지(조정 데이터의 정책). 게임 기본(Never)에서는 항상 false.</summary>
+        bool CanDodgeCancelNow => tuning.dodgeCancel == DodgeCancelPolicy.Anytime
+            || tuning.dodgeCancel == DodgeCancelPolicy.BeforeHit && elapsed < CurrentStep.hitStart;
 
         bool TryStartAttack()
         {
@@ -373,8 +384,8 @@ namespace AlicesLastHope.Combat
             forcedSerial = controller.ForcedMotionSerial;
             dodgeForward = forward;
             dodgeStartFrame = Time.frameCount; // 시작 프레임에는 무적이 아니다(저fps에서 첫 프레임 경과가 0.05초를 넘어도)
-            // 재사용 기준(D-4): 정상 회피 0.35 + 일어나기 0.25 뒤 0.5초. 취소돼도 이 시각보다 빨리 다시 쓰지 못한다(무한 무적 방지).
-            dodgeReadyAt = clock - Time.deltaTime + tuning.DodgeCycle;
+            // 재사용 기준(D-4): 정상 회피 + 착지 + 일어나기 뒤 재사용 대기. 취소돼도 이 시각보다 빨리 다시 쓰지 못한다(무한 무적 방지).
+            dodgeReadyAt = clock - Time.deltaTime + tuning.DodgeCycle(forward);
             EnterState(CombatAction.Dodge, forward
                 ? new CombatVisual(CombatStates.DodgeF, tuning.dodgeForwardClipStart, Speed(tuning.dodgeForwardClipStart, tuning.dodgeForwardClipEnd, tuning.dodgeDuration), tuning.dodgeBlendIn)
                 : new CombatVisual(CombatStates.DodgeB, tuning.dodgeBackClipStart, Speed(tuning.dodgeBackClipStart, tuning.dodgeBackClipEnd, tuning.dodgeDuration), tuning.dodgeBlendIn));
@@ -484,6 +495,7 @@ namespace AlicesLastHope.Combat
                 float stepEnd = Mathf.Min(now, duration);
                 VisualElapsed += stepEnd - prev;
                 elapsed = stepEnd;
+                if (State == CombatAction.DodgeRecovery && dodgeLanding && stepEnd >= tuning.dodgeLanding) ShowDodgeGetUp(stepEnd - tuning.dodgeLanding);
 
                 if (IsAttacking)
                 {
@@ -522,7 +534,7 @@ namespace AlicesLastHope.Combat
                 case CombatAction.Attack3: return CurrentStep.duration;
                 case CombatAction.ComboRecovery: return tuning.comboRecovery;
                 case CombatAction.Dodge: return tuning.dodgeDuration;
-                case CombatAction.DodgeRecovery: return tuning.dodgeRecovery;
+                case CombatAction.DodgeRecovery: return tuning.DodgeRecoveryTotal(dodgeForward);
                 case CombatAction.HitStun: return tuning.hitStun;
                 case CombatAction.Heal: return tuning.healDuration;
                 default: return float.PositiveInfinity;
@@ -562,15 +574,41 @@ namespace AlicesLastHope.Combat
                     LastEndedAction = CombatAction.Dodge;
                     LastEndReason = CombatEndReason.Completed;
                     Safe(() => ActionEnded?.Invoke(CombatAction.Dodge, CombatEndReason.Completed));
-                    float start = dodgeForward ? tuning.dodgeForwardGetUpStart : tuning.dodgeBackGetUpStart;
-                    float end = dodgeForward ? tuning.dodgeForwardGetUpEnd : tuning.dodgeBackGetUpEnd;
-                    EnterState(CombatAction.DodgeRecovery, new CombatVisual(dodgeForward ? CombatStates.DodgeGetUpF : CombatStates.DodgeGetUpB, start, Speed(start, end, tuning.dodgeRecovery), 0.08f));
+                    dodgeLanding = tuning.dodgeLanding > 0f;
+                    if (dodgeLanding)
+                    {
+                        // 착지: 같은 회피 클립을 던지기가 끝난 자리에서 그대로 이어 엎드리는 데까지 보인다(자세가 튀지 않음).
+                        float from = dodgeForward ? tuning.dodgeForwardClipEnd : tuning.dodgeBackClipEnd;
+                        float to = dodgeForward ? tuning.dodgeForwardLandingEnd : tuning.dodgeBackLandingEnd;
+                        EnterState(CombatAction.DodgeRecovery, new CombatVisual(dodgeForward ? CombatStates.DodgeF : CombatStates.DodgeB, from, Speed(from, to, tuning.dodgeLanding), DodgeLandingBlend));
+                    }
+                    else EnterState(CombatAction.DodgeRecovery, GetUpVisual());
                     return;
                 }
                 default:
                     End(CombatEndReason.Completed);
                     return;
             }
+        }
+
+        /// <summary>시각: 던지기 → 착지 블렌딩 s. 같은 클립의 같은 자리라 짧게 둔다.</summary>
+        const float DodgeLandingBlend = 0.03f;
+        /// <summary>착지 표시 중(아직 일어나기 표시로 넘어가지 않음).</summary>
+        bool dodgeLanding;
+
+        CombatVisual GetUpVisual()
+        {
+            float start = dodgeForward ? tuning.dodgeForwardGetUpStart : tuning.dodgeBackGetUpStart;
+            float end = dodgeForward ? tuning.dodgeForwardGetUpEnd : tuning.dodgeBackGetUpEnd;
+            return new CombatVisual(dodgeForward ? CombatStates.DodgeGetUpF : CombatStates.DodgeGetUpB, start, Speed(start, end, tuning.DodgeGetUpTime(dodgeForward)), 0.08f);
+        }
+
+        /// <summary>착지가 끝나 일어나기 표시로 바꾼다. 논리 상태(DodgeRecovery)와 시간은 그대로다.</summary>
+        void ShowDodgeGetUp(float overshoot)
+        {
+            dodgeLanding = false;
+            SetVisual(GetUpVisual());
+            VisualElapsed = overshoot;
         }
 
         // ------------------------------------------------------------------ 타격
@@ -601,7 +639,8 @@ namespace AlicesLastHope.Combat
                 if (!CombatMath.InArc(feet, forward, point, range, tuning.attackHalfAngle, tuning.attackHeightMin, tuning.attackHeightMax)) continue;
                 if (Occluded(eye, point, target)) continue;
                 frameOwners.Add(key);
-                var result = target.TryApplyDamage(new DamageInfo(step.damage, gameObject, feet, CurrentAttackId));
+                var bounds = c.bounds; // 처치되면 콜라이더가 꺼지므로 먼저 읽는다
+                var result = target.TryApplyDamage(new DamageInfo(step.damage, gameObject, feet, CurrentAttackId, step.knockbackDistance, tuning.enemyKnockbackDuration));
                 LastHitResult = $"{((Component)target).name}: {result}";
                 // 무적·꺼짐은 같은 휘두르기의 남은 창에서 다시 시도할 수 있다(호출당 부작용 없음). 나머지 결과는 이 휘두르기에서 끝.
                 if (result != DamageResult.IgnoredInvulnerable && result != DamageResult.IgnoredDisabled) hitOwners.Add(key);
@@ -609,6 +648,8 @@ namespace AlicesLastHope.Combat
                 {
                     TotalHitsApplied++;
                     SwingHitCount++;
+                    LastHitPoint = point;
+                    LastHitBounds = bounds;
                     Safe(() => HitApplied?.Invoke(target, result, attackIndex));
                     if (!IsAttacking) return;
                 }

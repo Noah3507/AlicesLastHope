@@ -17,9 +17,8 @@ namespace AlicesLastHope.Dev
     /// <item>Ctrl+Shift+6: 회복 40 시연(Item_Heal, 0.70초에 적용)</item>
     /// <item>Ctrl+Shift+7: 즉사</item>
     /// <item>Ctrl+Shift+8: 리셋(플레이어 HP·상태·위치, 더미)</item>
-    /// <item>Ctrl+Shift+9: 공격 시간 A/B 비교(요청서 10.2). A = 원문 1·2타 0.40초(배속 약 ×1.83/×2.13), B = 초기안 0.46/0.53초. 실행 중 복사본만 바꾼다.</item>
     /// </list>
-    /// 기존 단축키와 겹치지 않는다(기존 개발 키: Ctrl+F1~F12, Ctrl+Shift+U/G/H/B/N/M/P/Y/X/O/J/K/V, LockOnTest의 R 등).
+    /// Ctrl+Shift+9(새 값/이전 값 비교)는 모든 씬에서 쓰도록 <see cref="DevLocomotionCompare"/>로 옮겼다. 기존 단축키와 겹치지 않는다(기존 개발 키: Ctrl+F1~F12, Ctrl+Shift+U/G/H/B/N/M/P/Y/X/O/J/K/V, LockOnTest의 R 등).
     /// 사망 뒤 재시작(D-5)은 이 씬 안에서 같은 리셋 경로로 처리한다(<see cref="IDeathRestartHandler"/>).
     /// Development Build·에디터에서만 동작한다.
     /// </summary>
@@ -68,7 +67,6 @@ namespace AlicesLastHope.Dev
             else if (k.digit6Key.wasPressedThisFrame) StartHeal();
             else if (k.digit7Key.wasPressedThisFrame) Kill();
             else if (k.digit8Key.wasPressedThisFrame) ResetAll();
-            else if (k.digit9Key.wasPressedThisFrame) ToggleAttackTiming();
         }
 
         public void ToggleUnlock()
@@ -136,48 +134,6 @@ namespace AlicesLastHope.Dev
             return true;
         }
 
-        /// <summary>A안(원문 1·2타 0.40초) 사용 중인지.</summary>
-        public bool VariantA { get; private set; }
-        PlayerCombatTuning baseTuning;
-        PlayerCombatTuning variantTuning;
-
-        /// <summary>
-        /// 요청서 10.2 비교용: 1·2타 논리 시간을 원문 0.40초로 줄인 실행 중 복사본과 승인 초기안(B)을 바꾼다.
-        /// 클립 구간은 같고 배속만 오르며, 타격 창·전진 구간은 같은 비율로 줄인다. 행동 중이면 무시한다. 에셋은 바꾸지 않는다.
-        /// </summary>
-        public bool ToggleAttackTiming()
-        {
-            if (combat == null || combat.Tuning == null || combat.State != CombatAction.None) { LastAction = "A/B: busy (idle only)"; return false; }
-            if (baseTuning == null) baseTuning = combat.Tuning;
-            if (variantTuning == null) variantTuning = MakeVariantA(baseTuning);
-            VariantA = !VariantA;
-            combat.SetTuning(VariantA ? variantTuning : baseTuning);
-            LastAction = VariantA ? "attack timing A (original 0.40/0.40)" : "attack timing B (approved 0.46/0.53)";
-            return true;
-        }
-
-        public static PlayerCombatTuning MakeVariantA(PlayerCombatTuning source)
-        {
-            var copy = Instantiate(source);
-            copy.name = source.name + " (A)";
-            var orig = PlayerCombatTuning.OriginalSpecDurations;
-            copy.attacks = (AttackStep[])source.attacks.Clone();
-            for (int i = 0; i < 2 && i < copy.attacks.Length; i++)
-            {
-                var step = copy.attacks[i];
-                float k = orig[i] / step.duration;
-                step.hitStart *= k; step.hitEnd *= k; step.advanceStart *= k; step.advanceDuration *= k; step.blendIn *= k;
-                step.duration = orig[i];
-                copy.attacks[i] = step;
-            }
-            return copy;
-        }
-
-        void OnDestroy()
-        {
-            if (variantTuning != null) Destroy(variantTuning);
-        }
-
         void OnGUI()
         {
             if (!showOverlay || combat == null) return;
@@ -203,9 +159,9 @@ namespace AlicesLastHope.Dev
             if (t != null)
             {
                 var a1 = t.Attack(0); var a2 = t.Attack(1); var a3 = t.Attack(2);
-                sb.AppendLine($"attack timing {(VariantA ? "A (original 0.40/0.40/0.60)" : "B (approved 0.46/0.53/0.60)")}  speed x{a1.PlaybackSpeed:F2}/x{a2.PlaybackSpeed:F2}/x{a3.PlaybackSpeed:F2}");
+                sb.AppendLine($"tuning {t.name}  attacks {a1.duration:F2}/{a2.duration:F2}/{a3.duration:F2}s  speed x{a1.PlaybackSpeed:F2}/x{a2.PlaybackSpeed:F2}/x{a3.PlaybackSpeed:F2}  dodge cancel {t.dodgeCancel}");
             }
-            sb.AppendLine("Ctrl+Shift+ 3 해금 · 4 티스푼 · 5 피해15 · 6 회복40 · 7 즉사 · 8 리셋 · 9 공격 시간 A/B");
+            sb.AppendLine("Ctrl+Shift+ 3 해금 · 4 티스푼 · 5 피해15 · 6 회복40 · 7 즉사 · 8 리셋 · 9 전투 새 값/이전 값");
             // Step 12: 왼쪽 위 체력 HUD 아래에 둔다. HUD 캔버스(1920×1080, match 0.5) 배율로 HUD 아래 끝(기준 136px)을 화면 px로 바꾼다.
             float hudScale = Mathf.Sqrt(Screen.width / 1920f * (Screen.height / 1080f));
             GUI.Box(new Rect(10, Mathf.Ceil(136f * hudScale) + 12f, 760, 250), sb.ToString(), style);

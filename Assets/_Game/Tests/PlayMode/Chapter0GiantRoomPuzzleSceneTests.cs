@@ -1294,6 +1294,62 @@ namespace AlicesLastHope.Tests.PlayMode
             Debug.Log(report.ToString());
         }
 
+        /// <summary>Step 16 최종 값 회귀: 실제 입력으로 걷기·달리기 속도가 나오고, 전투가 없는 씬에서 공격·회피는 시작되지 않으며, 주요 자리에서 3.2m 카메라가 지형 안에 들어가지 않는다.</summary>
+        [UnityTest]
+        public IEnumerator Step16FinalTuning_WalkRun_NoCombat_CameraOutsideGeometry()
+        {
+            yield return LoadGiantRoom();
+            yield return WaitIdle("arrival done");
+            var combat = player.GetComponent<AlicesLastHope.Combat.PlayerCombat>();
+            var tools = UnityEngine.Object.FindFirstObjectByType<AlicesLastHope.Dev.DevGiantRoomTools>();
+            Assert.That(camCtl.Tuning.distance, Is.EqualTo(3.2f).Within(1e-4f), "approved camera distance (DD-155)");
+
+            float walk = 0f, run = 0f;
+            Press(Key.W);
+            for (int i = 0; i < 60; i++) { yield return null; walk = Mathf.Max(walk, player.HorizontalSpeed); }
+            Press(Key.LeftShift);
+            for (int i = 0; i < 60; i++) { yield return null; run = Mathf.Max(run, player.HorizontalSpeed); }
+            Release(Key.W, Key.LeftShift);
+            yield return Frames(40);
+            Assert.That(walk, Is.EqualTo(1.6f).Within(0.05f), "real input reaches the approved walk speed");
+            Assert.That(run, Is.EqualTo(6f).Within(0.1f), "real input reaches the approved run speed");
+
+            Vector3 stood = player.transform.position;
+            yield return Tap(Key.R);
+            yield return Frames(10);
+            Assert.That(combat.State, Is.EqualTo(AlicesLastHope.Combat.CombatAction.None), "no dodge without a combat policy");
+            Assert.That(Vector3.Distance(player.transform.position, stood), Is.LessThan(0.05f));
+
+            var log = new List<string>();
+            var inside = new List<string>();
+            foreach (var spot in tools.Spots)
+                for (int k = 0; k < 4; k++)
+                {
+                    player.Teleport(spot.position + Vector3.up * 0.05f, spot.yaw);
+                    camCtl.SnapBehind(spot.yaw + k * 90f);
+                    yield return Frames(45);
+                    Vector3 cam = Camera.main.transform.position;
+                    float d = Vector3.Distance(cam, camCtl.Pivot.position);
+                    log.Add($"{spot.name} +{k * 90}: camera {d:F2} m");
+                    if (Physics.CheckSphere(cam, 0.05f, 1, QueryTriggerInteraction.Ignore)) inside.Add(log[^1]);
+                    Assert.That(d, Is.LessThan(3.2f + 0.15f), log[^1]);
+                }
+            Debug.Log($"[Measure] giant room walk {walk:F2} run {run:F2}; " + string.Join("; ", log));
+            TestContext.WriteLine($"[Measure] giant room walk {walk:F2} run {run:F2}; " + string.Join("; ", log));
+            Assert.That(inside, Is.Empty, "camera inside geometry");
+            Assert.That(recovery.RecoveryCount, Is.Zero, "every spot is stable");
+
+            // 단계 이동 키(U/H/Y)는 이동·카메라 비교 키와 같다. 이 씬에서는 단계 이동만 한다
+            var compare = player.GetComponentInChildren<AlicesLastHope.Dev.DevLocomotionCompare>();
+            yield return Tap(Key.LeftCtrl, Key.LeftShift, Key.U);
+            Assert.That(tools.LastAction, Does.Contain("Doors"));
+            Assert.That(camCtl.DesiredRadius, Is.EqualTo(3.2f).Within(1e-4f), "Ctrl+Shift+U does not change the camera here");
+            yield return WaitIdle("doors stage");
+            yield return Frames(30);
+            yield return Tap(Key.LeftCtrl, Key.LeftShift, Key.H);
+            Assert.That((compare.RunCandidate, compare.WalkCandidate), Is.EqualTo((0, 0)), "Ctrl+Shift+H does not change the run here");
+        }
+
         [UnityTest]
         public IEnumerator StageLoad_RaisesPriority_RestoresIt_ShowsLoadingNoticeOnlyWhileLoading()
         {

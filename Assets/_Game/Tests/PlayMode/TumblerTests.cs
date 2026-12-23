@@ -196,7 +196,7 @@ namespace AlicesLastHope.Tests.PlayMode
         {
             PlaceAlice(Vector3.zero);
             var c = Spawn(new Vector3(0f, 0f, 1.25f), 180f);
-            for (int f = 0; f < 150 && !c.Brain.IsDead; f++)
+            for (int f = 0; f < 210 && !c.Brain.IsDead; f++)
             {
                 if (f % 6 == 0) MouseDown(); else if (f % 6 == 3) MouseUp();
                 yield return null;

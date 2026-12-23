@@ -39,6 +39,7 @@ MonoBehaviour:
   breathOriginHeight: 0.85
   rest: 1.5
   hitStun: 0.4
+  knockbackScale: 0.7
   deathDuration: 1
   fadeDuration: 0.8
   gravity: 20

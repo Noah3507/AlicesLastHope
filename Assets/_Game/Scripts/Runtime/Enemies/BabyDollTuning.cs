@@ -47,9 +47,9 @@ namespace AlicesLastHope.Enemies
         [Min(0f)] public float loseHeight = 3f;
 
         [Header("이동")]
-        [Min(0f)] public float moveSpeed = 3f;
+        [Min(0f)] public float moveSpeed = 2.2f;
         [Tooltip("회전 속도 °/s. 임시.")]
-        [Min(1f)] public float turnSpeed = 540f;
+        [Min(1f)] public float turnSpeed = 360f;
         [Min(0f)] public float gravity = 20f;
         [Min(0f)] public float maxFallSpeed = 20f;
         [Tooltip("이 표면 거리 안이면 더 다가가지 않는다(앨리스를 밀지 않음).")]
@@ -64,7 +64,7 @@ namespace AlicesLastHope.Enemies
         [Header("공격 (D1: 시작은 중심 거리, 도달은 표면 거리)")]
         [Tooltip("예고를 시작하는 수평 중심 거리 m.")]
         [Min(0f)] public float attackStartDistance = 1.5f;
-        [Min(0f)] public float windup = 0.4f;
+        [Min(0f)] public float windup = 0.65f;
         [Range(1, 3)] public int swingCount = 3;
         [Min(0.05f)] public float swingDuration = 0.35f;
         [Tooltip("휘두르기마다 손이 앞으로 뻗은 접촉 구간(원본 Swing 클립 시각 s, 실측). 논리 타격 창 = (접촉 클립 시각 − 구간 시작) / 배속 − 회차 × swingDuration.")]
@@ -79,7 +79,7 @@ namespace AlicesLastHope.Enemies
         [Tooltip("휘두르기 끝 이탈 판정 여유 m(표면 거리에 더함). 0 = 타격과 같은 기준.")]
         [Min(0f)] public float exitMargin;
         [Min(1)] public int damage = 15;
-        [Min(0f)] public float recover = 0.8f;
+        [Min(0f)] public float recover = 1f;
         [Tooltip("D2: 켜면 휘두르기 중 피격으로 공격이 끊기지 않는다(피해는 받음). 기본 꺼짐.")]
         public bool swingSuperArmor;
         [Tooltip("가림 검사 시작 높이(아기 발 기준) m.")]
@@ -88,7 +88,9 @@ namespace AlicesLastHope.Enemies
         [Min(0f)] public float targetAimHeight = 0.9f;
 
         [Header("피격·사망")]
-        [Min(0f)] public float hitStun = 0.2f;
+        [Min(0f)] public float hitStun = 0.35f;
+        [Tooltip("넉백 거리 배율(플레이어 공격 데이터의 거리에 곱함). 0이면 밀리지 않는다.")]
+        [Min(0f)] public float knockbackScale = 1f;
         [Tooltip("Death 클립 구간 재생 시간 s. 임시(D9).")]
         [Min(0.1f)] public float deathDuration = 1.2f;
         [Tooltip("쓰러진 뒤 투명화 시간 s. 임시(D9).")]
@@ -100,6 +102,8 @@ namespace AlicesLastHope.Enemies
         [Min(0.1f)] public float chaseCycle = 1f;
         public BabyClipSegment chase = new BabyClipSegment(0f, 4.033f, 0.2f);
         public BabyClipSegment windupClip = new BabyClipSegment(0f, 0.4f, 0.12f);
+        [Tooltip("예고 최소 재생 배속. 1이면 원래 빠르기로 팔을 들고 남은 예고 시간 동안 든 자세를 유지한다. 0이면 예고 시간에 맞춰 느리게 재생한다.")]
+        [Min(0f)] public float windupMinPlayback = 1f;
         public BabyClipSegment swingClip = new BabyClipSegment(0f, 1.067f, 0.05f);
         [Tooltip("Recover 클립(팔 내리기)을 1배속으로 재생한 뒤 Animator 전환으로 Idle에 이어진다.")]
         public BabyClipSegment recoverClip = new BabyClipSegment(0f, 0.4f, 0.12f);
@@ -110,6 +114,7 @@ namespace AlicesLastHope.Enemies
 
         public float AttackDuration => swingCount * swingDuration;
         public float SwingSpeed => swingClip.SpeedFor(AttackDuration);
+        public float WindupSpeed => Mathf.Max(windupMinPlayback, windupClip.SpeedFor(windup));
         public float ChaseSpeed => chase.SpeedFor(chaseCycle);
 
         /// <summary>회차 index(0부터)의 논리 타격 창 [start, end) — 그 휘두르기 시작부터의 s. 클립 실측 접촉 구간에서 환산한다.</summary>
@@ -122,6 +127,19 @@ namespace AlicesLastHope.Enemies
             float start = Mathf.Clamp((c.x - swingClip.clipStart) / speed - offset, 0f, swingDuration);
             float end = Mathf.Clamp((c.y - swingClip.clipStart) / speed - offset, start, swingDuration);
             return new Vector2(start, end);
+        }
+
+        /// <summary>Step 15까지의 난이도 값을 넣은 실행 중 복사본(개발 비교용, 에셋은 바꾸지 않는다).</summary>
+        public static BabyDollTuning CreatePreviousCopy(BabyDollTuning source)
+        {
+            var t = Instantiate(source);
+            t.name = source.name + " (Step 15)";
+            t.moveSpeed = 3f;
+            t.turnSpeed = 540f;
+            t.windup = 0.4f;
+            t.hitStun = 0.2f;
+            t.recover = 0.8f;
+            return t;
         }
 
         void OnValidate()

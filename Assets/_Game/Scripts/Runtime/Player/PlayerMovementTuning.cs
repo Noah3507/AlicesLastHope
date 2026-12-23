@@ -22,6 +22,8 @@ namespace AlicesLastHope.Player
         [Min(0.001f)] public float walkToRunTime = 0.1f;
         [Tooltip("달리기→걷기 감속 시간 s (임시)")]
         [Min(0.001f)] public float runToWalkTime = 0.1f;
+        [Tooltip("달리다 입력을 놓았을 때 걷기 속도까지의 감속 m/s². 0이면 걷기 감속(walkSpeed / walkDecelTime)을 쓴다.")]
+        [Min(0f)] public float runStopDeceleration;
         [Tooltip("지상 180도 방향 전환 시간 s (기획 답변)")]
         [Min(0.001f)] public float turn180Time = 0.1f;
         [Tooltip("켜면 지상 이동 방향이 몸 회전과 같은 속도로 돌아간다. 끄면 입력 방향으로 즉시 바뀌고 몸만 turn180Time 동안 돈다(Original). 비교용 임시 옵션, Q-020.")]

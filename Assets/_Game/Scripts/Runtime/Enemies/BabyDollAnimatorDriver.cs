@@ -60,7 +60,7 @@ namespace AlicesLastHope.Enemies
                     if (moving) { want = ChaseState; seg = t.chase; speed = t.ChaseSpeed; }
                     else { want = IdleState; seg = t.idle; speed = 1f; }
                     break;
-                case BabyDollState.Windup: want = WindupState; seg = t.windupClip; speed = seg.SpeedFor(t.windup); break;
+                case BabyDollState.Windup: want = WindupState; seg = t.windupClip; speed = t.WindupSpeed; break;
                 case BabyDollState.Swing: want = SwingState; seg = t.swingClip; speed = t.SwingSpeed; break;
                 case BabyDollState.Recover: want = RecoverState; seg = t.recoverClip; speed = 1f; break;
                 case BabyDollState.Hit: want = HitState; seg = t.hitClip; speed = seg.SpeedFor(t.hitStun); break;

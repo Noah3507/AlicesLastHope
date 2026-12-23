@@ -12,13 +12,14 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 6e402e968b67d01439084ce27dd72f0b, type: 3}
   m_Name: PlayerMovementTuning_CandidateD
   m_EditorClassIdentifier: AlicesLastHope.Runtime::AlicesLastHope.Player.PlayerMovementTuning
-  walkSpeed: 3.5
+  walkSpeed: 1.6
   runSpeed: 6
-  walkAccelTime: 0.1
-  walkDecelTime: 0.12
+  walkAccelTime: 0.14
+  walkDecelTime: 0.16
   walkToRunTime: 0.1
   runToWalkTime: 0.1
-  turn180Time: 0.18
+  runStopDeceleration: 29.166666
+  turn180Time: 0.22
   moveDirectionFollowsFacing: 0
   jumpHeight: 1
   jumpAirTime: 0.7
