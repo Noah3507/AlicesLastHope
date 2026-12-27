@@ -723,7 +723,7 @@ namespace AlicesLastHope.Combat
 
         void OnDamaged(DamageInfo info)
         {
-            if (State == CombatAction.Dead || tuning == null) return;
+            if (State == CombatAction.Dead || tuning == null || info.guarded) return;
             if (State != CombatAction.None) End(CombatEndReason.Hit);
             Vector3 dir = CombatMath.KnockbackDirection(info.origin, transform.position, controller.FacingYaw, info.source != null);
             float distance = info.knockbackDistance >= 0f ? info.knockbackDistance : tuning.knockbackDistance;

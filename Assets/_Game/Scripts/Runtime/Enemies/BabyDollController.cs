@@ -33,6 +33,7 @@ namespace AlicesLastHope.Enemies
         CharacterController body;
         BabyDollBrain brain;
         PlayerCombat targetCombat;
+        PlayerParry targetParry;
         CharacterController targetBody;
         float verticalSpeed;
         Vector3 lastSafePosition;
@@ -76,6 +77,7 @@ namespace AlicesLastHope.Enemies
         {
             target = player;
             targetCombat = player != null ? player.GetComponent<PlayerCombat>() : null;
+            targetParry = player != null ? player.GetComponent<PlayerParry>() : null;
             targetBody = player != null ? player.GetComponent<CharacterController>() : null;
         }
 
@@ -192,6 +194,15 @@ namespace AlicesLastHope.Enemies
         {
             if (!TargetAlive) return DamageResult.IgnoredDead;
             if (!InReach(0f) || Occluded()) return DamageResult.Invalid;
+            // 패링은 피해를 주기 직전에 확인한다. PlayerParry가 없거나 꺼진 앨리스에게는 아무 영향이 없다.
+            var tier = targetParry != null ? targetParry.Judge(gameObject) : ParryTier.None;
+            if (tier == ParryTier.Perfect)
+            {
+                brain.BreakGuard(targetParry.GuardBreakDuration);
+                return DamageResult.IgnoredInvulnerable;
+            }
+            if (tier == ParryTier.Normal)
+                return target.TryApplyDamage(new DamageInfo(targetParry.Reduce(tuning.damage), gameObject, transform.position, attackId, 0f, guarded: true));
             return target.TryApplyDamage(new DamageInfo(tuning.damage, gameObject, transform.position, attackId));
         }
 
