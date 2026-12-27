@@ -1,0 +1,70 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: dc59f16b1875c074494faba5084d185b, type: 3}
+  m_Name: WindupChargeTuning
+  m_EditorClassIdentifier: AlicesLastHope.Runtime::AlicesLastHope.Enemies.WindupChargeTuning
+  minChargeDistance: 2.5
+  stopDistance: 1.25
+  aimTurnSpeed: 360
+  aimLockTime: 0.15
+  blockedRatio: 0.3
+  blockedTime: 0.08
+  impactDamages: 0a0000000f00000014000000
+  defaultImpactDamage: 2
+  impactGap: 0.15
+  impactPause: 0.6
+  presets:
+  - label: "\uAC00. \uD55C \uBC88\uC5D0 \uB3CC\uC9C4"
+    dashState: ChargeRush
+    windTime: 0.7
+    dashSpeed: 6.5
+    accelTime: 0.1
+    steer: 20
+    dashDistance: 12
+    overshoot: 2.5
+    bursts: 1
+    burstPause: 0
+    brakeDistance: 0.9
+    dizzyTime: 1
+    wobbleAngle: 0
+    wobblePeriod: 1
+  - label: "\uB098. \uD1A1\uD1A1 \uB04A\uC5B4 \uB3CC\uC9C4"
+    dashState: ChargeHop
+    windTime: 0.5
+    dashSpeed: 6
+    accelTime: 0.04
+    steer: 0
+    dashDistance: 2
+    overshoot: 0
+    bursts: 3
+    burstPause: 0.28
+    brakeDistance: 0.35
+    dizzyTime: 0.8
+    wobbleAngle: 0
+    wobblePeriod: 1
+  - label: "\uB2E4. \uBE44\uD2C0\uBE44\uD2C0 \uB3CC\uC9C4"
+    dashState: ChargeWobble
+    windTime: 0.6
+    dashSpeed: 4.8
+    accelTime: 0.25
+    steer: 70
+    dashDistance: 8
+    overshoot: 0
+    bursts: 1
+    burstPause: 0
+    brakeDistance: 0.6
+    dizzyTime: 1.2
+    wobbleAngle: 28
+    wobblePeriod: 0.6
+  defaultPreset: 0
+  windClipLength: 0.8
+  brakeClipLength: 0.3
