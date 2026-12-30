@@ -6,6 +6,9 @@ EditorBuildSettings:
   serializedVersion: 2
   m_Scenes:
   - enabled: 1
+    path: Assets/_Game/Scenes/Title.unity
+    guid: 5b00af150d5619e43bad42e78884871b
+  - enabled: 1
     path: Assets/_Game/Scenes/Levels/Chapter0-1_Meadow.unity
     guid: 4184e7a8f5fdb74448e57b791f65c41e
   - enabled: 1
