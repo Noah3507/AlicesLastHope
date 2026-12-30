@@ -156,6 +156,8 @@ Typewriter 표시 글자 수 = floor(경과 시간 × 30). 누적 시간 기준�
 
 ## HUD (`GameHud`, 임시 디자인)
 
+> Step 18-2부터 실제 스테이지의 대사는 [정식 UI](OfficialUi.md#대사와-사망-화면)의 대사창에 그린다(DD-179). 아래 대화창 설명은 정식 UI가 없는 테스트 환경에만 해당한다. `DialogueRunner`와 `DialogueView`의 공개 API는 그대로다.
+
 - uGUI + TextMeshPro, Screen Space Overlay, `CanvasScaler` Scale With Screen Size 1920×1080, Match 0.5. 캔버스 정렬 순서 100(락온 마커 캔버스 10보다 위).
 - 그리기 순서(아래 → 위): 월드 → 락온 마커 → `ObjectiveView` → `MovementTutorialView`(4단계) → `ScreenFader` → `DialogueView`. 대사는 검은 화면 위에 보이고, 목표·튜토리얼은 암전 아래에 있다.
 - `GraphicRaycaster`·`Selectable`·`EventSystem`을 두지 않고 모든 그래픽의 Raycast Target을 끈다. HUD는 입력을 받지 않는다.

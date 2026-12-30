@@ -12,6 +12,7 @@
 | `GameplayInputGate` | MonoBehaviour, 실행 순서 -200 | 게임 씬의 플레이어 인스턴스(공용 Player.prefab에는 넣지 않음) | 소유자 기반 입력 제한 |
 | `JumpReleaseGuard` | 구조체 | `PlayerInputReader` 내부 | 제한 해제 뒤 점프 누수 방지 |
 | `GamePause` | 정적 클래스 | 없음 | 메뉴가 열린 동안 게임을 멈춘다. `Time.timeScale`을 바꾸는 유일한 곳(DD-170, [정식 UI](OfficialUi.md#일시-정지)) |
+| `GameSettings` | 정적 클래스 | 없음 | 음량·시점 감도 저장과 적용(DD-178). 진행 상태와 별개 |
 | `OwnerSet` | 순수 C# | 게이트와 복구 중단에서 사용 | 소유자 목록. 중복·null·파괴된 소유자 처리 |
 | `GameSessionState` | 정적 클래스 | 없음 | 세션 단위 `OpeningSeen` |
 | `Chapter0MeadowProgress` | 순수 C# | `Chapter0Director.Progress` | 초원 스테이지 진행 상태 |
@@ -552,3 +553,11 @@ Ctrl+Shift+U/G/H/B/N/M/P/Y/X 단계 이동, Z 같은 세션 재시작, Q 진단 
 - `StageCompletionView.ShowCompletion(title, body, prompt)`: 스테이지별 완료 문구(마력숲 '프로토타입 완료'). 기존 무인자 호출은 거인의 방 문구 그대로.
 - Step 15: `GameSessionState.Inventory`가 수량·퀵슬롯·크로노·드롭 기록의 원본이다. `CarriedItemIds`·`InventoryUnlocked`·`HeartPotionCount`는 이 값을 읽는다. `CursorClaim`은 `EscapeKeyClaim`과 같은 방식의 커서 소유 표시다([인벤토리](Inventory.md)).
 - 자세한 흐름·배치·대사 교정은 [마력숲](../Levels/Chapter1_MagicForest.md).
+
+## 타이틀과 일시 정지 (Step 18-2, DD-176·DD-177)
+
+- Build Settings 순서는 `Title`, 초원, `SampleScene`, 거인의 방, 마력숲이다. 런타임은 번호가 아니라 경로로 씬을 불러온다.
+- 새 게임: `OfficialTitleScreen` → `StageSceneLoader.LoadSingle(초원)` → 로드가 시작되면 `GameSessionState.StartNewGame()`. 타이틀에는 `Chapter0Director`가 없다.
+- 타이틀 복귀: `OfficialPauseMenu` → `Chapter0Director.RequestLoad(Title)`. 세션은 이때 지우지 않고 다음 새 게임에서 초기화한다.
+- 멈춘 동안(`GamePause.IsPaused`) `PlayerInputReader`, `PlayerCombat`, `PlayerInteractor`, `PlayerItemUse`, `Chapter0HudPresenter`는 입력을 버린다.
+- 화면과 조작은 [정식 UI](OfficialUi.md#일시-정지-메뉴)에 있다.
