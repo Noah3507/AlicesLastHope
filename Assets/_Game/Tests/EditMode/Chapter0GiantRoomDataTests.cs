@@ -102,11 +102,12 @@ namespace AlicesLastHope.Tests.EditMode
         }
 
         [Test]
-        public void BuildSettings_RegistersGiantRoomPlayScene_NotArtScene_MeadowFirst()
+        public void BuildSettings_RegistersGiantRoomPlayScene_NotArtScene_TitleThenMeadow()
         {
             var scenes = EditorBuildSettings.scenes;
             Assert.That(scenes.Length, Is.GreaterThan(1));
-            Assert.That(scenes[0].path, Is.EqualTo(MeadowScene), "meadow stays the first scene");
+            Assert.That(scenes[0].path, Is.EqualTo(AlicesLastHope.UI.OfficialPauseMenu.TitleScenePath), "the title is the first scene (DD-176)");
+            Assert.That(scenes[1].path, Is.EqualTo(MeadowScene), "the meadow follows the title");
             Assert.That(scenes.Count(s => s.path == GiantRoomScene && s.enabled), Is.EqualTo(1));
             Assert.That(scenes.Any(s => s.path.StartsWith("Assets/Alice project/")), Is.False, "art scenes are not registered");
         }

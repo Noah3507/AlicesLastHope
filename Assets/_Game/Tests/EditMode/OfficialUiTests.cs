@@ -92,8 +92,69 @@ namespace AlicesLastHope.Tests.EditMode
             var module = prefab.GetComponentInChildren<InputSystemUIInputModule>(true);
             Assert.That(module.point != null && module.leftClick != null, Is.True);
             Assert.That(module.move == null && module.submit == null && module.cancel == null, Is.True, "keys are read by the game only");
+            foreach (var (part, order) in new (Component, int)[] { (ui.pauseMenu, 120), (ui.titleMenu, 120), (ui.dialogue, 101) })
+            {
+                var canvas = new SerializedObject(part.GetComponent<Canvas>());
+                Assert.That(canvas.FindProperty("m_OverrideSorting").boolValue, Is.True, part.name);
+                Assert.That(canvas.FindProperty("m_SortingOrder").intValue, Is.EqualTo(order), part.name);
+            }
+            Assert.That(ui.pauseMenu.enabled || ui.titleMenu.enabled, Is.False, "ESC, quit and scene changes are handled by the game");
             var dodge = ui.texts.guideCombat.rows.Single(r => r.text == "회피");
             Assert.That(dodge.keys, Is.EqualTo("R"));
+        }
+
+        [Test]
+        public void TitleScene_FirstInBuild_OnlyUi_NoGameplay()
+        {
+            Assert.That(EditorBuildSettings.scenes[0].path, Is.EqualTo(OfficialPauseMenu.TitleScenePath));
+            Assert.That(EditorBuildSettings.scenes[0].enabled, Is.True);
+            var scene = EditorSceneManager.OpenScene(OfficialPauseMenu.TitleScenePath, OpenSceneMode.Additive);
+            try
+            {
+                Assert.That(All<OfficialTitleScreen>(scene).Single().NewGameScenePath, Is.EqualTo(Chapter01SceneBuilder.GameScenePath));
+                Assert.That(All<OfficialTitleScreen>(scene).Single().CanContinue, Is.False, "no save feature yet");
+                Assert.That(All<EventSystem>(scene).Length, Is.EqualTo(1));
+                Assert.That(All<AudioListener>(scene).Length, Is.EqualTo(1));
+                Assert.That(All<Player.PlayerController>(scene).Length + All<Chapter0Director>(scene).Length + All<DialogueRunner>(scene).Length + All<Enemies.EncounterEnemy>(scene).Length, Is.Zero);
+                Assert.That(All<OfficialPauseMenu>(scene).Single().enabled, Is.False);
+            }
+            finally { EditorSceneManager.CloseScene(scene, true); }
+        }
+
+        [Test]
+        public void GameSettings_StepsClampAndPersist_InvalidValuesFallBack_NewGameKeepsThem()
+        {
+            var keys = new[] { GameSettings.VolumeKey, GameSettings.LookKey };
+            var saved = keys.Select(k => PlayerPrefs.HasKey(k) ? PlayerPrefs.GetFloat(k) : (float?)null).ToArray();
+            float listener = AudioListener.volume;
+            try
+            {
+                foreach (var k in keys) PlayerPrefs.DeleteKey(k);
+                Assert.That((GameSettings.Volume, GameSettings.Look), Is.EqualTo((1f, 1f)), "missing");
+                foreach (float bad in new[] { float.NaN, -1f, 99f })
+                {
+                    foreach (var k in keys) PlayerPrefs.SetFloat(k, bad);
+                    Assert.That((GameSettings.Volume, GameSettings.Look), Is.EqualTo((1f, 1f)), bad.ToString());
+                }
+                GameSettings.StepVolume(-3);
+                GameSettings.StepLook(5);
+                Assert.That(PlayerPrefs.GetFloat(GameSettings.VolumeKey), Is.EqualTo(0.7f).Within(0.001f));
+                Assert.That(GameSettings.Look, Is.EqualTo(1.5f).Within(0.001f));
+                Assert.That(AudioListener.volume, Is.EqualTo(0.7f).Within(0.001f), "real output volume");
+                GameSessionState.StartNewGame();
+                Assert.That(GameSettings.Look, Is.EqualTo(1.5f).Within(0.001f));
+                GameSettings.StepVolume(-99);
+                GameSettings.StepLook(99);
+                Assert.That((GameSettings.Volume, GameSettings.Look), Is.EqualTo((0f, 3f)));
+            }
+            finally
+            {
+                for (int i = 0; i < keys.Length; i++)
+                    if (saved[i] is { } v) PlayerPrefs.SetFloat(keys[i], v); else PlayerPrefs.DeleteKey(keys[i]);
+                PlayerPrefs.Save();
+                AudioListener.volume = listener;
+                GameSessionState.ResetForTests();
+            }
         }
 
         /// <summary>
@@ -146,6 +207,8 @@ namespace AlicesLastHope.Tests.EditMode
                 Assert.That(All<EventSystem>(scene).Length, Is.EqualTo(1));
                 Assert.That(official.GetComponent<OfficialCombatHud>().Health, Is.Not.Null);
                 Assert.That(official.GetComponent<OfficialInventoryMirror>().Source != null, Is.EqualTo(hasInventory));
+                Assert.That(All<OfficialPauseMenu>(scene).Single().isActiveAndEnabled, Is.True);
+                foreach (var v in All<DialogueView>(scene)) Assert.That(v.Official, Is.SameAs(official));
                 foreach (var v in All<ObjectiveView>(scene)) Assert.That(v.Official, Is.SameAs(official));
                 foreach (var v in All<MovementTutorialView>(scene)) Assert.That(v.Official, Is.SameAs(official));
                 foreach (var v in All<InteractPromptView>(scene)) Assert.That(v.Official, Is.SameAs(official));
