@@ -281,6 +281,9 @@ namespace AlicesLastHope.Editor
             var so = new SerializedObject(title);
             so.FindProperty("newGameScenePath").stringValue = Chapter01SceneBuilder.GameScenePath;
             so.ApplyModifiedPropertiesWithoutUndo();
+            // 글자·메뉴 줄의 계산된 값까지 저장한다. 빠지면 Editor가 이 씬으로 시작할 때 "저장되지 않은 변경"으로 표시된다.
+            foreach (var text in go.GetComponentsInChildren<TMP_Text>(true)) text.ForceMeshUpdate(true);
+            Canvas.ForceUpdateCanvases();
             EditorSceneManager.SaveScene(scene, OfficialPauseMenu.TitleScenePath);
             var scenes = EditorBuildSettings.scenes.Where(s => s.path != OfficialPauseMenu.TitleScenePath).ToList();
             scenes.Insert(0, new EditorBuildSettingsScene(OfficialPauseMenu.TitleScenePath, true));
