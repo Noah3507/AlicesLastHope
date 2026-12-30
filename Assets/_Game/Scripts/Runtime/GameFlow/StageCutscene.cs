@@ -41,6 +41,8 @@ namespace AlicesLastHope.GameFlow
         public bool Wait { get; private set; } = true;
         public Action CommitAction { get; private set; }
         public string Text { get; private set; }
+        /// <summary>알림 옆 그림(아이템 식별자 등, 없으면 null).</summary>
+        public string Icon { get; private set; }
         public Vector3 Position { get; private set; }
         public float Yaw { get; private set; }
         public Func<CutsceneContext, IEnumerator> CustomRoutine { get; private set; }
@@ -52,7 +54,7 @@ namespace AlicesLastHope.GameFlow
         public static CutsceneStep Hold(float seconds) => new() { Kind = CutsceneStepKind.Hold, Seconds = seconds, Label = "hold" };
         public static CutsceneStep FadeIn(float seconds) => new() { Kind = CutsceneStepKind.FadeIn, Seconds = seconds, Label = "fade in" };
         public static CutsceneStep Commit(string label, Action commit) => new() { Kind = CutsceneStepKind.Commit, CommitAction = commit, Label = label };
-        public static CutsceneStep Notice(string text, float seconds) => new() { Kind = CutsceneStepKind.Notice, Text = text, Seconds = seconds, Label = "notice" };
+        public static CutsceneStep Notice(string text, float seconds, string icon = null) => new() { Kind = CutsceneStepKind.Notice, Text = text, Icon = icon, Seconds = seconds, Label = "notice" };
         public static CutsceneStep Teleport(Vector3 position, float yaw) => new() { Kind = CutsceneStepKind.Teleport, Position = position, Yaw = yaw, Label = "teleport" };
         /// <summary>카메라를 yaw 방향(플레이어 뒤에서 그 방향을 봄)으로 즉시 돌린다. 값은 실행 시점에 구한다.</summary>
         public static CutsceneStep CameraSnap(Func<float> yaw) => new() { Kind = CutsceneStepKind.CameraSnap, YawProvider = yaw, Label = "camera snap" };

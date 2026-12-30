@@ -45,7 +45,7 @@ namespace AlicesLastHope.Inventory
         public const string MaterialOnly = "물약 제작용 재료로만 사용 가능";
         public const string PlaceOnly = "지정 구역에서 F키로 사용 가능";
         public const string AlreadyEquipped = "이미 장착 중";
-        public const string PotionOnly = "장미 물약만 등록 가능";
+        public const string PotionOnly = "하트 물약만 등록 가능";
         public const string NotNow = "지금은 사용할 수 없음";
         public static readonly string[] All = { FullHealth, NoCount, MaterialOnly, PlaceOnly, AlreadyEquipped, PotionOnly, NotNow };
 
@@ -62,7 +62,7 @@ namespace AlicesLastHope.Inventory
     }
 
     /// <summary>
-    /// 아이템 사용의 유일한 경로(DD-141). 인벤토리 F·더블클릭과 플레이 중 퀵슬롯이 모두 <see cref="TryUse"/>를 부른다.
+    /// 아이템 사용의 유일한 경로(DD-141). 인벤토리 F·Enter와 플레이 중 퀵슬롯이 모두 <see cref="TryUse"/>를 부른다.
     /// 회복 행동을 시작만 하고, 회복과 1개 차감은 행동의 회복 시점에 <see cref="Apply"/> 한 곳에서 함께 처리한다(DD-145). 즉시 회복하는 경로는 없다.
     /// 한 프레임에 한 번만 시작하고, 회복 이벤트 처리기 안에서 다시 불러도 거부한다.
     /// </summary>

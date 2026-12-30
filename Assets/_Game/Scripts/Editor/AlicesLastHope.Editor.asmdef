@@ -2,6 +2,7 @@
     "name": "AlicesLastHope.Editor",
     "rootNamespace": "AlicesLastHope.Editor",
     "references": [
+        "AliceUI.Runtime",
         "AlicesLastHope.Runtime",
         "Unity.InputSystem",
         "Unity.Cinemachine",

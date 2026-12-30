@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using AlicesLastHope.Dialogue;
+using AlicesLastHope.GameFlow;
 using TMPro;
 using UnityEngine;
 
@@ -10,6 +11,7 @@ namespace AlicesLastHope.UI
     /// 화면 중앙 우측 튜토리얼 안내(인벤토리 튜토리얼). 요청한 소유자만 바꾸거나 숨길 수 있다.
     /// 알림은 차례로 보인다(Step 15): 앞 알림이 시간제이고 아직 남아 있으면 뒤에 온 시간제 알림은 줄을 선다. 기다리는 알림이 있으면 앞 알림은 최소 시간만 보이고 넘어간다.
     /// 컷신 대사 중이나 암전 중에는 보이지 않는다(시간은 계속 흐른다). 문구는 실행 중에 채운다.
+    /// <see cref="official"/>이 연결되면 정식 UI의 획득 문구와 안내 창에 그린다(Step 18-1, DD-168).
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class StageNoticeView : MonoBehaviour
@@ -20,11 +22,14 @@ namespace AlicesLastHope.UI
         [SerializeField] TMP_Text hintText;
         [SerializeField] DialogueRunner dialogueRunner;
         [SerializeField] ScreenFader fader;
+        [Tooltip("정식 UI(씬에서 연결).")]
+        [SerializeField] OfficialUi official;
 
         sealed class Slot
         {
             public object owner;
             public string text;
+            public string icon;     // 아이템 식별자 등(정식 UI의 그림)
             public float remaining; // < 0: 숨길 때까지
             public float shown;     // 이 문구를 보인 시간
             public bool held;       // 인벤토리 보류: 숨기고 시간도 멈춘다
@@ -36,15 +41,16 @@ namespace AlicesLastHope.UI
         const int MaxQueued = 8;
 
         readonly Slot notice = new(), hint = new();
-        readonly List<(object owner, string text, float seconds)> queue = new();
+        readonly List<(object owner, string text, float seconds, string icon)> queue = new();
         bool holding;
 
         public string NoticeText => notice.Active ? notice.text : string.Empty;
         public string HintText => hint.Active ? hint.text : string.Empty;
         public bool NoticeActive => notice.Active;
         public bool HintActive => hint.Active;
-        public float NoticeAlpha => noticeGroup != null ? noticeGroup.alpha : 0f;
-        public float HintAlpha => hintGroup != null ? hintGroup.alpha : 0f;
+        public OfficialUi Official => official;
+        public float NoticeAlpha => AlphaOf(notice, noticeGroup);
+        public float HintAlpha => AlphaOf(hint, hintGroup);
         public object NoticeOwner => notice.owner;
         public int QueuedNoticeCount => queue.Count;
         public bool IsInventoryHeld => holding;
@@ -62,22 +68,26 @@ namespace AlicesLastHope.UI
             fader = screenFader;
         }
 
+        float AlphaOf(Slot slot, CanvasGroup group) => official != null ? Visible(slot) ? 1f : 0f : group != null ? group.alpha : 0f;
+        bool Visible(Slot slot) => slot.Active && !slot.held && !IsSuppressed();
+
         void Awake() => Apply();
 
         /// <summary>
         /// 중앙 상단 알림을 seconds초 동안 보인다(seconds ≤ 0이면 숨길 때까지).
         /// 시간제 알림이 이미 보이는 중이면 뒤에 줄을 선다. 어느 한쪽이라도 "숨길 때까지"면 기존처럼 바로 대체한다.
         /// </summary>
-        public void ShowNotice(object owner, string text, float seconds)
+        /// <param name="icon">정식 UI에서 문구 옆에 보일 그림(아이템 식별자 또는 <see cref="OfficialUi.ChronoIconId"/>). 없으면 null.</param>
+        public void ShowNotice(object owner, string text, float seconds, string icon = null)
         {
             if (owner == null) return;
             if (notice.Active && notice.remaining > 0f && seconds > 0f)
             {
-                if (queue.Count < MaxQueued) queue.Add((owner, text, seconds));
+                if (queue.Count < MaxQueued) queue.Add((owner, text, seconds, icon));
                 return;
             }
-            if (holding && seconds > 0f) { queue.Add((owner, text, seconds)); return; }
-            Set(notice, owner, text, seconds);
+            if (holding && seconds > 0f) { queue.Add((owner, text, seconds, icon)); return; }
+            Set(notice, owner, text, seconds, icon);
         }
 
         public void HideNotice(object owner)
@@ -116,9 +126,10 @@ namespace AlicesLastHope.UI
 
         void OnDisable() => EndInventoryHold();
 
-        void Set(Slot slot, object owner, string text, float seconds)
+        void Set(Slot slot, object owner, string text, float seconds, string icon = null)
         {
             if (owner == null) return;
+            slot.icon = icon;
             slot.owner = owner;
             slot.text = text ?? string.Empty;
             slot.remaining = seconds > 0f ? seconds : -1f;
@@ -144,15 +155,15 @@ namespace AlicesLastHope.UI
 
         void Update()
         {
-            float dt = Time.unscaledDeltaTime;
+            float dt = GamePause.UnscaledDeltaTime; // 메뉴로 게임이 멈춘 동안 알림 시간은 흐르지 않는다
             if (notice.Active && !notice.held && notice.remaining > 0f && queue.Count > 0 && notice.shown + dt >= MinNoticeSeconds) notice.remaining = 0f;
             Tick(notice, dt);
-            Tick(hint, dt);
+            Tick(hint, hint.held ? 0f : Time.unscaledDeltaTime); // 안내는 인벤토리 튜토리얼이 창 안에서도 쓴다. 보류한 안내는 멈춘다
             if (!notice.Active && !holding && queue.Count > 0)
             {
                 var next = queue[0];
                 queue.RemoveAt(0);
-                Set(notice, next.owner, next.text, next.seconds);
+                Set(notice, next.owner, next.text, next.seconds, next.icon);
             }
             Apply();
         }
@@ -171,6 +182,11 @@ namespace AlicesLastHope.UI
 
         void Apply()
         {
+            if (official != null)
+            {
+                official.SetNotice(Visible(notice) ? notice.text : null, notice.icon);
+                official.SetHint(Visible(hint) ? hint.text : null);
+            }
             bool hide = IsSuppressed();
             ApplySlot(notice, noticeGroup, noticeText, hide);
             ApplySlot(hint, hintGroup, hintText, hide);

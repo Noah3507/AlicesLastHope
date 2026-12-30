@@ -13,19 +13,20 @@ namespace AlicesLastHope.Inventory
     public enum InventoryCloseReason
     {
         None = 0,
-        /// <summary>Tab 또는 ESC.</summary>
+        /// <summary>I 또는 ESC.</summary>
         Requested = 1,
         /// <summary>사망·낙하 복구·디렉터 재시작/로드·컷신 시작·비활성화로 강제로 닫혔다.</summary>
         Forced = 2,
     }
 
     /// <summary>
-    /// 인벤토리 열기/닫기와 창 안의 조작(Step 15, DD-139). Tab(Player/Inventory)으로 열고 Tab·ESC(UI/Cancel)로 닫는다. Alt+Tab은 쓰지 않는다.
+    /// 인벤토리 열기/닫기와 창 안의 조작(Step 15, Step 18-1 DD-169~DD-171). I(Player/Inventory)로 열고 I·ESC(UI/Cancel)로 닫는다. Ctrl·Alt 조합(개발 단축키)은 쓰지 않는다.
     /// 열기 조건: 기능 해제됨, 살아 있음, 게임플레이 시작, 재시작·로드 아님, 입력 제한 없음, 전투 행동 중 아님, 대사(컷신·게임플레이)·암전·낙하 복구 아님, 접지.
-    /// 또는 튜토리얼 모드(<see cref="BeginTutorial"/>: 획득 연출이 입력을 막은 채 Tab만 허용).
-    /// <para>열려 있는 동안 게임 시간은 멈추지 않는다. 자기 토큰으로 입력을 막고 ESC와 커서를 점유하며, 목표·안내의 남은 시간을 붙잡는다. 피격은 창을 닫지 않고 사망은 닫는다.
+    /// 또는 튜토리얼 모드(<see cref="BeginTutorial"/>: 획득 연출이 입력을 막은 채 I만 허용).
+    /// <para>열려 있는 동안 게임이 멈춘다(<see cref="GamePause"/>). 자기 토큰으로 입력을 막고 ESC와 커서를 점유하며, 목표·안내의 남은 시간을 붙잡는다.
     /// 닫을 때 누르고 있던 이동·달리기·점프·공격·회피·상호작용·숫자키는 떼고 다시 눌러야 쓴다.</para>
-    /// <para>창 안: 왼쪽 클릭 = 선택, 같은 줄 더블클릭 또는 F = 사용, 1~4 = 퀵슬롯 등록·이동·해제, 휠 = 넘칠 때만 스크롤. 화면 줄을 직접 판정하므로 EventSystem이 필요 없다.</para>
+    /// <para>창 안: WASD·방향키 또는 마우스 = 선택, Q/E 또는 탭 클릭 = 분류, F·Enter = 사용, 1~4 또는 단축 칸 클릭 = 등록·이동·해제.
+    /// 키는 여기서만 읽는다(정식 UI의 키 입력과 EventSystem의 키보드 이동은 꺼 둔다). 마우스는 정식 UI의 칸이 EventSystem으로 받아 이벤트로 알린다.</para>
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class InventoryController : MonoBehaviour
@@ -33,12 +34,9 @@ namespace AlicesLastHope.Inventory
         public const string InventoryActionPath = "Player/Inventory";
         public const string CancelActionPath = "UI/Cancel";
         public const string UseActionPath = "Player/Interact";
-        public const string PointActionPath = "UI/Point";
-        public const string ClickActionPath = "UI/Click";
-        public const string ScrollActionPath = "UI/ScrollWheel";
 
         [SerializeField] PlayerInventory inventory;
-        [SerializeField] InventoryView view;
+        [SerializeField] OfficialInventoryView view;
         [SerializeField] Chapter0Director director;
         [SerializeField] PlayerController player;
         [SerializeField] FallRecovery recovery;
@@ -51,10 +49,9 @@ namespace AlicesLastHope.Inventory
         [Tooltip("알림·안내의 남은 시간을 붙잡는다. 없으면 건너뛴다.")]
         [SerializeField] StageNoticeView notices;
 
-        InputAction inventoryAction, cancelAction, useAction, pointAction, clickAction, scrollAction;
-        JumpReleaseGuard openGuard, closeGuard, cancelGuard, useGuard, clickGuard;
+        InputAction inventoryAction, cancelAction, useAction;
+        JumpReleaseGuard openGuard, closeGuard, cancelGuard, useGuard, enterGuard;
         QuickSlotKeys slotKeys;
-        readonly RowClickTracker clicks = new();
         PlayerHealth subscribedHealth;
         PlayerInventory subscribedInventory;
         PlayerInputReader reader;
@@ -68,7 +65,7 @@ namespace AlicesLastHope.Inventory
         public bool IsOpen { get; private set; }
         public bool IsTutorialMode => tutorialOwner != null;
         public PlayerInventory Inventory => inventory;
-        public InventoryView View => view;
+        public OfficialInventoryView View => view;
         public PlayerItemUse ItemUse => itemUse;
         /// <summary>지금 고른 아이템(없으면 null).</summary>
         public string SelectedId { get; private set; }
@@ -84,7 +81,7 @@ namespace AlicesLastHope.Inventory
 
         GameplayInputGate Gate => director != null ? director.InputGate : null;
 
-        internal void Configure(PlayerInventory playerInventory, InventoryView inventoryView, Chapter0Director stageDirector, PlayerController playerController,
+        internal void Configure(PlayerInventory playerInventory, OfficialInventoryView inventoryView, Chapter0Director stageDirector, PlayerController playerController,
             FallRecovery fallRecovery, DialogueRunner runner, ScreenFader screenFader)
         {
             inventory = playerInventory;
@@ -104,9 +101,6 @@ namespace AlicesLastHope.Inventory
             if (inventoryAction != null && !inventoryAction.enabled) inventoryAction.Enable();
             if (cancelAction != null && !cancelAction.enabled) cancelAction.Enable();
             useAction = Find(actions, UseActionPath);
-            pointAction = Find(actions, PointActionPath);
-            clickAction = Find(actions, ClickActionPath);
-            scrollAction = Find(actions, ScrollActionPath);
             slotKeys = new QuickSlotKeys();
             ArmPanelKeys();
             ResolveItemUse();
@@ -136,18 +130,17 @@ namespace AlicesLastHope.Inventory
             if (subscribedHealth != null) subscribedHealth.Died += OnPlayerDied;
         }
 
-        /// <summary>창 안에서 쓰는 키(F·클릭·1~4)를 떼고 다시 눌러야 하게 하고, 오래된 클릭 기록을 지운다.</summary>
+        /// <summary>창 안에서 쓰는 키(F·Enter·1~4)를 떼고 다시 눌러야 하게 한다.</summary>
         void ArmPanelKeys()
         {
             useGuard.Arm();
-            clickGuard.Arm();
+            enterGuard.Arm();
             slotKeys?.Arm();
-            clicks.Clear();
         }
 
         void OnApplicationFocus(bool _)
         {
-            openGuard.Arm(); // Alt+Tab으로 돌아올 때 남은 Tab을 쓰지 않는다
+            openGuard.Arm(); // 창 전환에서 돌아올 때 남은 누름을 쓰지 않는다
             closeGuard.Arm();
             cancelGuard.Arm();
             ArmPanelKeys();
@@ -168,7 +161,7 @@ namespace AlicesLastHope.Inventory
         void OnRestartStarted() { if (IsOpen) Close(InventoryCloseReason.Forced); }
         void OnRecoveryStarted(FallRecoveryReason _) { if (IsOpen) Close(InventoryCloseReason.Forced); }
 
-        /// <summary>획득 연출이 입력을 막은 상태에서 Tab으로만 열 수 있게 한다(owner: 연출). 연출이 끝나면 <see cref="EndTutorial"/>.</summary>
+        /// <summary>획득 연출이 입력을 막은 상태에서 I로만 열 수 있게 한다(owner: 연출). 연출이 끝나면 <see cref="EndTutorial"/>.</summary>
         public void BeginTutorial(object owner) => tutorialOwner = owner;
 
         public void EndTutorial(object owner)
@@ -181,8 +174,7 @@ namespace AlicesLastHope.Inventory
             if (InventoryPressedForTests != null) return InventoryPressedForTests();
             if (inventoryAction == null) return false;
             bool held = inventoryAction.IsPressed(), down = inventoryAction.WasPressedThisFrame();
-            var k = Keyboard.current;
-            if (held && k != null && k.altKey.isPressed) // Alt+Tab은 창 전환이다. Alt를 먼저 떼도 이 Tab은 쓰지 않는다
+            if (held && QuickSlotKeys.ModifierHeld) // Ctrl·Alt 조합은 개발 단축키다. 보조 키를 먼저 떼도 이 누름은 쓰지 않는다
             {
                 openGuard.Arm();
                 closeGuard.Arm();
@@ -227,12 +219,13 @@ namespace AlicesLastHope.Inventory
             if (!isActiveAndEnabled) return "inactive";
             if (inventory == null) return "no inventory";
             if (subscribedHealth != null && !subscribedHealth.IsAlive) return "dead";
+            if (GamePause.IsPaused) return "another menu";
             if (!inventory.IsUnlocked) return "inventory not unlocked yet";
             if (director == null || !director.isActiveAndEnabled) return "no director";
             if (!director.HasGameplayStarted) return "gameplay not started";
             if (director.IsRestarting || director.IsLoadRequested) return "director restarting or loading";
             if (recovery != null && recovery.IsRecovering) return "fall recovery";
-            if (IsTutorialMode) return null; // 획득 연출이 막은 상태에서 Tab만 허용
+            if (IsTutorialMode) return null; // 획득 연출이 막은 상태에서 I만 허용
             var gate = Gate;
             if (gate != null && gate.IsBlocked) return "input blocked";
             if (itemUse != null && !itemUse.ActionAllows) return "combat action"; // 열고 닫아 후딜·기상 시간을 건너뛰지 못하게
@@ -265,11 +258,12 @@ namespace AlicesLastHope.Inventory
             IsOpen = true;
             OpenCount++;
             lastToggleFrame = Time.frameCount;
-            closeGuard.Arm(); // 연 Tab 누름이 바로 닫기로 읽히지 않게
+            closeGuard.Arm(); // 연 I 누름이 바로 닫기로 읽히지 않게
             cancelGuard.Arm();
             ArmPanelKeys();
             EscapeKeyClaim.Claim(this);
             CursorClaim.Claim(this);
+            GamePause.Acquire(this);
             // 표시 보류는 입력 제한보다 먼저다(제한이 시작되면 목표 표시가 끝난다). 튜토리얼 안내는 획득 연출이 직접 다룬다.
             if (!IsTutorialMode)
             {
@@ -289,7 +283,12 @@ namespace AlicesLastHope.Inventory
             var rows = CurrentRows();
             SelectedId = InventoryListLogic.Initial(rows, WeaponId, inventory.Model.LastSelectedId, IsTutorialMode ? ItemIds.FoldingRuler : null);
             shownRows = rows;
-            if (view != null) view.Open(inventory, SelectedId);
+            if (view != null)
+            {
+                view.Picked += OnPicked;
+                view.SlotClicked += OnSlotClicked;
+                view.Open(SelectedId);
+            }
             try { Opened?.Invoke(); }
             catch (Exception e) { Debug.LogException(e, this); }
             return true;
@@ -303,12 +302,17 @@ namespace AlicesLastHope.Inventory
             IsOpen = false;
             LastCloseReason = reason;
             lastToggleFrame = Time.frameCount;
-            openGuard.Arm(); // 닫은 Tab 누름이 바로 다시 열기로 읽히지 않게
+            openGuard.Arm(); // 닫은 I 누름이 바로 다시 열기로 읽히지 않게
             if (subscribedInventory != null) subscribedInventory.Changed -= OnInventoryChanged;
             subscribedInventory = null;
             SelectedId = null;
-            clicks.Clear();
-            if (view != null) view.Close(reason == InventoryCloseReason.Forced);
+            if (view != null)
+            {
+                view.Picked -= OnPicked;
+                view.SlotClicked -= OnSlotClicked;
+                view.Close();
+            }
+            GamePause.Release(this);
             EscapeKeyClaim.Release(this);
             CursorClaim.Release(this, relockCursor);
             if (reader != null) reader.RequireMoveRelease(); // 이동·달리기 키를 떼야 하는 것은 인벤토리를 닫을 때뿐
@@ -331,7 +335,7 @@ namespace AlicesLastHope.Inventory
         List<string> CurrentRows()
         {
             var ids = new List<string>();
-            foreach (var item in InventoryListLogic.Order(inventory.Listed)) ids.Add(item.id);
+            foreach (var item in InventoryListLogic.Shown(inventory)) ids.Add(item.id);
             return ids;
         }
 
@@ -339,51 +343,42 @@ namespace AlicesLastHope.Inventory
         {
             if (!IsOpen) return;
             var rows = CurrentRows();
-            if (SelectedId == null || (!rows.Contains(SelectedId) && SelectedId != WeaponId))
-            {
-                SelectedId = SelectedId == null
-                    ? InventoryListLogic.Initial(rows, WeaponId, null)
-                    : InventoryListLogic.AfterRemoval(shownRows, rows, SelectedId, WeaponId);
-                clicks.Clear();
-            }
+            if (SelectedId != null && !rows.Contains(SelectedId)) SelectedId = InventoryListLogic.AfterRemoval(shownRows, rows, SelectedId, WeaponId);
             shownRows = rows;
             if (view != null) view.Refresh(SelectedId);
         }
 
         void UpdatePanel()
         {
-            bool click = clickAction != null && clickGuard.Filter(clickAction.IsPressed(), clickAction.WasPressedThisFrame());
             bool use = useAction != null && useGuard.Filter(useAction.IsPressed(), useAction.WasPressedThisFrame());
             int slot = slotKeys != null ? slotKeys.Read() : -1;
-            if (view == null) return;
-            if (scrollAction != null)
-            {
-                float wheel = scrollAction.ReadValue<Vector2>().y;
-                if (wheel != 0f && view.Scroll(wheel > 0f ? -1 : 1)) clicks.Clear(); // 줄이 움직였으면 이전 클릭과 잇지 않는다
-            }
-            if (click)
-            {
-                Vector2 at = pointAction != null ? pointAction.ReadValue<Vector2>() : default;
-                string id = pointAction != null ? view.HitTest(at) : null;
-                if (clicks.Click(id, Time.unscaledTime, at)) UseSelected(); // 첫 클릭이 고른 아이템을 쓴다
-                else if (id != null) SelectByUser(id);
-            }
-            else if (use) UseSelected();
+            var k = Keyboard.current;
+            if (k != null && enterGuard.Filter(k.enterKey.isPressed || k.numpadEnterKey.isPressed, k.enterKey.wasPressedThisFrame || k.numpadEnterKey.wasPressedThisFrame)) use = true;
+            if (view == null || QuickSlotKeys.ModifierHeld) return;
+            if (use) UseSelected();
             else if (slot >= 0) RegisterSelected(slot);
+            else if (k == null) return;
+            else if (k.qKey.wasPressedThisFrame) view.ChangeTab(-1);
+            else if (k.eKey.wasPressedThisFrame) view.ChangeTab(1);
+            else if (k.aKey.wasPressedThisFrame || k.leftArrowKey.wasPressedThisFrame) view.Move(-1, 0);
+            else if (k.dKey.wasPressedThisFrame || k.rightArrowKey.wasPressedThisFrame) view.Move(1, 0);
+            else if (k.wKey.wasPressedThisFrame || k.upArrowKey.wasPressedThisFrame) view.Move(0, -1);
+            else if (k.sKey.wasPressedThisFrame || k.downArrowKey.wasPressedThisFrame) view.Move(0, 1);
         }
 
-        /// <summary>사용자가 직접 고른다: 새 물건 표시를 지우고 마지막 선택으로 기억한다.</summary>
-        public void SelectByUser(string id)
+        /// <summary>창에서 고른 물건(키·마우스·탭)을 받는다. 마지막 선택으로 기억한다. 빈 탭이면 null이다.</summary>
+        void OnPicked(string id)
         {
-            if (!IsOpen || string.IsNullOrEmpty(id) || !(CurrentRows().Contains(id) || id == WeaponId)) return;
+            if (!IsOpen || id == SelectedId) return;
+            view.ClearFailure();
             SelectedId = id;
-            inventory.Model.RememberSelection(id);
-            if (view != null) view.Select(id);
-            inventory.MarkSeen(id);
+            if (id != null) Confirm(id);
         }
+
+        void OnSlotClicked(int slot) => RegisterSelected(slot);
 
         /// <summary>
-        /// 고른 아이템을 쓴다(F·더블클릭). 시작할 수 있을 때만 창을 닫고 회복 행동을 시작한다(DD-145). 쓸 수 없으면 창을 둔 채 이유를 정보 줄에 보인다.
+        /// 고른 아이템을 쓴다(F·Enter). 시작할 수 있을 때만 창을 닫고 회복 행동을 시작한다(DD-145). 쓸 수 없으면 창을 둔 채 이유를 안내 줄에 보인다.
         /// </summary>
         public ItemUseResult UseSelected()
         {

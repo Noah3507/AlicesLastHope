@@ -26,9 +26,9 @@ namespace AlicesLastHope.GiantRoom
         public const string ForestScenePath = "Assets/_Game/Scenes/Levels/Chapter1-1_MagicForest.unity";
         public const string RulerNotice = "접이식 자를 획득하였습니다.";
         public const string TeaspoonNotice = "무기: 티스푼을 획득하였습니다.";
-        public const string TutorialOpenHint = "Tab키를 눌러 인벤토리를 확인할 수 있습니다.";
+        public const string TutorialOpenHint = "I키를 눌러 인벤토리를 확인할 수 있습니다.";
         public const string TutorialInfoHint = "이곳에서 획득한 아이템을 정리하고 확인할 수 있습니다.";
-        public const string TutorialCloseHint = "ESC키나 Tab키를 눌러 인벤토리 창을 닫을 수 있습니다.";
+        public const string TutorialCloseHint = "ESC키나 I키를 눌러 인벤토리 창을 닫을 수 있습니다.";
 
         [Serializable]
         public sealed class Targets
@@ -194,7 +194,6 @@ namespace AlicesLastHope.GiantRoom
                 if (t != null) texts.Add(t.PromptText);
             foreach (var kv in Chapter0ObjectiveTexts.All) texts.Add(kv.Value);
             GlyphPrewarm.Prewarm(new[] { hud.FontSet.bodyFont, hud.FontSet.titleFont }, texts);
-            if (inventoryController != null && inventoryController.View != null) inventoryController.View.Prewarm(new[] { rulerItem, teaspoonItem });
         }
 
         // ------------------------------------------------------------------ 상호작용 등록
@@ -502,7 +501,7 @@ namespace AlicesLastHope.GiantRoom
         {
             var s = new CutsceneScript("C0-GR-RULER");
             s.Add(CutsceneStep.Commit("ruler acquired", CommitRuler));
-            s.Add(CutsceneStep.Notice(RulerNotice, noticeSeconds));
+            s.Add(CutsceneStep.Notice(RulerNotice, noticeSeconds, ItemIds.FoldingRuler));
             s.Add(CutsceneStep.Custom("inventory tutorial", InventoryTutorial));
             s.AfterCommitFailure = () =>
             {
@@ -526,7 +525,7 @@ namespace AlicesLastHope.GiantRoom
                 inventoryController.EndTutorial(owner);
                 if (notices != null) notices.HideHint(owner);
             });
-            if (notices != null) notices.ShowHint(owner, TutorialOpenHint, 0f); // Tab을 누를 때까지
+            if (notices != null) notices.ShowHint(owner, TutorialOpenHint, 0f); // I를 누를 때까지
             while (!inventoryController.IsOpen) yield return null;
             if (notices != null) notices.ShowHint(owner, TutorialInfoHint, tutorialHintSeconds);
             float t = 0f;
@@ -610,7 +609,7 @@ namespace AlicesLastHope.GiantRoom
             var s = new CutsceneScript("C0-GR-TEASPOON");
             s.Add(CutsceneStep.Dialogue(dialogues.teaspoon));
             s.Add(CutsceneStep.Commit("teaspoon acquired", CommitTeaspoon));
-            s.Add(CutsceneStep.Notice(TeaspoonNotice, noticeSeconds));
+            s.Add(CutsceneStep.Notice(TeaspoonNotice, noticeSeconds, ItemIds.Teaspoon));
             s.AfterCommitFailure = CommitTeaspoon;
             return s;
         }

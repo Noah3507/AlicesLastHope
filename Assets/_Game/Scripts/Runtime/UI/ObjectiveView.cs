@@ -4,7 +4,8 @@ using UnityEngine;
 namespace AlicesLastHope.UI
 {
     /// <summary>
-    /// 화면 상단 중앙 목표 안내(양피지 + 목표 문구 + 다시 확인 안내, 4단계). 표시만 맡는다: 시간·입력·진행 판단은 Chapter0HudPresenter가 한다.
+    /// 화면 상단 중앙 목표 안내. 표시만 맡는다: 시간·입력·진행 판단은 Chapter0HudPresenter가 한다.
+    /// <see cref="official"/>이 연결되면 정식 UI에 그리고(Step 18-1, DD-168) 이전 양피지 그림은 숨긴다. 없으면 이전 그림을 쓴다.
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class ObjectiveView : MonoBehaviour
@@ -12,9 +13,13 @@ namespace AlicesLastHope.UI
         [SerializeField] CanvasGroup group;
         [SerializeField] TMP_Text titleText;
         [SerializeField] TMP_Text hintText;
+        [Tooltip("정식 UI(씬에서 연결).")]
+        [SerializeField] OfficialUi official;
+        float officialAlpha;
 
-        public float Alpha => group != null ? group.alpha : 0f;
-        public string Text => titleText != null ? (captured ? logicalText : titleText.text) : string.Empty;
+        public OfficialUi Official => official;
+        public float Alpha => official != null ? officialAlpha : group != null ? group.alpha : 0f;
+        public string Text => official != null ? logicalText : titleText != null ? (captured ? logicalText : titleText.text) : string.Empty;
         public string HintText => hintText != null ? hintText.text : string.Empty;
         public TMP_Text TitleLabel => titleText;
         public TMP_Text HintLabel => hintText;
@@ -52,6 +57,12 @@ namespace AlicesLastHope.UI
         public void SetText(string text)
         {
             text ??= string.Empty;
+            if (official != null)
+            {
+                logicalText = text;
+                official.SetObjective(text);
+                return;
+            }
             if (titleText == null || (text == logicalText && captured)) return;
             logicalText = text;
             FitTitle();
@@ -139,7 +150,14 @@ namespace AlicesLastHope.UI
         public void SetAlpha(float alpha)
         {
             if (group == null) group = GetComponent<CanvasGroup>();
-            if (group != null) group.alpha = Mathf.Clamp01(alpha);
+            alpha = Mathf.Clamp01(alpha);
+            if (official != null)
+            {
+                officialAlpha = alpha;
+                official.SetObjectiveAlpha(alpha);
+                alpha = 0f;
+            }
+            if (group != null) group.alpha = alpha;
         }
     }
 }
