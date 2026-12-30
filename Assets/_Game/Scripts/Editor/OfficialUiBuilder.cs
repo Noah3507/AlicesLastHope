@@ -317,6 +317,7 @@ namespace AlicesLastHope.Editor
             Chapter01SceneBuilder.Build(true, log);
             GiantRoomSceneBuilder.Build(log);
             MagicForestSceneBuilder.Build(log);
+            ArenaSceneBuilder.Build(log);
             log.AppendLine(CombatTestBuilder.Build(true));
             AssetDatabase.SaveAssets();
             Debug.Log("[OfficialUiBuilder] scenes rebuilt\n" + log);

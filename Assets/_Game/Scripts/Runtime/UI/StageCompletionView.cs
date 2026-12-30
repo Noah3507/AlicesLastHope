@@ -1,5 +1,7 @@
+using AlicesLastHope.GameFlow;
 using TMPro;
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 namespace AlicesLastHope.UI
 {
@@ -72,6 +74,15 @@ namespace AlicesLastHope.UI
         public void HideCompletion()
         {
             if (completionGroup != null) completionGroup.alpha = 0f;
+        }
+
+        /// <summary>이 화면의 Enter 입력(이번 프레임). guard는 앞에서 눌러 둔 키를 거른다.</summary>
+        public static bool EnterPressed(ref JumpReleaseGuard guard)
+        {
+            var k = Keyboard.current;
+            bool held = k != null && (k.enterKey.isPressed || k.numpadEnterKey.isPressed);
+            bool down = k != null && (k.enterKey.wasPressedThisFrame || k.numpadEnterKey.wasPressedThisFrame);
+            return guard.Filter(held, down);
         }
     }
 }
