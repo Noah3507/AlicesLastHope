@@ -1,0 +1,25 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 555aff7f89082479999eacb0e8fca910, type: 3}
+  m_Name: Item_PocketWatch
+  m_EditorClassIdentifier: Assembly-CSharp::AliceUISystem.AliceItem
+  icon: {fileID: 21300000, guid: fc9d036e3ad4b459dbcd4f732caa3a12, type: 3}
+  displayName: "\uD68C\uC911\uC2DC\uACC4"
+  kind: 2
+  description: "\uD770\uD1A0\uB07C\uAC00 \uAC00\uC838\uAC14\uB358 \uB0B4 \uD68C\uC911\uC2DC\uACC4.\n\uB69C\uAED1
+    \uC548\uCABD\uC774 \uC544\uC9C1 \uB530\uB73B\uD558\uB2E4."
+  effect: "ALT \uD0A4\uB85C \uC2DC\uAC04\uC744 \uBA48\uCD98\uB2E4."
+  shopLine: 
+  price: 0
+  maxCount: 1
+  glow: {r: 0.55, g: 0.38, b: 0.16, a: 0.12}
+  amount: 0

@@ -1,0 +1,27 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 555aff7f89082479999eacb0e8fca910, type: 3}
+  m_Name: Item_HeartPotion
+  m_EditorClassIdentifier: Assembly-CSharp::AliceUISystem.AliceItem
+  icon: {fileID: 21300000, guid: 30920f34fd8f94212a944afa1dfd41fc, type: 3}
+  displayName: "\uD558\uD2B8 \uBB3C\uC57D"
+  kind: 0
+  description: "\uBAA8\uC790\uC7A5\uC218\uAC00 \uBBF8\uB9AC \uB2EC\uC5EC \uB454 \uBD89\uC740
+    \uBB3C\uC57D.\n\uBCD1\uC744 \uADC0\uC5D0 \uB300\uBA74 \uB204\uAD70\uAC00\uC758
+    \uC2EC\uC7A5 \uC18C\uB9AC\uAC00 \uB4E4\uB9B0\uB2E4."
+  effect: "\uB9C8\uC2DC\uBA74 \uCCB4\uB825\uC744 \uB418\uCC3E\uB294\uB2E4."
+  shopLine: "\u201C\uB728\uAC70\uC6B8 \uB54C \uB9C8\uC2DC\uB834. \uC2DD\uC73C\uBA74
+    \uC870\uAE08 \uC2AC\uD37C\uC9C0\uAC70\uB4E0.\u201D"
+  price: 40
+  maxCount: 99
+  glow: {r: 0.59, g: 0.16, b: 0.14, a: 0.2}
+  amount: 40
