@@ -9,6 +9,7 @@ namespace AlicesLastHope.UI
     /// 표시만 맡는다: 대상 선택·입력은 <see cref="AlicesLastHope.Interaction.PlayerInteractor"/>가 한다. 페이드 없이 즉시 보이고 숨는다.
     /// 문구는 프리팹 TMP 글자에 넣지 않고 실행 중에 채운다(Editor에서 동적 폰트 에셋에 글리프가 생기지 않게, 4단계와 같음).
     /// 받침(반투명 검정, 임시 Q-075)은 문구 길이에 맞춰 폭을 늘린다.
+    /// <para><see cref="official"/>이 연결되면 정식 UI의 F 안내와 안내 창(최초 상호작용)에 그리고(Step 18-1, DD-168) 이전 그림은 숨긴다.</para>
     /// <para>안전 여백 보정(사용자 검수 반영, 2026-12-19): 좁은 화면에서 긴 문구로 받침 오른쪽 끝이 화면 오른쪽 여백을 넘으면
     /// 그룹 전체(받침·키캡·문구·튜토리얼)를 넘친 만큼만 왼쪽으로 옮긴다. 넘치지 않으면 빌더 배치 그대로다.</para>
     /// </summary>
@@ -29,6 +30,8 @@ namespace AlicesLastHope.UI
         [SerializeField] float backingHeightWithTutorial = 100f;
         [Tooltip("받침 오른쪽 끝과 화면 오른쪽 끝 사이의 최소 여백 px(캔버스 좌표).")]
         [SerializeField] float screenRightMargin = 40f;
+        [Tooltip("정식 UI(씬에서 연결).")]
+        [SerializeField] OfficialUi official;
 
         bool layoutCaptured;
         float backingLeft;
@@ -43,7 +46,8 @@ namespace AlicesLastHope.UI
         public string Prompt => promptText != null ? promptText.text : string.Empty;
         public string Tutorial => tutorialText != null && tutorialText.gameObject.activeSelf ? tutorialText.text : string.Empty;
         public bool TutorialShown => IsShown && tutorialText != null && tutorialText.gameObject.activeSelf;
-        public float Alpha => group != null ? group.alpha : 0f;
+        public float Alpha => official != null ? IsShown ? 1f : 0f : group != null ? group.alpha : 0f;
+        public OfficialUi Official => official;
         public TMP_Text PromptLabel => promptText;
         public TMP_Text TutorialLabel => tutorialText;
         public Image KeyIcon => keyIcon;
@@ -73,7 +77,7 @@ namespace AlicesLastHope.UI
                 if (showTutorial && tutorialText.text != tutorial) tutorialText.text = tutorial;
                 if (tutorialText.gameObject.activeSelf != showTutorial) tutorialText.gameObject.SetActive(showTutorial);
             }
-            FitBacking(showTutorial);
+            if (official == null) FitBacking(showTutorial);
             SetVisible(true);
         }
 
@@ -88,6 +92,12 @@ namespace AlicesLastHope.UI
         {
             IsShown = visible;
             if (group == null) group = GetComponent<CanvasGroup>();
+            if (official != null)
+            {
+                official.SetPrompt(visible ? ShownPrompt : null);
+                official.SetInteractGuide(visible && ShownTutorial.Length > 0);
+                visible = false; // 이전 그림은 숨긴다
+            }
             if (group != null) group.alpha = visible ? 1f : 0f;
         }
 

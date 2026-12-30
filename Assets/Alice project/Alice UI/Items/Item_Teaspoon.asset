@@ -1,0 +1,25 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 555aff7f89082479999eacb0e8fca910, type: 3}
+  m_Name: Item_Teaspoon
+  m_EditorClassIdentifier: Assembly-CSharp::AliceUISystem.AliceItem
+  icon: {fileID: 21300000, guid: 3c85864f74bc943d59ec52a5c52ada14, type: 3}
+  displayName: "\uD2F0\uC2A4\uD47C"
+  kind: 1
+  description: "\uB0B4 \uD0A4\uB9CC \uD55C \uC740\uBE5B \uD2F0\uC2A4\uD47C.\n\uC5B4\uB9B4
+    \uB54C \uC57D\uC744 \uB5A0\uBA39\uB358 \uC21F\uAC00\uB77D\uC774\uB791 \uB2EE\uC558\uB2E4."
+  effect: "\uC568\uB9AC\uC2A4\uC758 \uBB34\uAE30."
+  shopLine: 
+  price: 0
+  maxCount: 1
+  glow: {r: 0.4, g: 0.45, b: 0.55, a: 0.12}
+  amount: 0

@@ -386,7 +386,7 @@ namespace AlicesLastHope.Tests.PlayMode
             var inv = flow.PlayerInventory;
             var ic = flow.InventoryController;
             Assert.That(inv.IsUnlocked, Is.False, "inventory locked before the ruler");
-            yield return Tap(Key.Tab);
+            yield return Tap(Key.I);
             Assert.That(ic.IsOpen, Is.False, "I does nothing before the first pickup");
 
             if (branch == 1)
@@ -437,15 +437,16 @@ namespace AlicesLastHope.Tests.PlayMode
             Assert.That(director.Progress.CurrentObjectiveId, Is.EqualTo(expectedObjective));
             yield return WaitUntil(() => flow.Notices.HintText == GiantRoomFlow.TutorialOpenHint, 10f, "open hint");
             Assert.That(gate.IsBlocked, Is.True, "tutorial keeps movement blocked");
-            yield return Tap(Key.Tab);
-            yield return WaitUntil(() => ic.IsOpen, 2f, "inventory open by Tab");
-            var rows = ic.View.Rows.Where(r => r.gameObject.activeSelf).ToArray();
-            Assert.That(rows.Length, Is.EqualTo(1));
-            Assert.That(rows[0].Item, Is.EqualTo(flow.RulerItem));
-            Assert.That(rows[0].ShowsNew, Is.True, "NEW badge on the first open after pickup");
+            yield return Tap(Key.I);
+            yield return WaitUntil(() => ic.IsOpen, 2f, "inventory open by I");
+            var shown = ic.View.Official.Ui.inventory.items;
+            Assert.That(shown.Select(e => ic.View.Official.Items.IdOf(e.item)), Is.EqualTo(new[] { flow.RulerItem.id }));
+            Assert.That(ic.View.SelectedId, Is.EqualTo(flow.RulerItem.id));
+            Assert.That(GamePause.IsPaused && Time.timeScale == 0f, Is.True, "tutorial inventory pauses too");
             Assert.That(ic.SelectedId, Is.EqualTo(flow.RulerItem.id), "the ruler is selected automatically");
             Assert.That(flow.Notices.IsInventoryHeld, Is.False, "tutorial hints stay visible while open");
             yield return WaitUntil(() => flow.Notices.HintText == GiantRoomFlow.TutorialInfoHint, 2f, "info hint");
+            Assert.That(flow.Notices.Official.TipText, Is.EqualTo(flow.Notices.Official.Ui.texts.inventoryTip1), "guide line inside the window");
             yield return WaitUntil(() => flow.Notices.HintText == GiantRoomFlow.TutorialCloseHint, 6f, "close hint");
             yield return Tap(Key.Escape);
             yield return WaitUntil(() => !ic.IsOpen, 2f, "ESC closes");
@@ -453,14 +454,12 @@ namespace AlicesLastHope.Tests.PlayMode
             yield return WaitIdle("tutorial end");
             Assert.That(flow.Progress.InventoryTutorialDone, Is.True);
             Assert.That(flow.Notices.HintActive, Is.False, "hint hidden");
-            // 두 번째 열기: 고른 자만 NEW 없음, Tab으로 닫기
-            yield return Tap(Key.Tab);
+            // 두 번째 열기: I로 닫기
+            yield return Tap(Key.I);
             yield return WaitUntil(() => ic.IsOpen, 2f, "reopen");
-            Assert.That(ic.View.RowOf(flow.RulerItem.id).ShowsNew, Is.True, "automatic selection keeps NEW (step 15)");
-            ic.SelectByUser(flow.RulerItem.id);
-            Assert.That(ic.View.RowOf(flow.RulerItem.id).ShowsNew, Is.False, "NEW removed when the user selects the item");
+            Assert.That(ic.SelectedId, Is.EqualTo(flow.RulerItem.id));
             Assert.That(gate.IsBlocked, Is.True, "open inventory blocks gameplay input");
-            yield return Tap(Key.Tab);
+            yield return Tap(Key.I);
             yield return WaitUntil(() => !ic.IsOpen && !gate.IsBlocked, 2f, "Tab closes");
 
             // 탁자(자 있음) 대사
@@ -747,7 +746,7 @@ namespace AlicesLastHope.Tests.PlayMode
             CursorClaim.FocusOverride = true; // 테스트 창의 실제 포커스와 무관하게 같은 조건
             Cursor.lockState = CursorLockMode.Locked;
             var cursor = Cursor.lockState;
-            yield return Tap(Key.Tab);
+            yield return Tap(Key.I);
             yield return WaitUntil(() => ic.IsOpen, 2f, "open");
             Assert.That(EscapeKeyClaim.IsClaimed, Is.True, "inventory owns ESC while open");
             Assert.That(flow.InteractionTargets.bridge.IsAvailable, Is.False, "no interactions while open");
@@ -758,7 +757,7 @@ namespace AlicesLastHope.Tests.PlayMode
             Assert.That(CursorClaim.IsClaimed, Is.False, "cursor given back");
             Assert.That(EscapeKeyClaim.IsClaimed, Is.False);
 
-            yield return Tap(Key.Tab);
+            yield return Tap(Key.I);
             yield return WaitUntil(() => ic.IsOpen, 2f, "reopen");
             recovery.RequestRecovery(FallRecoveryReason.Manual);
             yield return WaitUntil(() => !ic.IsOpen, 2f, "forced close by recovery");
@@ -783,7 +782,7 @@ namespace AlicesLastHope.Tests.PlayMode
             yield return WaitUntil(() => director.HasGameplayStarted && !gate.IsBlocked, 30f, "free control after restart");
             Assert.That(flow.PlayerInventory.Has(flow.RulerItem) || flow.PlayerInventory.IsUnlocked, Is.False, "items reset");
             Assert.That(flow.Progress.RulerAcquired, Is.False, "puzzle reset with them");
-            yield return Tap(Key.Tab);
+            yield return Tap(Key.I);
             Assert.That(flow.InventoryController.IsOpen, Is.False, "locked again");
             Assert.That(CursorClaim.IsClaimed || EscapeKeyClaim.IsClaimed, Is.False);
         }
@@ -905,165 +904,74 @@ namespace AlicesLastHope.Tests.PlayMode
             yield return WaitUntil(() => flow.Progress.BigDoor, 10f, "big door checked from the edge");
         }
 
-        /// <summary>등록된 모든 목표 문구가 양피지 안전 영역(밀랍 봉인·오른쪽 장식 안쪽, 안쪽 테두리선 안)에 들어가고 다시 확인 안내와 겹치지 않는다.</summary>
+        /// <summary>등록된 모든 목표 문구가 정식 UI의 목표 칸에서 잘리지 않고 화면 안에 들어간다(Step 18-1: 이전 양피지 안전 영역 검사를 대신한다).</summary>
         [UnityTest]
-        public IEnumerator ObjectiveTexts_All_FitParchmentSafeArea_NoHintOverlap_ShortOnesUnchanged()
+        public IEnumerator ObjectiveTexts_All_FitOfficialPanel_NoPrefix_NotTruncated()
         {
             yield return LoadGiantRoom();
             var view = hud.ObjectiveView;
-            var title = view.TitleLabel;
-            var hint = view.HintLabel;
-            var parchment = (RectTransform)title.rectTransform.parent;
+            var label = view.Official.Ui.objectiveText;
             string original = view.Text;
-            view.SetHint(Chapter0ObjectiveTexts.RecallHint); // 안내 문구가 채워진 상태에서 겹침을 본다
-            var baseSize = title.rectTransform.sizeDelta;
-            float baseFont = title.fontSize;
-            var baseHint = hint.rectTransform.anchoredPosition;
-            int checkedCount = 0, twoLines = 0;
-            var report = new List<string>();
+            int checkedCount = 0;
+            view.Official.Ui.objective.Show();
             try
             {
-                foreach (var kv in Chapter0ObjectiveTexts.All.Concat(new[] { new KeyValuePair<string, string>("test.long", "목표: 아주 길게 늘어난 시험용 목표 문구가 양피지 안에서 두 줄로 나뉘는지 확인하자") }))
+                foreach (var kv in Chapter0ObjectiveTexts.All)
                 {
                     view.SetText(kv.Value);
                     yield return null;
                     Assert.That(view.Text, Is.EqualTo(kv.Value), "logical text unchanged");
-                    var t = InkIn(parchment, title);
-                    var h = InkIn(parchment, hint);
-                    var r = parchment.rect;
-                    var safe = Rect.MinMaxRect(r.xMin + ObjectiveSafeLeft, r.yMax - ObjectiveFrameBottom, r.xMin + ObjectiveSafeRight, r.yMax - ObjectiveFrameTop);
-                    report.Add($"{kv.Key} layout={view.Layout} font={title.fontSize} title={t} hint={h}");
-                    Assert.That(t.xMin >= safe.xMin && t.xMax <= safe.xMax, Is.True, $"{kv.Key} '{kv.Value}' stays between seal and right ornament: {t} vs {safe}");
-                    Assert.That(t.yMin >= safe.yMin && t.yMax <= safe.yMax, Is.True, $"{kv.Key} title inside inner frame: {t} vs {safe}");
-                    Assert.That(h.yMin >= safe.yMin && h.yMax <= safe.yMax && h.xMin >= safe.xMin && h.xMax <= safe.xMax, Is.True, $"{kv.Key} hint inside inner frame: {h}");
-                    Assert.That(t.yMin, Is.GreaterThanOrEqualTo(h.yMax), $"{kv.Key} title does not overlap the recall hint");
-                    Assert.That(title.fontSize, Is.GreaterThanOrEqualTo(24f), kv.Key + " readable size");
-                    Assert.That(title.isTextTruncated, Is.False, kv.Key + " not truncated");
-                    if (view.Layout == ObjectiveView.TitleLayout.SingleLine)
-                    {
-                        Assert.That(title.fontSize, Is.EqualTo(baseFont), kv.Key + " short text keeps the approved size");
-                        Assert.That(hint.rectTransform.anchoredPosition, Is.EqualTo(baseHint), kv.Key + " hint stays");
-                    }
-                    if (view.Layout == ObjectiveView.TitleLayout.TwoLines) { twoLines++; Assert.That(title.textInfo.lineCount, Is.EqualTo(2), kv.Key + " two lines"); }
+                    Assert.That("목표: " + label.text, Is.EqualTo(kv.Value), "the panel has its own title");
+                    label.ForceMeshUpdate();
+                    Assert.That(label.isTextTruncated || label.isTextOverflowing, Is.False, kv.Key + " fits");
+                    Assert.That(label.textInfo.lineCount, Is.EqualTo(1), kv.Key + " one line");
+                    AssertInsideCanvas(label.rectTransform, kv.Key);
                     checkedCount++;
                 }
             }
             finally { view.SetText(original); }
-            Debug.Log("[ObjectiveFit] " + string.Join("\n", report));
             Assert.That(checkedCount, Is.GreaterThanOrEqualTo(10));
-            Assert.That(twoLines, Is.GreaterThanOrEqualTo(1), "the long test text uses two lines");
-            yield return null;
-            Assert.That(title.fontSize, Is.EqualTo(baseFont));
-            Assert.That(title.rectTransform.sizeDelta.y, Is.EqualTo(baseSize.y));
         }
 
-        /// <summary>인벤토리: 접이식 자·티스푼 설명이 말줄임 없이 여러 줄로 다 보이고 패널 안에 있다. 두 아이템을 함께 가져도 행 영역 안이다.</summary>
+        /// <summary>인벤토리: 자·티스푼의 이름·설명·효과가 잘리지 않고 정보 칸 안에 있다. 장비는 장비 탭, 자는 간직한 물건 탭에도 보인다.</summary>
         [UnityTest]
-        public IEnumerator Inventory_Descriptions_Wrap_FullyVisible_InsidePanel()
+        public IEnumerator Inventory_Details_FullyVisible_TabsByKind()
         {
             yield return LoadGiantRoom();
             var ic = flow.InventoryController;
-            Assert.That(flow.DevAdvanceTo(GiantRoomFlow.DevStage.Bridge), Is.True);
-            yield return Tap(Key.Tab);
-            yield return WaitUntil(() => ic.IsOpen, 2f, "open (ruler)");
-            yield return null;
-            AssertRowsReadable(ic.View, 1);
-            yield return Tap(Key.Tab);
-            yield return WaitUntil(() => !ic.IsOpen, 2f, "close");
-
             Assert.That(flow.DevAdvanceTo(GiantRoomFlow.DevStage.Teacup), Is.True);
-            yield return null;
-            yield return Tap(Key.Tab);
-            yield return WaitUntil(() => ic.IsOpen, 2f, "open (teaspoon)");
-            yield return null;
-            AssertRowsReadable(ic.View, 1); // 티스푼은 장착 칸
-            Assert.That(ic.View.VisibleRowCount, Is.Zero, "nothing else held");
-            Assert.That(ic.View.EquipRow.Item, Is.EqualTo(flow.TeaspoonItem));
-            yield return Tap(Key.Escape);
-            yield return WaitUntil(() => !ic.IsOpen, 2f, "ESC close");
-
-            // 두 아이템을 함께 가진 경우(현재 흐름에는 없지만 행 배치 한계 확인)
-            flow.PlayerInventory.Add(flow.RulerItem);
-            yield return Tap(Key.Tab);
-            yield return WaitUntil(() => ic.IsOpen, 2f, "open (both)");
-            yield return null;
-            AssertRowsReadable(ic.View, 2);
-            yield return Tap(Key.Tab);
-            yield return WaitUntil(() => !ic.IsOpen, 2f, "close");
-        }
-
-        /// <summary>장착 칸과 가진 물건 줄을 하나씩 골라, 펼친 설명 세 구역이 잘리지 않고 줄·패널 안에 있는지 본다.</summary>
-        static void AssertRowsReadable(InventoryView view, int expectedRows)
-        {
-            var panel = view.Panel;
-            var ids = new[] { view.EquipRow.Id }.Concat(view.Rows.Where(r => !r.IsRemoving).Select(r => r.Id)).Where(id => id != null).ToList();
-            Assert.That(ids.Count, Is.EqualTo(expectedRows));
-            var p = panel.rect;
-            string selected = view.SelectedId;
-            foreach (var id in ids)
+            flow.PlayerInventory.Add(flow.RulerItem); // 두 물건을 함께 가진 경우(현재 흐름에는 없다)
+            yield return Tap(Key.I);
+            yield return WaitUntil(() => ic.IsOpen, 2f, "open");
+            var screen = ic.View.Screen;
+            foreach (var item in new[] { flow.TeaspoonItem, flow.RulerItem })
             {
-                view.Select(id);
-                var row = view.RowOf(id);
-                for (int i = 0; i < 20; i++) foreach (var r in view.Rows.Append(view.EquipRow)) r.Tick(0.05f); // 펼침 연출 끝까지
-                Canvas.ForceUpdateCanvases();
-                Assert.That(row.IsSelected && Mathf.Approximately(row.ExpandedHeight, InventoryRowView.DescriptionHeight), Is.True, id + " expanded");
-                var desc = row.DescriptionLabel;
-                desc.ForceMeshUpdate();
-                Assert.That(desc.text.Replace('\n', ' '), Is.EqualTo(row.Item.description), "full description bound (line breaks only at spaces)");
-                Assert.That(desc.textInfo.lineCount, Is.EqualTo(desc.text.Split('\n').Length), id + " no automatic break inside a word");
-                Assert.That(desc.textInfo.lineCount, Is.LessThanOrEqualTo(2), id + " at most two lines");
-                Assert.That(desc.textInfo.characterCount, Is.EqualTo(desc.text.Length), id + " every character laid out");
-                Assert.That(desc.text.Split('\n').All(l => l.Length > 0 && !l.StartsWith(" ")), Is.True, id + " clean lines: " + desc.text);
-                var details = RectIn(panel, row.Details);
-                float above = float.MaxValue;
-                foreach (var label in new[] { row.EffectLabel, desc, row.InfoLabel })
+                ic.View.Select(item.id);
+                yield return null;
+                Assert.That(ic.View.SelectedId, Is.EqualTo(item.id));
+                Assert.That(screen.itemName.text, Is.EqualTo(item.displayName));
+                foreach (var label in new[] { screen.itemName, screen.description, screen.effect })
                 {
+                    if (!label.gameObject.activeInHierarchy || string.IsNullOrEmpty(label.text)) continue;
                     label.ForceMeshUpdate();
-                    Assert.That(label.isTextTruncated, Is.False, $"{id} {label.name} not truncated");
-                    var d = BoundsIn(panel, label);
-                    Assert.That(p.Contains(d.min) && p.Contains(d.max), Is.True, $"{id} {label.name} inside panel: {d} vs {p}");
-                    Assert.That(d.yMin >= details.yMin - 0.5f && d.yMax <= details.yMax + 0.5f && d.xMax <= details.xMax + 0.5f, Is.True, $"{id} {label.name} inside the opened area: {d} vs {details}");
-                    Assert.That(d.yMax, Is.LessThanOrEqualTo(above + 0.5f), $"{id} {label.name} below the previous text");
-                    above = d.yMin;
+                    Assert.That(label.isTextTruncated || label.isTextOverflowing, Is.False, $"{item.id} {label.name}");
+                    AssertInsideCanvas(label.rectTransform, item.id + " " + label.name);
                 }
-                var n = BoundsIn(panel, row.NameLabel);
-                Assert.That(n.yMin, Is.GreaterThanOrEqualTo(details.yMax - 0.5f), id + " name above the description");
-                Assert.That(n.xMax, Is.LessThan(BoundsIn(panel, row.CountLabel).xMin), id + " name and count apart");
             }
-            view.Select(selected);
-        }
-
-        const float ObjectiveSafeLeft = 80f, ObjectiveSafeRight = 605f, ObjectiveFrameTop = 21f, ObjectiveFrameBottom = 144f;
-
-        static Rect BoundsIn(RectTransform space, TMPro.TMP_Text t)
-        {
-            t.ForceMeshUpdate();
-            var b = t.textBounds;
-            var a = space.InverseTransformPoint(t.transform.TransformPoint(b.min));
-            var c = space.InverseTransformPoint(t.transform.TransformPoint(b.max));
-            return Rect.MinMaxRect(Mathf.Min(a.x, c.x), Mathf.Min(a.y, c.y), Mathf.Max(a.x, c.x), Mathf.Max(a.y, c.y));
-        }
-
-        /// <summary>보이는 글자 잉크 영역(글리프 크기 기준, 셰이더 여백 제외)을 space 좌표로.</summary>
-        static Rect InkIn(RectTransform space, TMPro.TMP_Text t)
-        {
-            t.ForceMeshUpdate();
-            var info = t.textInfo;
-            float xMin = float.MaxValue, yMin = float.MaxValue, xMax = float.MinValue, yMax = float.MinValue;
-            for (int i = 0; i < info.characterCount; i++)
+            // 탭: 전체 → 장비 → 소모품 → 간직한 물건
+            var seen = new Dictionary<int, string[]>();
+            for (int i = 0; i < screen.tabs.Length; i++)
             {
-                var ch = info.characterInfo[i];
-                if (!ch.isVisible || ch.textElement == null) continue;
-                var m = ch.textElement.glyph.metrics;
-                float left = ch.origin + m.horizontalBearingX * ch.scale;
-                float top = ch.baseLine + m.horizontalBearingY * ch.scale;
-                foreach (var p in new[] { new Vector3(left, top - m.height * ch.scale), new Vector3(left + m.width * ch.scale, top) })
-                {
-                    var q = space.InverseTransformPoint(t.transform.TransformPoint(p));
-                    xMin = Mathf.Min(xMin, q.x); xMax = Mathf.Max(xMax, q.x); yMin = Mathf.Min(yMin, q.y); yMax = Mathf.Max(yMax, q.y);
-                }
+                seen[screen.Tab] = screen.slots.Where(s => s.Item != null).Select(s => ic.View.Official.Items.IdOf(s.Item)).ToArray();
+                yield return Tap(Key.E);
             }
-            return xMin > xMax ? default : Rect.MinMaxRect(xMin, yMin, xMax, yMax);
+            Assert.That(screen.Tab, Is.Zero, "E wraps around");
+            Assert.That(seen[0], Is.EquivalentTo(new[] { ItemIds.Teaspoon, ItemIds.FoldingRuler }));
+            Assert.That(seen.Values.Count(v => v.Length == 1 && v[0] == ItemIds.Teaspoon), Is.EqualTo(1), "equipment tab");
+            Assert.That(seen.Values.Count(v => v.Length == 1 && v[0] == ItemIds.FoldingRuler), Is.EqualTo(1), "keepsake tab");
+            Assert.That(seen.Values.Count(v => v.Length == 0), Is.EqualTo(1), "empty consumables tab");
+            yield return Tap(Key.Escape);
+            Assert.That(ic.IsOpen || GamePause.IsPaused, Is.False);
         }
 
         static Rect RectIn(RectTransform space, RectTransform rt)
@@ -1122,80 +1030,6 @@ namespace AlicesLastHope.Tests.PlayMode
 
         static Vector3 Flat(Vector3 v) => new Vector3(v.x, 0f, v.z);
 
-        /// <summary>
-        /// 화면비별 HUD 배치 확인과 비교 캡처(측정용, 기본 실행 제외): 목표 안내(긴 문구)와 인벤토리(설명 두 줄 이상)를 16:9·16:10·4:3·21:9·1280x720에서 렌더링해 PNG로 남기고,
-        /// 패널·목표 안내가 화면 안에 있는지 확인한다. '수정 전' 캡처는 이전 배치 값(제목 36px 한 줄·넘침 허용, 행 104/간격 112)을 그대로 재현한 것이다.
-        /// </summary>
-        [UnityTest, Explicit("captures"), Category("Measurement")]
-        public IEnumerator HudCaptures_AllAspects()
-        {
-            yield return LoadGiantRoom();
-            Assert.That(flow.DevAdvanceTo(GiantRoomFlow.DevStage.Bridge), Is.True);
-            yield return Frames(5);
-            hud.ObjectiveView.SetAlpha(1f);
-            const string longText = "목표: 자를 이용해 건널 수 있는 곳을 찾자";
-            string dir = "C:/UnityProjects/_Verification/Step15/shots/giantroom";
-            System.IO.Directory.CreateDirectory(dir);
-            var ic = flow.InventoryController;
-            var canvases = UnityEngine.Object.FindObjectsByType<Canvas>(FindObjectsSortMode.None).Where(c => c.isRootCanvas && c.renderMode == RenderMode.ScreenSpaceOverlay).ToList();
-            var main = Camera.main;
-            var camGo = new GameObject("Test_CaptureCamera");
-            var cam = camGo.AddComponent<Camera>();
-            cam.CopyFrom(main);
-            cam.enabled = false;
-            try
-            {
-                foreach (var c in canvases) { c.renderMode = RenderMode.ScreenSpaceCamera; c.worldCamera = cam; c.planeDistance = cam.nearClipPlane + 0.05f; }
-                // '수정 전' 재현은 행 크기를 바꾸므로 맨 마지막에 한 번만 찍는다.
-                var shots = new[] { (1920, 1080, "after"), (1920, 1200, "after"), (1024, 768, "after"), (2560, 1080, "after"), (1280, 720, "after"), (1920, 1080, "before") };
-                foreach (var (w, h, shotMode) in shots)
-                {
-                    var rt = new RenderTexture(w, h, 24, RenderTextureFormat.ARGB32);
-                    cam.targetTexture = rt;
-                    foreach (var mode in new[] { shotMode })
-                    {
-                        // 목표 안내
-                        if (ic.IsOpen) { yield return Tap(Key.Tab); yield return WaitUntil(() => !ic.IsOpen, 2f, "close"); }
-                        hud.ObjectiveView.SetText(longText);
-                        if (mode == "before") ReproduceOldObjective(hud.ObjectiveView);
-                        yield return Frames(3);
-                        Canvas.ForceUpdateCanvases();
-                        hud.ObjectiveView.SetAlpha(1f); // 표시 시간이 지나 흐려진 경우에도 캡처에는 보이게
-                        AssertInsideCanvas(hud.ObjectiveView.TitleLabel.rectTransform.parent as RectTransform, $"objective {w}x{h}");
-                        Save(cam, rt, $"{dir}/objective_{mode}_{w}x{h}.png");
-                        if (mode == "before") { hud.ObjectiveView.SetText(""); hud.ObjectiveView.SetText(longText); }
-                        // 인벤토리
-                        yield return Tap(Key.Tab);
-                        yield return WaitUntil(() => ic.IsOpen, 2f, "open");
-                        yield return new WaitForSecondsRealtime(0.5f); // 열기 연출 끝
-                        Canvas.ForceUpdateCanvases();
-                        AssertInsideCanvas(ic.View.Panel, $"inventory {w}x{h}");
-                        Save(cam, rt, $"{dir}/inventory_{mode}_{w}x{h}.png");
-                        yield return Tap(Key.Tab);
-                        yield return WaitUntil(() => !ic.IsOpen, 2f, "close");
-                    }
-                    cam.targetTexture = null;
-                    rt.Release();
-                    UnityEngine.Object.Destroy(rt);
-                }
-            }
-            finally
-            {
-                foreach (var c in canvases) if (c != null) { c.renderMode = RenderMode.ScreenSpaceOverlay; c.worldCamera = null; }
-                UnityEngine.Object.Destroy(camGo);
-            }
-        }
-
-        static void ReproduceOldObjective(ObjectiveView view)
-        {
-            var t = view.TitleLabel;
-            t.text = "목표: 자를 이용해 건널 수 있는 곳을 찾자";
-            t.fontSize = 36f;
-            t.rectTransform.sizeDelta = new Vector2(520f, 48f);
-            t.textWrappingMode = TMPro.TextWrappingModes.NoWrap;
-            t.overflowMode = TMPro.TextOverflowModes.Overflow;
-        }
-
         static void AssertInsideCanvas(RectTransform rt, string what)
         {
             var canvas = rt.GetComponentInParent<Canvas>().rootCanvas;
@@ -1205,18 +1039,6 @@ namespace AlicesLastHope.Tests.PlayMode
             Assert.That(r.xMin >= c.xMin - 0.5f && r.xMax <= c.xMax + 0.5f && r.yMin >= c.yMin - 0.5f && r.yMax <= c.yMax + 0.5f, Is.True, $"{what}: {r} inside canvas {c}");
         }
 
-        static void Save(Camera cam, RenderTexture rt, string path)
-        {
-            cam.Render();
-            var prev = RenderTexture.active;
-            RenderTexture.active = rt;
-            var tex = new Texture2D(rt.width, rt.height, TextureFormat.RGB24, false);
-            tex.ReadPixels(new Rect(0, 0, rt.width, rt.height), 0, 0);
-            tex.Apply();
-            RenderTexture.active = prev;
-            System.IO.File.WriteAllBytes(path, tex.EncodeToPNG());
-            UnityEngine.Object.Destroy(tex);
-        }
 
         // ------------------------------------------------------------------ 측정(수동 실행): 쿠키 상호작용 프레임 시간
 

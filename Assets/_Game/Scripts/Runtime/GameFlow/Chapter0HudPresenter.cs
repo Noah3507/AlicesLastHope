@@ -308,7 +308,7 @@ namespace AlicesLastHope.GameFlow
                 SubscribeProgress(director.Progress);
             }
 
-            float dt = Time.unscaledDeltaTime;
+            float dt = GamePause.UnscaledDeltaTime;
             if (!EvaluateCanShow())
             {
                 recallGuard.Arm();
@@ -358,6 +358,7 @@ namespace AlicesLastHope.GameFlow
             if (showObjective == null) return false;
             bool accepted = recallGuard.Filter(showObjective.IsPressed(), showObjective.WasPressedThisFrame());
             if (!accepted) return false;
+            if (Inventory.QuickSlotKeys.ModifierHeld) return false; // Ctrl·Alt 조합은 개발 단축키 몫이다
             var gate = Gate;
             if (gate != null && gate.LastReleaseFrame == Time.frameCount) return false;
             if (lastRecallFrame == Time.frameCount) return false;

@@ -323,7 +323,7 @@ namespace AlicesLastHope.GameFlow
                         if (gen != generation) yield break;
                         break;
                     case CutsceneStepKind.Notice:
-                        if (noticeView != null) noticeView.ShowNotice(script, step.Text, step.Seconds);
+                        if (noticeView != null) noticeView.ShowNotice(script, step.Text, step.Seconds, step.Icon);
                         break;
                     case CutsceneStepKind.Teleport:
                         if (player != null) player.Teleport(step.Position, step.Yaw);

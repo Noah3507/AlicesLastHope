@@ -35,9 +35,9 @@ namespace AlicesLastHope.Forest
         public const string CompletionBody = "흔들말을 쫓아 경기장 입구에 도착했습니다.";
         public const string CompletionPrompt = "Enter 키를 눌러 새 게임을 시작하세요.";
         public const string CombatTutorialText = "좌클릭: 공격 (최대 3연속)\nR: 회피";
-        public const string RewardNotice = "장미 물약 5개를 획득하였습니다.";
+        public const string RewardNotice = "하트 물약 5개를 획득하였습니다.";
         /// <summary>첫 물약 획득 뒤 사용 안내. 화면에는 키캡 그림 두 줄로 보인다(<c>HintKeycaps</c>).</summary>
-        public const string PotionHintText = "1번 키: 장미 물약 사용\nTab키: 인벤토리 및 퀵슬롯 변경";
+        public const string PotionHintText = "1번 키: 하트 물약 사용\nI키: 인벤토리 및 단축 칸 변경";
         public const string ChronoNoticeFormat = "{0} 크로노를 획득하였습니다.";
         public const int RewardPotions = 5;
         /// <summary>보상 조우(0부터, 3번째 조우, D7).</summary>
@@ -303,7 +303,7 @@ namespace AlicesLastHope.Forest
             if (!Progress.ArrivalSeen)
             {
                 t = 0f;
-                while (t < arrivalLineDelaySeconds) { t += Time.unscaledDeltaTime; yield return null; }
+                while (t < arrivalLineDelaySeconds) { t += GamePause.UnscaledDeltaTime; yield return null; }
                 // 진짜 컷씬(NPC 대화 등) 중에는 그 대사를 덮어쓰지 않는다. 재생이 받아들여졌을 때만 본 것으로 기록한다.
                 if (!Progress.NpcMet && !(cutscenes != null && cutscenes.IsRunning) && PlayGameplay(dialogues.arrival)) Progress.MarkArrivalSeen();
                 else if (Progress.NpcMet) Progress.MarkArrivalSeen();
@@ -445,7 +445,7 @@ namespace AlicesLastHope.Forest
         {
             if (e == null || !Progress.ClearEncounter(e.Id)) return;
             if (Progress.IndexOf(e.Id) != RewardEncounterIndex || !GameSessionState.TryClaimForestReward(RewardPotions) || notices == null) return;
-            notices.ShowNotice(this, RewardNotice, noticeSeconds);
+            notices.ShowNotice(this, RewardNotice, noticeSeconds, ItemIds.HealPotion);
             // 1번 칸에 자동 등록된 상태일 때만 "1번 키" 안내가 맞다.
             if (inventory != null && inventory.SlotOf(ItemIds.HealPotion) == 0) notices.ShowHint(this, PotionHintText, potionHintSeconds);
         }
@@ -458,7 +458,7 @@ namespace AlicesLastHope.Forest
 
         void OnChronoCollected(int amount)
         {
-            if (notices != null) notices.ShowNotice(this, string.Format(ChronoNoticeFormat, amount), noticeSeconds);
+            if (notices != null) notices.ShowNotice(this, string.Format(ChronoNoticeFormat, amount), noticeSeconds, OfficialUi.ChronoIconId);
         }
 
         // ------------------------------------------------------------------ 사망 재시작
@@ -631,7 +631,6 @@ namespace AlicesLastHope.Forest
                     foreach (var l in seq.lines) { texts.Add(l.displayText); texts.Add(l.speakerDisplayName); }
             foreach (var kv in Chapter0ObjectiveTexts.All) texts.Add(kv.Value);
             GlyphPrewarm.Prewarm(new[] { hud.FontSet.bodyFont, hud.FontSet.titleFont }, texts);
-            if (inventoryController != null && inventoryController.View != null) inventoryController.View.Prewarm(itemCatalog);
         }
 
         // ------------------------------------------------------------------ 개발 도구

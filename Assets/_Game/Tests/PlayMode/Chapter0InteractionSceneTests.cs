@@ -373,6 +373,8 @@ namespace AlicesLastHope.Tests.PlayMode
 
         // ------------------------------------------------------------------ C. 대화·낙하 복구
 
+        bool InteractGuideShown => ReferenceEquals(view.Official.ShownGuide, view.Official.Ui.texts.guideInteract);
+
         [UnityTest]
         public IEnumerator GameplayDialogue_KeepsPromptHidesTutorialLine_RestoresAfterInterruptEndReplace_CutsceneHides_FallRecoveryHides()
         {
@@ -383,9 +385,9 @@ namespace AlicesLastHope.Tests.PlayMode
             yield return WaitUntil(() => view.IsShown, 2f, "prompt");
 
             Assert.That(view.ShownTutorial, Is.EqualTo(InteractionTexts.FirstUseTutorial), "tutorial line before the dialogue");
-            Assert.That(view.Backing.sizeDelta.y, Is.EqualTo(100f));
+            Assert.That(InteractGuideShown, Is.True, "official guide shows the first-use text");
 
-            // 게임플레이 대사(DD-066): 키캡·대상 문구는 유지, 최초 튜토리얼 줄만 숨김(받침도 한 줄 높이로)
+            // 게임플레이 대사(DD-066): 키캡·대상 문구는 유지, 최초 튜토리얼 안내만 숨김
             Assert.That(runner.Play(gameplay, DialoguePlayMode.Gameplay), Is.True, runner.LastError);
             yield return Frames(5);
             Assert.That(gate.IsBlocked, Is.False);
@@ -393,7 +395,8 @@ namespace AlicesLastHope.Tests.PlayMode
             Assert.That(view.ShownPrompt, Is.EqualTo("문 조사하기"));
             Assert.That(view.ShownTutorial, Is.Empty, "first-use tutorial line hidden during gameplay dialogue");
             Assert.That(view.TutorialLabel.gameObject.activeSelf, Is.False);
-            Assert.That(view.Backing.sizeDelta.y, Is.EqualTo(70f), "backing shrinks to the prompt-only height");
+            Assert.That(InteractGuideShown, Is.False, "official guide hides the first-use text");
+            Assert.That(view.Official.PromptText, Is.EqualTo("문 조사하기"));
             Assert.That(presenter.ShowFirstUseTutorial, Is.False);
             Assert.That(director.Progress.InteractTutorialDone, Is.False, "hiding does not complete it");
             // 교체: 계속 숨김 → 중단: 미완료라 복원
@@ -403,7 +406,7 @@ namespace AlicesLastHope.Tests.PlayMode
             runner.Interrupt();
             yield return Frames(2);
             Assert.That(view.ShownTutorial, Is.EqualTo(InteractionTexts.FirstUseTutorial), "restored after interrupt: " + Diag());
-            Assert.That(view.Backing.sizeDelta.y, Is.EqualTo(100f));
+            Assert.That(InteractGuideShown, Is.True, "official guide shows the first-use text");
             // 정상 종료: 복원
             Assert.That(runner.Play(gameplay, DialoguePlayMode.Gameplay), Is.True, runner.LastError);
             yield return Frames(2);

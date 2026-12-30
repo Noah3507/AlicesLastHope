@@ -303,35 +303,12 @@ namespace AlicesLastHope.Tests.EditMode
                 Assert.That(hudCanvas.sortingOrder, Is.EqualTo(GiantRoomInteractionBuilder.StageHudSortingOrder));
                 Assert.That(hudCanvas.sortingOrder, Is.LessThan(GameHud.CanvasSortingOrder), "below the fader and dialogue");
                 Assert.That(GameObject.Find("GiantRoomCompletion").GetComponent<Canvas>().sortingOrder, Is.GreaterThan(GameHud.CanvasSortingOrder));
-                var panel = (RectTransform)GameObject.Find("GiantRoomHud/InventoryView/Panel").transform;
-                Assert.That(panel.sizeDelta, Is.EqualTo(new Vector2(600f, 729f)), "step 15 panel (plan B)");
-                Assert.That(panel.anchorMin == new Vector2(0f, 1f) && panel.anchorMax == panel.anchorMin, Is.True, "on the left side");
-                Assert.That(panel.anchoredPosition, Is.EqualTo(new Vector2(54f, -165f)));
+                Assert.That(GameObject.Find("GiantRoomHud/InventoryView"), Is.Null, "replaced by the official UI (Step 18-1)");
                 var presenter = scene.GetRootGameObjects().Select(r => r.GetComponentInChildren<Chapter0HudPresenter>(true)).First(p => p != null);
                 Assert.That(presenter.NoticeView, Is.Not.Null, "notice channel through the presenter");
                 Assert.That(PrefabUtility.GetPrefabInstanceStatus(GameObject.Find("GameHud")), Is.EqualTo(PrefabInstanceStatus.Connected), "GameHud prefab untouched (instance)");
             }
             finally { EditorSceneManager.CloseScene(scene, true); }
-        }
-
-        /// <summary>
-        /// 인벤토리 창이 16:9·16:10·4:3·21:9에서 화면 안에 들어가고 튜토리얼 안내와 겹치지 않는지(CanvasScaler 0.5 일치 계산).
-        /// </summary>
-        [TestCase(1920, 1080)]
-        [TestCase(1920, 1200)]
-        [TestCase(1440, 1080)]
-        [TestCase(2560, 1080)]
-        public void InventoryPanel_FitsAspect_NoOverlapWithHint(int w, int h)
-        {
-            float log = Mathf.Lerp(Mathf.Log(w / 1920f, 2f), Mathf.Log(h / 1080f, 2f), 0.5f);
-            float scale = Mathf.Pow(2f, log);
-            float cw = w / scale, ch = h / scale;
-            float fit = Mathf.Min(1f, ch / InventoryView.RequiredHeight);
-            var panel = new Rect(InventoryView.PanelPosition * fit, new Vector2(600f, 729f) * fit); // Step 15: 왼쪽 600×729
-            var hint = new Rect(cw - 40f - 440f, ch / 2f - 60f, 440f, 120f);
-            Assert.That(panel.xMin >= 0f && panel.yMin >= 0f && panel.xMax <= cw && panel.yMax <= ch, Is.True, $"panel inside {cw:F0}x{ch:F0}");
-            Assert.That(panel.Overlaps(hint), Is.False, "hint beside the panel");
-            Assert.That(hint.xMin, Is.GreaterThanOrEqualTo(0f));
         }
 
         [Test]
@@ -393,8 +370,7 @@ namespace AlicesLastHope.Tests.EditMode
             {
                 ("RulerNotice", GiantRoomFlow.RulerNotice), ("TeaspoonNotice", GiantRoomFlow.TeaspoonNotice),
                 ("TutorialOpenHint", GiantRoomFlow.TutorialOpenHint), ("TutorialInfoHint", GiantRoomFlow.TutorialInfoHint), ("TutorialCloseHint", GiantRoomFlow.TutorialCloseHint),
-                ("RecallHint", Chapter0ObjectiveTexts.RecallHint), ("InventoryTitle", InventoryView.TitleText), ("InventoryEmpty", InventoryView.EmptyText), ("InventoryNoWeapon", InventoryView.NoWeaponText),
-                ("InventoryEquipped", InventoryView.EquippedText), ("InventoryHeld", InventoryView.HeldText),
+                ("RecallHint", Chapter0ObjectiveTexts.RecallHint), 
                 ("Loading", StageLoadingIndicator.Text), ("CompletionTitle", StageCompletionView.TitleText), ("CompletionBody", StageCompletionView.BodyText),
                 ("CompletionPrompt", StageCompletionView.PromptText), ("CompletionLoading", StageCompletionView.LoadingText),
             }) texts.Add((k, v));

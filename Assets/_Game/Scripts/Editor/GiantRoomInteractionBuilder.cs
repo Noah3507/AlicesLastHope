@@ -134,21 +134,22 @@ namespace AlicesLastHope.Editor
 
             // 4. 스테이지 HUD(별도 캔버스, GameHud 프리팹 수정 없음).
             var hudCanvas = Canvas("GiantRoomHud", StageHudSortingOrder);
-            var inventoryView = BuildInventoryView(hudCanvas.transform, fontSet); // 알림·튜토리얼 안내보다 아래(DIM이 안내를 가리지 않게)
-            var notices = BuildNoticeView(hudCanvas.transform, fontSet, c.runner, c.hud.ScreenFader);
+            var notices = BuildNoticeView(hudCanvas.transform, c.runner, c.hud.ScreenFader);
             var white = BuildWhite(hudCanvas.transform);
             var completionCanvas = Canvas("GiantRoomCompletion", CompletionSortingOrder);
             var completion = BuildCompletion(completionCanvas.transform, fontSet, white);
             PlayerPrototypeBuilder.SetRef(c.presenter, "noticeView", notices);
-            log.AppendLine($"Stage HUD canvases: GiantRoomHud order {StageHudSortingOrder} (inventory 600x729 left, notice/hint, white), GiantRoomCompletion order {CompletionSortingOrder}");
+            log.AppendLine($"Stage HUD canvases: GiantRoomHud order {StageHudSortingOrder} (notice/hint channel, white), GiantRoomCompletion order {CompletionSortingOrder}");
 
             // 5. 인벤토리·연출 실행기·흐름.
             var inventory = c.player.gameObject.AddComponent<PlayerInventory>();
             var itemUse = c.player.gameObject.AddComponent<PlayerItemUse>();
             Set(itemUse, ("inventory", inventory), ("health", c.player.GetComponent<PlayerHealth>()), ("combat", c.player.GetComponent<PlayerCombat>()),
                 ("gate", c.director.InputGate));
+            var official = OfficialUiBuilder.Install(c.scene, c.hud, notices, c.player.GetComponent<PlayerHealth>(), inventory, itemUse, c.runner);
+            log.AppendLine("Official UI: AliceUI_Game linked (HUD order " + OfficialUiBuilder.HudSortingOrder + ", menu order " + OfficialUiBuilder.MenuSortingOrder + ")");
             var inventoryController = c.flowRoot.AddComponent<InventoryController>();
-            Set(inventoryController, ("inventory", inventory), ("view", inventoryView), ("director", c.director), ("player", c.player),
+            Set(inventoryController, ("inventory", inventory), ("view", official.GetComponent<OfficialInventoryView>()), ("director", c.director), ("player", c.player),
                 ("recovery", c.recovery), ("dialogueRunner", c.runner), ("fader", c.hud.ScreenFader),
                 ("itemUse", itemUse), ("presenter", c.presenter), ("notices", notices));
             var cutscenes = c.flowRoot.AddComponent<StageCutsceneRunner>();
@@ -346,44 +347,13 @@ namespace AlicesLastHope.Editor
         internal static readonly Color Gold = new(0.85f, 0.75f, 0.52f, 1f);
         internal static readonly Color Muted = new(0.82f, 0.78f, 0.70f, 1f);
 
-        internal static StageNoticeView BuildNoticeView(Transform canvas, UiFontSet fontSet, DialogueRunner runner, ScreenFader fader)
+        /// <summary>알림·안내 채널(시간·순서 규칙). 그림은 정식 UI가 그린다(Step 18-1).</summary>
+        internal static StageNoticeView BuildNoticeView(Transform canvas, DialogueRunner runner, ScreenFader fader)
         {
             var root = HudObjectiveUiBuilder.CreateUi("StageNoticeView", canvas);
             HudObjectiveUiBuilder.Stretch(root);
-
-            // 알림: 중앙 상단(목표 양피지 아래), 반투명 검정 받침.
-            var notice = HudObjectiveUiBuilder.CreateUi("Notice", root);
-            notice.anchorMin = notice.anchorMax = new Vector2(0.5f, 1f);
-            notice.pivot = new Vector2(0.5f, 1f);
-            notice.sizeDelta = new Vector2(760f, 64f);
-            notice.anchoredPosition = new Vector2(0f, -230f);
-            var noticeGroup = notice.gameObject.AddComponent<CanvasGroup>();
-            Backing(notice, 0.6f);
-            var noticeText = HudObjectiveUiBuilder.CreateText("Text", notice, fontSet, UiTextRole.Role.Body, 30f, Cream);
-            HudObjectiveUiBuilder.Stretch(noticeText.rectTransform);
-            noticeText.alignment = TextAlignmentOptions.Center;
-
-            // 튜토리얼 안내: 화면 중앙 오른쪽(왼쪽 인벤토리 창과 겹치지 않음).
-            var hint = HudObjectiveUiBuilder.CreateUi("Hint", root);
-            hint.anchorMin = hint.anchorMax = new Vector2(1f, 0.5f);
-            hint.pivot = new Vector2(1f, 0.5f);
-            hint.sizeDelta = new Vector2(440f, 120f);
-            hint.anchoredPosition = new Vector2(-40f, 0f);
-            var hintGroup = hint.gameObject.AddComponent<CanvasGroup>();
-            Backing(hint, 0.6f);
-            var hintText = HudObjectiveUiBuilder.CreateText("Text", hint, fontSet, UiTextRole.Role.Body, 26f, Cream);
-            var hr = hintText.rectTransform;
-            HudObjectiveUiBuilder.Stretch(hr);
-            hr.offsetMin = new Vector2(20f, 12f);
-            hr.offsetMax = new Vector2(-20f, -12f);
-            hintText.textWrappingMode = TextWrappingModes.Normal;
-            hintText.alignment = TextAlignmentOptions.MidlineLeft;
-
             var view = root.gameObject.AddComponent<StageNoticeView>();
-            Set(view, ("noticeGroup", noticeGroup), ("noticeText", noticeText), ("hintGroup", hintGroup), ("hintText", hintText),
-                ("dialogueRunner", runner), ("fader", fader));
-            noticeGroup.alpha = 0f;
-            hintGroup.alpha = 0f;
+            Set(view, ("dialogueRunner", runner), ("fader", fader));
             return view;
         }
 
@@ -393,9 +363,6 @@ namespace AlicesLastHope.Editor
             image.color = new Color(0f, 0f, 0f, alpha);
             image.raycastTarget = false;
         }
-
-        /// <summary>정식 인벤토리(Step 15 B안). 두 씬 빌더가 같은 화면을 만든다.</summary>
-        internal static InventoryView BuildInventoryView(Transform canvas, UiFontSet fontSet) => InventoryUiBuilder.BuildInventoryView(canvas, fontSet);
 
         internal static CanvasGroup BuildWhite(Transform canvas)
         {

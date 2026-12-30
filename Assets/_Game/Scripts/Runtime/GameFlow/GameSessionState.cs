@@ -54,7 +54,7 @@ namespace AlicesLastHope.GameFlow
                 return ids;
             }
         }
-        /// <summary>이어 가는 인벤토리가 해금돼 있는지(Tab 사용 가능).</summary>
+        /// <summary>이어 가는 인벤토리가 해금돼 있는지(I키 사용 가능).</summary>
         public static bool InventoryUnlocked => Inventory.IsUnlocked;
         /// <summary>인벤토리를 한 번이라도 저장했는지(저장 전 마력숲 직접 실행과 구분).</summary>
         public static bool HasCarriedInventory { get; private set; }
@@ -68,9 +68,9 @@ namespace AlicesLastHope.GameFlow
         public static string ForestCheckpoint { get; private set; } = string.Empty;
         /// <summary>완전히 정리한 조우 식별자(D2: 다시 생성하지 않는다).</summary>
         public static IReadOnlyCollection<string> ForestClearedEncounters => clearedEncounters;
-        /// <summary>3번째 조우 보상(장미 물약 5개)을 받았는지(D7, 세션 1회).</summary>
+        /// <summary>3번째 조우 보상(하트 물약 5개)을 받았는지(D7, 세션 1회).</summary>
         public static bool ForestRewardClaimed { get; private set; }
-        /// <summary>세션 장미 물약 수(읽기 전용). 수량은 <see cref="Inventory"/> 한 곳에만 있다(DD-141).</summary>
+        /// <summary>세션 하트 물약 수(읽기 전용). 수량은 <see cref="Inventory"/> 한 곳에만 있다(DD-141).</summary>
         public static int HeartPotionCount => Inventory.CountOf(ItemIds.HealPotion);
         /// <summary>경기장 입구 연출까지 마쳤는지(D12).</summary>
         public static bool ForestCompleted { get; private set; }
@@ -90,7 +90,7 @@ namespace AlicesLastHope.GameFlow
 
         /// <summary>
         /// 스테이지 인벤토리 전체(수량·새 표시·퀵슬롯·기록)를 세션으로 복사한다(티컵 탈출 확정).
-        /// 마지막 선택만 비운다: 마력숲에서 처음 열 때는 장미 물약을 먼저 고른다.
+        /// 마지막 선택만 비운다: 마력숲에서 처음 열 때는 하트 물약을 먼저 고른다.
         /// </summary>
         public static void SaveInventory(InventoryModel source)
         {

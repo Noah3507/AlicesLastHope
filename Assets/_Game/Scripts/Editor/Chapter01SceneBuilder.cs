@@ -222,6 +222,10 @@ namespace AlicesLastHope.Editor
             PlayerPrototypeBuilder.SetRef(endLine, "player", player.GetComponent<PlayerController>());
             log.AppendLine($"HUD objective/tutorial: Chapter0HudPresenter on GameFlow, MoveTutorialEndLine at {endMarker.position:F2} yaw {TutorialEndLineYaw:F0} (from {TutorialEndMarkerName})");
 
+            // 5-4-1. 정식 UI(Step 18-1): 목표·조작 안내·상호작용 안내를 그린다. 초원에는 인벤토리·알림이 없다.
+            OfficialUiBuilder.Install(scene, hud, null, player.GetComponent<AlicesLastHope.Combat.PlayerHealth>(), null, null, runner);
+            log.AppendLine("Official UI: AliceUI_Game linked to objective / tutorial / prompt views");
+
             // 5-5. 공통 F키 상호작용(5단계): 이 씬의 플레이어 인스턴스에 PlayerInteractor를 붙인다(공용 Player.prefab은 그대로).
             //      안내는 GameHud의 InteractPromptView, 챕터 상태 연결은 Chapter0HudPresenter(IInteractionContext, 필수). 이번 단계에서는 실제 상호작용 대상을 배치하지 않는다.
             if (hud.InteractPromptView == null) throw new System.InvalidOperationException("GameHud prefab has no InteractPromptView; rebuild Dialogue UI assets");

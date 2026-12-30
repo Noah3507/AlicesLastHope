@@ -1,0 +1,62 @@
+Alice's Last Hope — UI 패키지
+
+[먼저 볼 것]
+Alice UI/Demo/AliceUI 미리보기 씬을 열고 플레이를 누르면, 버튼으로 모든 화면을 하나씩 볼 수 있어요.
+
+[게임에 넣기]
+1. 첫 씬에 Alice UI/AliceUI 프리팹을 하나 놓기. 씬이 바뀌어도 남아 있어요. (Canvas 를 따로 만들 필요 없음)
+2. AliceUI 부품의 이벤트 칸에 연결하기
+   On Menu Changed(bool) : 창이 열리면 true → 앨리스 조작 잠그기
+   On Heal(int)          : 물약을 쓰면 회복량 → 체력 회복 함수
+   On Rest / On Talk / On Leave            : 6시의 티 테이블 (저장, 대화, 일어나기)
+   On New Game / On Continue / On Title    : 타이틀과 일시 정지
+3. 코드에서 부르기 (using AliceUISystem;)
+   AliceUI.I.SetHp(hp, maxHp);                      체력
+   AliceUI.I.Hurt();                                맞았을 때 화면 가장자리
+   AliceUI.I.ShowObjective("토끼를 쫓아가자");         목표 3초 (T 키로 다시 보기)
+   AliceUI.I.Give(item, 5);                         물건 넣기 + 획득 문구
+   AliceUI.I.GiveChrono(20);                        크로노
+   AliceUI.I.Say("앨리스", "어디로 도망간 거야.");      자동 대사 (여러 번 부르면 차례로 나옴)
+   AliceUI.I.ShowPrompt();  AliceUI.I.HidePrompt();  F 상호작용하기
+   AliceUI.I.ShowGuide(AliceUI.I.texts.guideMove);  안내 창 (뒤에 초를 넣으면 저절로 사라짐, HideGuide 로 끄기)
+   AliceUI.I.ShowBoss("흔들말");  SetBossHp(hp, max);  HideBoss();
+   AliceUI.I.ShowDeath(3f, 되살리는 함수);  AliceUI.I.ShowVictory(500);
+   AliceUI.I.SetHudVisible(false);                  컷씬 동안 숨기기
+   AliceUI.I.combatHud = false;                     전투 전에는 체력·단축 칸·크로노 숨기기
+   AliceUI.I.inventoryUnlocked = false;             접이식 자를 얻기 전에는 소지품 잠그기
+
+[아이템 이미지·이름·설명·가격 바꾸기]
+Alice UI/Items 폴더의 아이템을 누르고 인스펙터에서 바꾸면 끝. 소지품, 단축 칸, 상점, 획득 문구에 전부 반영돼요.
+이미지는 정사각형 PNG(배경 투명, 512×512 권장)를 넣고 Texture Type 을 Sprite 로 바꾼 뒤 끌어다 놓기.
+새 아이템은 프로젝트 창 우클릭 → Create → Alice → 아이템.
+상점에서 파는 물건은 AliceUI 프리팹의 Shop > Goods 목록, 또는 OpenShop(물건 배열).
+
+[UI 문구 바꾸기]
+Alice UI/AliceUI 문구 하나에 다 모여 있어요. 고치면 바로 반영돼요.
+{0} {1} 은 이름과 숫자가 들어가는 자리라 지우면 안 돼요. "을(를)" "이(가)"는 앞 글자에 맞춰 자동으로 바뀌어요.
+
+[글꼴 바꾸기]
+Alice UI/AliceUI 문구 맨 위의 글꼴 칸 3개 (본문 / 제목 / 게임 이름) 에 TTF 나 OTF 파일을 끌어다 놓으면 전체가 바뀌어요.
+글꼴 파일은 먼저 프로젝트 창 (Alice UI/Fonts 권장) 에 넣어 두세요. 칸을 비우면 원래 글꼴로 돌아가요.
+새 글꼴에 없는 글자는 원래 글꼴로 나와요. 한글이 들어 있는 글꼴인지, 게임에 써도 되는 라이선스인지 확인해 주세요.
+글자 하나만 다른 글꼴로 하고 싶으면 그 글자의 AliceFontLink 부품을 지우고 Font Asset 을 직접 고르면 돼요.
+
+[장식 이미지 바꾸기]
+Alice UI/Images 의 PNG 를 같은 이름으로 덮어쓰면 됩니다.
+
+[시간 정지 UI] — 따로 떨어져 있어요 (Alice UI/AliceTimeStop 프리팹)
+처음에는 아무것도 안 보이고, 체력 막대만 나와요. 2장에서 능력을 얻는 순간 한 번만 불러 주세요.
+   AliceUI.I.timeStop.Unlock();            회중시계와 태엽 막대가 나타나고 "ALT 키…" 안내가 뜸
+   AliceUI.I.timeStop.Begin(3f);           ALT 로 시간이 멈춘 순간 (금빛 화면)
+   AliceUI.I.timeStop.StartCooldown(12f);  다시 쓸 수 있을 때까지. AliceUI.I.timeStop.Ready 로 확인
+저장한 게임을 이어 할 때는 Unlock(false) 로 안내 없이 켜기.
+
+[컷씬 대사를 이 대사 창으로]
+씬에 빈 오브젝트를 만들어 AliceDialogueView 를 붙이고, 컷씬 디렉터의 Dialogue View 칸에 넣기 (임시 대사창 TempDialogueUI 자리).
+대사 내용은 컷씬에 들어 있는 기획서 대사 그대로 나와요.
+
+[키] I 소지품 · 1~4 단축 칸 · T 목표 다시 보기 · ESC 일시 정지
+     소지품: 방향키/WASD·마우스로 고르기, Q·E 탭, 1~4 단축 칸에 담기, F 사용
+     입력을 직접 다루고 싶으면 AliceUI 의 AliceUIInput 부품만 끄고 위 함수를 부르면 돼요.
+
+글꼴: Pretendard, Cinzel (둘 다 SIL Open Font License, 게임에 써도 됨. Fonts 폴더에 라이선스 글 포함)

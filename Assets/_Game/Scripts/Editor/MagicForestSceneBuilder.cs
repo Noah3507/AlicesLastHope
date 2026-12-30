@@ -249,24 +249,20 @@ namespace AlicesLastHope.Editor
             // 7. 스테이지 HUD(별도 캔버스, GameHud 프리팹 수정 없음): 알림·안내, 인벤토리, 흰 화면, HP(D8), 완료 화면(D9).
             var fontSet = hud.FontSet;
             var hudCanvas = GiantRoomInteractionBuilder.Canvas("ForestHud", GiantRoomInteractionBuilder.StageHudSortingOrder);
-            // 그리는 순서: 인벤토리 → 알림·안내 → 흰 화면 → HP → 퀵슬롯·재화(인벤토리 DIM 위에 HUD가 보인다).
-            var inventoryView = GiantRoomInteractionBuilder.BuildInventoryView(hudCanvas.transform, fontSet);
-            var notices = GiantRoomInteractionBuilder.BuildNoticeView(hudCanvas.transform, fontSet, runner, hud.ScreenFader);
+            var notices = GiantRoomInteractionBuilder.BuildNoticeView(hudCanvas.transform, runner, hud.ScreenFader);
             var white = GiantRoomInteractionBuilder.BuildWhite(hudCanvas.transform);
-            var hpHud = CombatHudBuilder.BuildHpHud(hudCanvas.transform, fontSet, health, runner, hud.ScreenFader);
             var inventory = player.AddComponent<PlayerInventory>();
             var itemUse = player.AddComponent<PlayerItemUse>();
             GiantRoomInteractionBuilder.Set(itemUse, ("inventory", inventory), ("health", health), ("combat", player.GetComponent<PlayerCombat>()), ("gate", gate));
-            InventoryUiBuilder.BuildQuickSlotHud(hudCanvas.transform, fontSet, itemUse, runner, hud.ScreenFader);
-            CombatHudBuilder.BuildCombatHintKeycaps(notices, fontSet, ForestFlow.CombatTutorialText);
-            InventoryUiBuilder.BuildPotionHintKeycaps(notices, fontSet);
+            // 체력·단축 칸·크로노·안내·인벤토리는 정식 UI가 그린다(Step 18-1).
+            var official = OfficialUiBuilder.Install(scene, hud, notices, health, inventory, itemUse, runner);
             var completionCanvas = GiantRoomInteractionBuilder.Canvas("ForestCompletion", GiantRoomInteractionBuilder.CompletionSortingOrder);
             var completion = GiantRoomInteractionBuilder.BuildCompletion(completionCanvas.transform, fontSet, white);
             PlayerPrototypeBuilder.SetRef(presenter, "noticeView", notices);
-            log.AppendLine("Stage HUD: ForestHud (inventory, notice/hint + combat/potion keycaps, white, rose HP HUD top-left, quick slots + currency bottom-right), ForestCompletion");
+            log.AppendLine("Stage HUD: ForestHud (notice/hint channel, white), AliceUI_Game (official HUD + inventory), ForestCompletion");
 
             var inventoryController = flowRoot.AddComponent<InventoryController>();
-            GiantRoomInteractionBuilder.Set(inventoryController, ("inventory", inventory), ("view", inventoryView), ("director", director), ("player", playerController),
+            GiantRoomInteractionBuilder.Set(inventoryController, ("inventory", inventory), ("view", official.GetComponent<OfficialInventoryView>()), ("director", director), ("player", playerController),
                 ("recovery", recovery), ("dialogueRunner", runner), ("fader", hud.ScreenFader),
                 ("itemUse", itemUse), ("presenter", presenter), ("notices", notices));
             var cutscenes = flowRoot.AddComponent<StageCutsceneRunner>();

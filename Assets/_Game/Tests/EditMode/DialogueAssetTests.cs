@@ -77,10 +77,10 @@ namespace AlicesLastHope.Tests.EditMode
             var inventory = player.FindAction("Inventory", true);
             Assert.That(inventory.id.ToString(), Is.EqualTo("4d2a9c71-6b3e-4f58-9a1d-c7e05b8f2a63"));
             Assert.That(inventory.type, Is.EqualTo(InputActionType.Button));
-            Assert.That(inventory.bindings.Select(b => b.path).ToArray(), Is.EqualTo(new[] { "<Keyboard>/tab" }));
+            Assert.That(inventory.bindings.Select(b => b.path).ToArray(), Is.EqualTo(new[] { "<Keyboard>/i" }));
             Assert.That(inventory.bindings[0].groups, Is.EqualTo("Keyboard&Mouse"));
-            Assert.That(player.actions.Where(a => a != inventory).SelectMany(a => a.bindings).Select(b => b.path), Has.None.EqualTo("<Keyboard>/tab"));
-            Assert.That(player.actions.SelectMany(a => a.bindings).Select(b => b.path), Has.None.EqualTo("<Keyboard>/i"), "I no longer opens the inventory");
+            Assert.That(player.actions.Where(a => a != inventory).SelectMany(a => a.bindings).Select(b => b.path), Has.None.EqualTo("<Keyboard>/i"));
+            Assert.That(player.actions.SelectMany(a => a.bindings).Select(b => b.path), Has.None.EqualTo("<Keyboard>/tab"), "Tab no longer opens the inventory (Step 18-1)");
             var jump = player.FindAction("Jump", true);
             Assert.That(jump.id.ToString(), Is.EqualTo("f1ba0d36-48eb-4cd5-b651-1c94a6531f70"));
             Assert.That(jump.bindings.Select(b => b.path), Does.Contain("<Keyboard>/space"));
