@@ -26,7 +26,7 @@ namespace AlicesLastHope.Editor
     /// <summary>
     /// 챕터 1-1 마력숲 게임 씬을 아트 원본 씬에서 만든다(Step 11, 거인의 방 빌더와 같은 방식). 원본(`Assets/Alice project/1. Scene/MagicForest_Map.unity`)은
     /// 수정하지 않고 복제한 뒤 참고용 맵 카메라와 맵 진행 스크립트(AliceTriggerZone 등)를 끄고, 프로젝트의 Player·카메라 리그·GameFlow·HUD·인벤토리·
-    /// 전투 정책·마력숲 흐름·조우(아기 인형)·개발 도구를 배치한다. 맵 모델·재질·조명·안개/분위기(MagicForestAtmosphere·Mood)·볼륨은 그대로 둔다.
+    /// 전투 정책·마력숲 흐름·조우(아기 인형)·개발 도구를 배치하고 마지막에 장난감 장식(Step 19-1)을 얹는다. 맵 모델·재질·조명·안개/분위기(MagicForestAtmosphere·Mood)·볼륨은 그대로 둔다.
     /// 다시 실행해도 같은 결과다(게임 씬 GUID 유지, 낙하 설정·임시 재질은 없을 때만 만든다). 전역 품질·URP 설정은 바꾸지 않는다.
     /// 명령줄: -executeMethod AlicesLastHope.Editor.MagicForestSceneBuilder.BuildFromCommandLine
     /// </summary>
@@ -47,6 +47,9 @@ namespace AlicesLastHope.Editor
         public const string FinaleTriggerName = "TRG_Cutscene_AfterLastBridge";
         public const string FlowRootName = "GameFlow";
         public const string ForestRootName = "ForestEncounters";
+        /// <summary>기획자의 장난감 장식 프리팹(Step 19-1). 좌표가 프리팹 안에 월드 좌표로 들어 있어 원점에 그대로 둔다.</summary>
+        public const string ToysPrefabPath = "Assets/Alice project/Toy_Patch/Forest_Toys.prefab";
+        public const string ToysRootName = "Toy Decorations";
 
         /// <summary>조우 위치(숲길 길이 비율)와 적 수 [임시 D4: 합계 2/2/3/2/3, 위치·수는 지형에 맞춰 조정]. Step 14: 2~5번은 아기 1마리를 오뚝이로 바꿨다. 최소 간격 20m.</summary>
         public static readonly (float fraction, int babies, int tumblers)[] EncounterPlan =
@@ -351,10 +354,40 @@ namespace AlicesLastHope.Editor
             var devForest = dev.AddComponent<DevForestTools>();
             PlayerPrototypeBuilder.SetRef(devForest, "flow", flow);
 
+            // 12. 장난감 장식(Step 19-1). 충돌체가 지면 탐색에 잡히면 승인된 조우·체크포인트 위치가 바뀌므로 반드시 모든 위치 계산이 끝난 뒤에 넣는다.
+            AddToys(scene, new[] { arrivalSpawn, npcTarget.transform, finaleApproach }.Concat(encounters.Select(e => e.Checkpoint)), encounters.SelectMany(e => e.Enemies).Select(e => e.transform), finaleZone, log);
+
             EditorSceneManager.MarkSceneDirty(scene);
             EditorSceneManager.SaveScene(scene, GameScenePath);
             log.AppendLine("Built " + GameScenePath);
             RegisterInBuildSettings(log);
+        }
+
+        /// <summary>장난감 프리팹을 연결된 인스턴스로 원점에 하나 두고, 승인된 위치와 겹치면 빌드를 실패시킨다(위치를 자동으로 옮기지 않는다).</summary>
+        static void AddToys(Scene scene, IEnumerable<Transform> playerSpots, IEnumerable<Transform> enemySpots, BoxCollider finaleZone, StringBuilder log)
+        {
+            if (FindRoot(scene, ToysRootName) != null) throw new System.InvalidOperationException(ToysRootName + " already exists in the art scene");
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(ToysPrefabPath) ?? throw new System.InvalidOperationException("Missing " + ToysPrefabPath);
+            var toys = (GameObject)PrefabUtility.InstantiatePrefab(prefab, scene);
+            toys.name = ToysRootName;
+            toys.transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
+            Physics.SyncTransforms();
+            var colliders = toys.GetComponentsInChildren<Collider>(true);
+            log.AppendLine($"{ToysRootName}: {toys.transform.childCount} children, {colliders.Length} colliders, {toys.GetComponentsInChildren<Light>(true).Length} lights");
+
+            var problems = new List<string>();
+            void Check(Transform spot, float radius, float height)
+            {
+                Vector3 feet = spot.position;
+                foreach (var c in Physics.OverlapCapsule(feet + Vector3.up * (radius + 0.05f), feet + Vector3.up * Mathf.Max(radius + 0.05f, height - radius), radius, Physics.AllLayers, QueryTriggerInteraction.Collide))
+                    if (c.transform.IsChildOf(toys.transform)) problems.Add($"{HierarchyPath(spot)} @ {feet:F2} overlaps {HierarchyPath(c.transform)}");
+            }
+            foreach (var t in playerSpots) Check(t, 0.3f, 1.65f);
+            foreach (var t in enemySpots) Check(t, 0.5f, 1.2f);
+            foreach (var c in colliders)
+                if (c.bounds.Intersects(finaleZone.bounds) && Physics.ComputePenetration(c, c.transform.position, c.transform.rotation, finaleZone, finaleZone.transform.position, finaleZone.transform.rotation, out _, out _))
+                    problems.Add($"{HierarchyPath(c.transform)} stands inside the arena entrance trigger");
+            if (problems.Count > 0) throw new System.InvalidOperationException("Toy decorations overlap approved positions:\n" + string.Join("\n", problems));
         }
 
         static void LogAtmosphere(Transform mapRoot, StringBuilder log)
