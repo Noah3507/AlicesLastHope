@@ -209,6 +209,7 @@ namespace AlicesLastHope.Interaction
                 if (cam == null || !cam.isActiveAndEnabled) return false;
                 var gate = Gate;
                 if (gate != null && gate.IsBlocked) return false; // 파괴된 소유자 정리로 Released가 여기서 날 수 있다(가드만 건다)
+                if (GamePause.IsPaused) return false; // 일시 정지 메뉴(닫은 뒤에는 F를 떼고 다시 눌러야 한다)
                 if (!allowWhileAirborne && controller != null && !controller.IsGrounded) return false;
                 if (CombatBusy) return false; // 공격·회피·경직·사망 등 전투 행동 중에는 안내와 F를 쓰지 않는다(Step 9)
                 return ContextAllows();

@@ -357,7 +357,7 @@ namespace AlicesLastHope.Editor
         }
 
         /// <summary>
-        /// 초원 게임 씬을 Build Settings 맨 앞에 등록한다(DD-042, 사용자 승인 D-2). 이미 있으면 그대로 두고, 기존 항목은 지우지 않는다.
+        /// 초원 게임 씬을 Build Settings의 타이틀(DD-176) 바로 뒤에 등록한다(DD-042, 사용자 승인 D-2). 이미 있으면 그대로 두고, 기존 항목은 지우지 않는다.
         /// 아트 원본 씬은 등록하지 않는다. 런타임은 경로로 불러온다(StageSceneLoader).
         /// </summary>
         [MenuItem("AlicesLastHope/Levels/Register Chapter 0-1 Meadow In Build Settings")]
@@ -367,9 +367,10 @@ namespace AlicesLastHope.Editor
         {
             var scenes = EditorBuildSettings.scenes.ToList();
             if (scenes.Any(e => e.path == GameScenePath)) { log.AppendLine("Build Settings already has " + GameScenePath); return; }
-            scenes.Insert(0, new EditorBuildSettingsScene(GameScenePath, true));
+            int at = scenes.FindIndex(e => e.path == AlicesLastHope.UI.OfficialPauseMenu.TitleScenePath) + 1;
+            scenes.Insert(at, new EditorBuildSettingsScene(GameScenePath, true));
             EditorBuildSettings.scenes = scenes.ToArray();
-            log.AppendLine("Registered " + GameScenePath + " at Build Settings index 0");
+            log.AppendLine("Registered " + GameScenePath + " at Build Settings index " + at);
         }
 
         static void BuildRabbitChase(UnityEngine.SceneManagement.Scene scene, GameObject flow, Chapter0Director director, Transform player, Vector3 spawnPos, Transform hole, System.Text.StringBuilder log)

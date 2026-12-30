@@ -288,6 +288,12 @@ namespace AlicesLastHope.Combat
                 return;
             }
 
+            if (GamePause.IsPaused) // 메뉴에서 누른 키·클릭을 쓰지 않고, 재개 뒤에는 떼고 다시 눌러야 한다. 진행 중인 행동은 시간이 멈춰 그대로 남는다.
+            {
+                ArmGuards();
+                attackPressed = dodgePressed = false;
+            }
+
             bool blocked = gate != null && gate.IsBlocked;
             if (blocked || (gate != null && gate.LastReleaseFrame == Time.frameCount)) { attackPressed = false; dodgePressed = false; }
             if (interactor != null && interactor.LastSuccessFrame == Time.frameCount) { attackPressed = false; dodgePressed = false; }

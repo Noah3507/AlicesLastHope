@@ -83,7 +83,6 @@ namespace AlicesLastHope.Editor
             var ruler = GiantRoomDataBuilder.LoadRuler();
             var teaspoon = GiantRoomDataBuilder.LoadTeaspoon();
             if (ruler == null || teaspoon == null) throw new System.InvalidOperationException("Item definitions missing");
-            var fontSet = c.hud.FontSet;
 
             // 1. 아이템 표시 대상(획득·섭취 시 숨김).
             var fieldRuler = Require(c.scene, FieldRulerPath);
@@ -137,7 +136,7 @@ namespace AlicesLastHope.Editor
             var notices = BuildNoticeView(hudCanvas.transform, c.runner, c.hud.ScreenFader);
             var white = BuildWhite(hudCanvas.transform);
             var completionCanvas = Canvas("GiantRoomCompletion", CompletionSortingOrder);
-            var completion = BuildCompletion(completionCanvas.transform, fontSet, white);
+            var completion = BuildCompletion(completionCanvas.transform, white);
             PlayerPrototypeBuilder.SetRef(c.presenter, "noticeView", notices);
             log.AppendLine($"Stage HUD canvases: GiantRoomHud order {StageHudSortingOrder} (notice/hint channel, white), GiantRoomCompletion order {CompletionSortingOrder}");
 
@@ -378,8 +377,9 @@ namespace AlicesLastHope.Editor
             return group;
         }
 
-        internal static StageCompletionView BuildCompletion(Transform canvas, UiFontSet fontSet, CanvasGroup white)
+        internal static StageCompletionView BuildCompletion(Transform canvas, CanvasGroup white)
         {
+            var fonts = AssetDatabase.LoadAssetAtPath<AliceUISystem.AliceUI>(OfficialUiBuilder.SourcePrefabPath).texts; // 정식 UI와 같은 글꼴(Step 18-2)
             var root = HudObjectiveUiBuilder.CreateUi("CompletionView", canvas);
             HudObjectiveUiBuilder.Stretch(root);
             var group = root.gameObject.AddComponent<CanvasGroup>();
@@ -389,13 +389,16 @@ namespace AlicesLastHope.Editor
             var bg = root.gameObject.AddComponent<Image>();
             bg.color = Color.black;
             bg.raycastTarget = false;
-            var title = HudObjectiveUiBuilder.CreateText("Title", root, fontSet, UiTextRole.Role.Title, 56f, Gold);
+            var title = HudObjectiveUiBuilder.CreateText("Title", root, null, UiTextRole.Role.Title, 56f, Gold);
+            title.font = fonts.FontFor(1);
             Center(title.rectTransform, new Vector2(0f, 90f), new Vector2(1200f, 80f));
             title.alignment = TextAlignmentOptions.Center;
-            var body = HudObjectiveUiBuilder.CreateText("Body", root, fontSet, UiTextRole.Role.Body, 30f, Cream);
+            var body = HudObjectiveUiBuilder.CreateText("Body", root, null, UiTextRole.Role.Body, 30f, Cream);
+            body.font = fonts.FontFor(0);
             Center(body.rectTransform, new Vector2(0f, 0f), new Vector2(1200f, 50f));
             body.alignment = TextAlignmentOptions.Center;
-            var prompt = HudObjectiveUiBuilder.CreateText("Prompt", root, fontSet, UiTextRole.Role.Body, 26f, Muted);
+            var prompt = HudObjectiveUiBuilder.CreateText("Prompt", root, null, UiTextRole.Role.Body, 26f, Muted);
+            prompt.font = fonts.FontFor(0);
             Center(prompt.rectTransform, new Vector2(0f, -110f), new Vector2(1200f, 44f));
             prompt.alignment = TextAlignmentOptions.Center;
             var view = root.gameObject.AddComponent<StageCompletionView>();

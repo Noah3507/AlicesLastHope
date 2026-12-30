@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using AlicesLastHope.Dialogue;
 using AlicesLastHope.GameFlow;
 using AlicesLastHope.Inventory;
 using AliceUISystem;
@@ -68,6 +69,7 @@ namespace AlicesLastHope.UI
         void Awake()
         {
             root = (RectTransform)ui.transform;
+            GameSettings.ApplyVolume(); // AliceUI가 저장 값을 검사 없이 적용한 뒤
             FitContents();
         }
 
@@ -109,6 +111,36 @@ namespace AlicesLastHope.UI
             if (show) ui.objective.Show();
             else ui.objective.Hide();
         }
+
+        // ------------------------------------------------------------------ 대사(Step 18-2, DD-179)
+        // 줄 순서·글자 속도·자동 진행·입력은 DialogueRunner가 정한다. 정식 대사창의 타자 효과와 자동 대사(AliceDialogueBox.ShowLine·Say)는 쓰지 않는다.
+
+        public bool DialogueShown => ui.dialogue.fade.Shown;
+        /// <summary>대사창에 실제로 그린 글(줄바꿈 포함).</summary>
+        public string DialogueText => ui.dialogue.line.text;
+
+        /// <param name="instantHide">숨길 때 사라지는 연출 없이 바로 끈다.</param>
+        public void SetDialogueVisible(bool visible, bool instantHide)
+        {
+            var d = ui.dialogue;
+            if (visible) d.fade.Show();
+            else d.fade.Hide(instantHide);
+        }
+
+        /// <summary>한 줄을 새로 그린다. 대사창이 켜진 뒤에 불러야 글자 폭을 잴 수 있다. 줄바꿈은 띄어쓰기를 바꿔 넣으므로 글자 수는 원문과 같다.</summary>
+        public void ShowDialogue(string speaker, string text, bool showHint)
+        {
+            var d = ui.dialogue;
+            d.speaker.richText = d.line.richText = false;
+            d.speaker.text = speaker;
+            d.line.maxVisibleCharacters = 0;
+            d.line.text = WordWrap.Balanced(d.line, text, d.line.rectTransform.rect.width);
+            d.ShowHint(showHint);
+        }
+
+        public void SetDialogueCharacters(int count) => ui.dialogue.line.maxVisibleCharacters = Mathf.Max(0, count);
+
+        public void SetDialogueNext(bool show) => ui.dialogue.ShowNext(show);
 
         // ------------------------------------------------------------------ 상호작용·획득 알림
 
@@ -224,6 +256,16 @@ namespace AlicesLastHope.UI
             texts.AddRange(hintRoutes.Select(r => r.text));
             texts.AddRange(Chapter0ObjectiveTexts.All.Select(kv => kv.Value));
             texts.AddRange(items.AllTexts());
+            texts.AddRange(new[]
+            {
+                t.titleContinue, t.titleNew, t.titleSettings, t.titleQuit, t.pauseResume, t.pauseTitleScreen, t.settingVolume, t.settingLook, t.settingBack, "‹›", t.pauseTitle, t.deathTitle, t.deathInfo,
+                OfficialPauseMenu.ConfirmText, OfficialPauseMenu.ConfirmYes, OfficialPauseMenu.ConfirmNo, OfficialPauseMenu.LeavingText,
+                StageCompletionView.TitleText, StageCompletionView.BodyText, StageCompletionView.PromptText, StageCompletionView.LoadingText,
+            });
+            // 이 씬이 쓰는 대사(씬이 참조해 이미 불러온 것)
+            var lines = Resources.FindObjectsOfTypeAll<DialogueSequence>().Where(s => s.lines != null).SelectMany(s => s.lines).ToList();
+            texts.AddRange(lines.Select(l => l.speakerDisplayName));
+            GlyphPrewarm.Prewarm(new[] { ui.dialogue.line.font }, lines.Select(l => l.displayText));
             GlyphPrewarm.Prewarm(new[] { t.FontFor(0), t.FontFor(1) }, texts);
         }
     }

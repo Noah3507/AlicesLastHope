@@ -7,7 +7,7 @@ namespace AlicesLastHope.GameFlow
 {
     /// <summary>
     /// 씬 로드가 오래 걸릴 때 화면 오른쪽 아래에 작은 "불러오는 중…"을 보인다(7-2). 씬 전환을 넘어 살아 있다가 로드가 끝나면 스스로 사라진다.
-    /// 글꼴은 현재 씬 HUD의 본문 글꼴을 쓴다. 모든 HUD·암전 위에 그린다.
+    /// 글꼴은 현재 씬 정식 UI(없으면 HUD)의 본문 글꼴을 쓴다. 모든 HUD·암전 위에 그린다.
     /// </summary>
     public sealed class StageLoadingIndicator : MonoBehaviour
     {
@@ -60,8 +60,10 @@ namespace AlicesLastHope.GameFlow
             rt.anchoredPosition = new Vector2(-48f, 40f);
             rt.sizeDelta = new Vector2(420f, 48f);
             var label = textGo.AddComponent<TextMeshProUGUI>();
+            var official = FindAnyObjectByType<OfficialUi>();
             var hud = FindAnyObjectByType<GameHud>();
-            if (hud != null && hud.FontSet != null && hud.FontSet.bodyFont != null) label.font = hud.FontSet.bodyFont;
+            if (official != null) label.font = official.Ui.texts.FontFor(0);
+            else if (hud != null && hud.FontSet != null && hud.FontSet.bodyFont != null) label.font = hud.FontSet.bodyFont;
             label.fontSize = 30f;
             label.alignment = TextAlignmentOptions.BottomRight;
             label.color = new Color(1f, 1f, 1f, 0.85f);

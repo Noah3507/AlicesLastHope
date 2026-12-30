@@ -4,12 +4,14 @@ using System.Linq;
 using AlicesLastHope.Combat;
 using AlicesLastHope.Dialogue;
 using AlicesLastHope.Forest;
+using AlicesLastHope.GameFlow;
 using AlicesLastHope.GiantRoom;
 using AlicesLastHope.Inventory;
 using AlicesLastHope.UI;
 using AliceUISystem;
 using TMPro;
 using UnityEditor;
+using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
@@ -21,6 +23,7 @@ namespace AlicesLastHope.Editor
 {
     /// <summary>
     /// 기획 담당자의 정식 UI를 게임에 붙이는 빌더(Step 18-1, DD-168). 원본 <c>AliceUI.prefab</c>은 그대로 두고 프리팹 Variant에만 연결 부품을 더한다.
+    /// 타이틀 씬·일시 정지·대사·사망 화면은 Step 18-2에서 더했다(DD-176~DD-180).
     /// 모든 씬 빌더는 <see cref="Install"/>을 불러 같은 방식으로 설치한다(씬마다 하나, DontDestroyOnLoad 없음).
     /// </summary>
     public static class OfficialUiBuilder
@@ -31,7 +34,9 @@ namespace AlicesLastHope.Editor
         public const string MushroomDisplayPath = "Assets/_Game/Data/UI/OfficialItems/AliceItem_Mushroom.asset";
         /// <summary>정식 HUD·피격 가장자리. 암전(100)·대사(101)보다 아래.</summary>
         public const int HudSortingOrder = 99;
-        /// <summary>전체 화면 메뉴(인벤토리). 완료 화면(110)보다 위.</summary>
+        /// <summary>정식 대사창. 암전(100) 위에 그려 검은 화면 대사가 보인다.</summary>
+        public const int DialogueSortingOrder = 101;
+        /// <summary>전체 화면 메뉴(인벤토리·일시 정지·타이틀). 완료 화면(110)보다 위.</summary>
         public const int MenuSortingOrder = 120;
         const string ContentsName = "Contents (1920x1080)";
 
@@ -73,7 +78,14 @@ namespace AlicesLastHope.Editor
 
             root.GetComponent<Canvas>().sortingOrder = HudSortingOrder;
             root.GetComponent<GraphicRaycaster>().enabled = false; // HUD는 마우스를 받지 않는다
-            Menu(ui.inventoryScreen.gameObject);
+            foreach (var menu in new Component[] { ui.inventoryScreen, ui.pauseMenu, ui.titleMenu })
+            {
+                Layer(menu.gameObject, MenuSortingOrder);
+                Ensure<GraphicRaycaster>(menu.gameObject);
+            }
+            Layer(ui.dialogue.gameObject, DialogueSortingOrder);
+            // 제공된 메뉴 동작은 자체 ESC·종료 처리가 있어 게임 쪽(OfficialPauseMenu·OfficialTitleScreen)이 대신한다.
+            ui.pauseMenu.enabled = ui.titleMenu.enabled = false;
             foreach (var g in ui.inventoryScreen.tip.GetComponentsInChildren<Graphic>(true)) g.raycastTarget = false; // 안내 줄이 칸을 가리지 않게
 
             var mirror = Ensure<OfficialInventoryMirror>(root);
@@ -84,6 +96,8 @@ namespace AlicesLastHope.Editor
             GiantRoomInteractionBuilder.Set(view, ("official", official));
             GiantRoomInteractionBuilder.Set(combat, ("ui", ui));
             GiantRoomInteractionBuilder.Set(mirror, ("target", ui.inventory));
+            GiantRoomInteractionBuilder.Set(Ensure<OfficialPauseMenu>(root), ("ui", ui), ("confirm", EnsureConfirm(ui)));
+            GiantRoomInteractionBuilder.Set(Ensure<OfficialDeathScreen>(root), ("ui", ui));
 
             var so = new SerializedObject(official);
             var contents = root.GetComponentsInChildren<RectTransform>(true).Where(t => t.name == ContentsName).ToArray();
@@ -132,16 +146,45 @@ namespace AlicesLastHope.Editor
             EnsureEventSystem(root.transform);
         }
 
-        /// <summary>전체 화면 메뉴를 자기 캔버스에 올리고 마우스를 받게 한다. 꺼진 오브젝트의 overrideSorting은 직렬화 값으로만 저장된다.</summary>
-        static void Menu(GameObject menu)
+        /// <summary>타이틀로 돌아가기 확인 문구. 정식 UI에 없어 메뉴 줄과 같은 글꼴로 더한다.</summary>
+        static TMP_Text EnsureConfirm(AliceUI ui)
+        {
+            const string name = "Confirm (타이틀로 돌아가기)";
+            var row = ui.pauseMenu.menu.rows[0];
+            var parent = ui.pauseMenu.menu.transform.parent;
+            var existing = parent.Find(name);
+            var go = existing != null ? existing.gameObject : new GameObject(name, typeof(RectTransform));
+            go.layer = parent.gameObject.layer;
+            var rect = (RectTransform)go.transform;
+            rect.SetParent(parent, false);
+            rect.anchorMin = rect.anchorMax = new Vector2(0f, 1f);
+            rect.pivot = new Vector2(0.5f, 0.5f);
+            rect.anchoredPosition = new Vector2(960f, -495f);
+            rect.sizeDelta = new Vector2(1200f, 110f);
+            var label = Ensure<TextMeshProUGUI>(go);
+            label.font = row.font;
+            label.fontSharedMaterial = row.fontSharedMaterial;
+            label.fontSize = 30f;
+            label.lineSpacing = 12f;
+            label.color = ui.pauseMenu.menu.chosen;
+            label.alignment = TextAlignmentOptions.Center;
+            label.richText = false;
+            label.raycastTarget = false;
+            label.textWrappingMode = TextWrappingModes.NoWrap;
+            label.text = string.Empty;
+            go.SetActive(false);
+            return label;
+        }
+
+        /// <summary>자기 캔버스에 올려 그리는 순서를 정한다. 꺼진 오브젝트의 overrideSorting은 직렬화 값으로만 저장된다.</summary>
+        static void Layer(GameObject menu, int order)
         {
             var canvas = Ensure<Canvas>(menu);
             var so = new SerializedObject(canvas);
             so.FindProperty("m_OverrideSorting").boolValue = true;
-            so.FindProperty("m_SortingOrder").intValue = MenuSortingOrder;
+            so.FindProperty("m_SortingOrder").intValue = order;
             so.FindProperty("m_AdditionalShaderChannelsFlag").intValue = (int)menu.transform.root.GetComponent<Canvas>().additionalShaderChannels;
             so.ApplyModifiedPropertiesWithoutUndo();
-            Ensure<GraphicRaycaster>(menu);
         }
 
         /// <summary>마우스 전용 EventSystem 하나. 키보드 이동·확인·취소는 연결하지 않아 게임 쪽 키 처리와 겹치지 않는다.</summary>
@@ -205,14 +248,45 @@ namespace AlicesLastHope.Editor
             GiantRoomInteractionBuilder.Set(go.GetComponent<OfficialInventoryMirror>(), ("source", inventory));
             GiantRoomInteractionBuilder.Set(go.GetComponent<OfficialCombatHud>(), ("health", health), ("itemUse", itemUse), ("dialogueRunner", runner),
                 ("fader", hud != null ? hud.ScreenFader : null));
+            GiantRoomInteractionBuilder.Set(go.GetComponent<OfficialDeathScreen>(), ("health", health), ("dialogue", hud != null ? hud.DialogueView : null));
             if (hud != null)
             {
+                GiantRoomInteractionBuilder.Set(hud.DialogueView, ("official", official));
                 GiantRoomInteractionBuilder.Set(hud.ObjectiveView, ("official", official));
                 GiantRoomInteractionBuilder.Set(hud.TutorialView, ("official", official));
                 GiantRoomInteractionBuilder.Set(hud.InteractPromptView, ("official", official));
             }
             if (notices != null) GiantRoomInteractionBuilder.Set(notices, ("official", official));
             return official;
+        }
+
+        /// <summary>
+        /// 타이틀 씬(Step 18-2, DD-176): 카메라와 정식 UI만 둔다. 플레이어·적·진행·대사 컴포넌트는 없다.
+        /// Build Settings 맨 앞에 등록한다(사용자 승인). 기존 항목의 순서와 설정은 바꾸지 않는다.
+        /// </summary>
+        [MenuItem("AlicesLastHope/UI/Build Title Scene (Step 18-2)")]
+        public static void BuildTitleScene()
+        {
+            var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            var cam = new GameObject("Main Camera", typeof(Camera), typeof(AudioListener)) { tag = "MainCamera" }.GetComponent<Camera>();
+            cam.clearFlags = CameraClearFlags.SolidColor;
+            cam.backgroundColor = Color.black;
+            cam.cullingMask = 0;
+            var go = (GameObject)PrefabUtility.InstantiatePrefab(AssetDatabase.LoadAssetAtPath<GameObject>(VariantPath), scene);
+            foreach (var c in new Behaviour[] { go.GetComponent<OfficialPauseMenu>(), go.GetComponent<OfficialDeathScreen>(), go.GetComponent<OfficialCombatHud>() }) c.enabled = false;
+            var ui = go.GetComponent<AliceUI>();
+            var group = Ensure<CanvasGroup>(ui.titleMenu.gameObject);
+            var title = new GameObject("TitleScreen").AddComponent<OfficialTitleScreen>();
+            GiantRoomInteractionBuilder.Set(title, ("ui", ui), ("group", group));
+            var so = new SerializedObject(title);
+            so.FindProperty("newGameScenePath").stringValue = Chapter01SceneBuilder.GameScenePath;
+            so.ApplyModifiedPropertiesWithoutUndo();
+            EditorSceneManager.SaveScene(scene, OfficialPauseMenu.TitleScenePath);
+            var scenes = EditorBuildSettings.scenes.Where(s => s.path != OfficialPauseMenu.TitleScenePath).ToList();
+            scenes.Insert(0, new EditorBuildSettingsScene(OfficialPauseMenu.TitleScenePath, true));
+            EditorBuildSettings.scenes = scenes.ToArray();
+            AssetDatabase.SaveAssets();
+            Debug.Log("[OfficialUiBuilder] built " + OfficialPauseMenu.TitleScenePath);
         }
 
         /// <summary>제공된 동적 글꼴 에셋의 실행 중 생성 데이터(글자·아틀라스)를 비운다. 커밋 전에 실행한다. 글자는 실행 중 다시 만들어진다.</summary>
@@ -231,10 +305,11 @@ namespace AlicesLastHope.Editor
         /// <summary>명령줄: -executeMethod AlicesLastHope.Editor.OfficialUiBuilder.BuildFromCommandLine</summary>
         public static void BuildFromCommandLine() { BuildVariant(); ClearFontData(); }
 
-        /// <summary>명령줄: Variant를 다시 만들고 정식 UI를 쓰는 네 씬(초원·거인의 방·마력숲·CombatTest)을 모두 재생성한다.</summary>
+        /// <summary>명령줄: Variant를 다시 만들고 정식 UI를 쓰는 다섯 씬(타이틀·초원·거인의 방·마력숲·CombatTest)을 모두 재생성한다.</summary>
         public static void RebuildAllScenesFromCommandLine()
         {
             BuildVariant();
+            BuildTitleScene();
             var log = new System.Text.StringBuilder();
             Chapter01SceneBuilder.Build(true, log);
             GiantRoomSceneBuilder.Build(log);

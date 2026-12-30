@@ -247,7 +247,6 @@ namespace AlicesLastHope.Editor
             interactorSo.ApplyModifiedPropertiesWithoutUndo();
 
             // 7. 스테이지 HUD(별도 캔버스, GameHud 프리팹 수정 없음): 알림·안내, 인벤토리, 흰 화면, HP(D8), 완료 화면(D9).
-            var fontSet = hud.FontSet;
             var hudCanvas = GiantRoomInteractionBuilder.Canvas("ForestHud", GiantRoomInteractionBuilder.StageHudSortingOrder);
             var notices = GiantRoomInteractionBuilder.BuildNoticeView(hudCanvas.transform, runner, hud.ScreenFader);
             var white = GiantRoomInteractionBuilder.BuildWhite(hudCanvas.transform);
@@ -257,7 +256,7 @@ namespace AlicesLastHope.Editor
             // 체력·단축 칸·크로노·안내·인벤토리는 정식 UI가 그린다(Step 18-1).
             var official = OfficialUiBuilder.Install(scene, hud, notices, health, inventory, itemUse, runner);
             var completionCanvas = GiantRoomInteractionBuilder.Canvas("ForestCompletion", GiantRoomInteractionBuilder.CompletionSortingOrder);
-            var completion = GiantRoomInteractionBuilder.BuildCompletion(completionCanvas.transform, fontSet, white);
+            var completion = GiantRoomInteractionBuilder.BuildCompletion(completionCanvas.transform, white);
             PlayerPrototypeBuilder.SetRef(presenter, "noticeView", notices);
             log.AppendLine("Stage HUD: ForestHud (notice/hint channel, white), AliceUI_Game (official HUD + inventory), ForestCompletion");
 
