@@ -96,6 +96,20 @@ namespace AlicesLastHope.Tests.EditMode
             Assert.That(dodge.keys, Is.EqualTo("R"));
         }
 
+        /// <summary>
+        /// 그림이 표시 크기보다 작은 밉 단계를 늘려 그려 흐려지지 않게 한다(DD-173). 밉 단계는 반올림으로 정해지므로 -0.5를 더하면 늘 표시 크기 이상을 쓴다.
+        /// </summary>
+        [Test]
+        public void Images_WithMips_NeverUseALevelSmallerThanShown()
+        {
+            var importers = AssetDatabase.FindAssets("t:Texture2D", new[] { OfficialUiBuilder.PackageFolder + "/Images" })
+                .Select(g => (TextureImporter)AssetImporter.GetAtPath(AssetDatabase.GUIDToAssetPath(g))).ToArray();
+            Assert.That(importers.Length, Is.EqualTo(40));
+            var mipped = importers.Where(i => i.mipmapEnabled).ToArray();
+            Assert.That(mipped, Is.Not.Empty);
+            foreach (var i in mipped) Assert.That(i.mipMapBias, Is.EqualTo(-0.5f), i.assetPath);
+        }
+
         [Test]
         public void Items_EveryDefinitionHasDisplay_KindsAndHealAmountAgree()
         {
