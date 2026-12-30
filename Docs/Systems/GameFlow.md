@@ -550,9 +550,16 @@ Ctrl+Shift+U/G/H/B/N/M/P/Y/X 단계 이동, Z 같은 세션 재시작, Q 진단 
 - `Chapter0IntroPolicy.StageFlow`: 디렉터 도입 연출 없이 바로 게임플레이 시작, 도착 연출은 `ForestFlow`가 세션 기록(`ForestArrivalSeen`)으로 맡는다.
 - 세션 기록 추가: `CarriedItemIds`·`InventoryUnlocked`, `ForestArrivalSeen`·`ForestNpcMet`·`CombatTutorialShown`·`ForestCheckpoint`·`ForestClearedEncounters`·조우 대사 기록·`ForestRewardClaimed`·`HeartPotionCount`·`ForestCompleted`. `StartNewGame`·실행 초기화가 모두 지운다(D12).
 - `StageCutsceneRunner`: 컷씬 동안 `EnemyActivity.Suspend`·`PlayerHealth.SuppressDamage`(완료·롤백·중단 모든 경로 해제), 플레이어 사망 중 새 컷씬 거절("player is dead").
-- `StageCompletionView.ShowCompletion(title, body, prompt)`: 스테이지별 완료 문구(마력숲 '프로토타입 완료'). 기존 무인자 호출은 거인의 방 문구 그대로.
+- `StageCompletionView.ShowCompletion(title, body, prompt)`: 스테이지별 완료 문구(경기장 '프로토타입 완료', 마력숲은 불러오기 실패 안내). 기존 무인자 호출은 거인의 방 문구 그대로.
 - Step 15: `GameSessionState.Inventory`가 수량·퀵슬롯·크로노·드롭 기록의 원본이다. `CarriedItemIds`·`InventoryUnlocked`·`HeartPotionCount`는 이 값을 읽는다. `CursorClaim`은 `EscapeKeyClaim`과 같은 방식의 커서 소유 표시다([인벤토리](Inventory.md)).
 - 자세한 흐름·배치·대사 교정은 [마력숲](../Levels/Chapter1_MagicForest.md).
+
+## 경기장 연결 (Step 19-2, DD-186~DD-189)
+
+- 마력숲 입구 대사 → 마력숲 완료 확정 → `RequestLoad(Chapter1-2_Arena)`(세션 유지). 실패하면 한 번 자동 재시도하고, 그 뒤에는 Enter 재시도를 기다린다.
+- 완료 확정 뒤 숲에 남으면 입구 구역에서 대사 없이 불러오기만 다시 한다.
+- `ArenaFlow`가 도착 연출, 사망 재시작, 임시 완료를 맡는다. 세션 기록 `ArenaEntered`는 사망 뒤 재시작 위치에만 쓴다. `ForestCompleted`의 뜻은 그대로다.
+- 자세한 내용은 [경기장](../Levels/Chapter1-2_Arena.md).
 
 ## 타이틀과 일시 정지 (Step 18-2, DD-176·DD-177)
 

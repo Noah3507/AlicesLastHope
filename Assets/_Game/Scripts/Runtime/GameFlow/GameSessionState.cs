@@ -72,8 +72,10 @@ namespace AlicesLastHope.GameFlow
         public static bool ForestRewardClaimed { get; private set; }
         /// <summary>세션 하트 물약 수(읽기 전용). 수량은 <see cref="Inventory"/> 한 곳에만 있다(DD-141).</summary>
         public static int HeartPotionCount => Inventory.CountOf(ItemIds.HealPotion);
-        /// <summary>경기장 입구 연출까지 마쳤는지(D12).</summary>
+        /// <summary>경기장 입구 연출까지 마쳤는지(D12). 경기장·보스 진행과는 무관하다.</summary>
         public static bool ForestCompleted { get; private set; }
+        /// <summary>경기장 안(관문 안쪽 바닥)에 들어간 적이 있는지(Step 19-2). 사망 뒤 재시작 위치만 정한다: 켜져 있으면 관문 안쪽, 아니면 외부 도착 지점.</summary>
+        public static bool ArenaEntered { get; private set; }
 
         public static void MarkOpeningSeen() => OpeningSeen = true;
         public static void MarkGiantRoomArrivalSeen() => GiantRoomArrivalSeen = true;
@@ -122,6 +124,7 @@ namespace AlicesLastHope.GameFlow
             return true;
         }
         public static void MarkForestCompleted() => ForestCompleted = true;
+        public static void MarkArenaEntered() => ArenaEntered = true;
 
         /// <summary>앱을 끄지 않고 새 게임을 시작할 때 세션 상태를 처음으로 돌린다.</summary>
         public static void StartNewGame()
@@ -146,6 +149,7 @@ namespace AlicesLastHope.GameFlow
             encounterLines.Clear();
             ForestRewardClaimed = false;
             ForestCompleted = false;
+            ArenaEntered = false;
         }
 
         /// <summary>테스트 전용: 실행 직후 상태로 되돌린다(정적 상태가 테스트 순서에 영향을 주지 않게 TearDown에서 쓴다).</summary>

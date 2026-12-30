@@ -198,10 +198,14 @@ namespace AlicesLastHope.Tests.PlayMode
             yield return WaitUntil(() => flow.Cutscenes.IsRunning, 5f, "finale cutscene");
             yield return Tap(Key.Escape);
             Assert.That(menu.IsOpen || GamePause.IsPaused, Is.False, "cutscene");
-            yield return WaitUntil(() => flow.Completion.CompletionVisible, 60f, "completion", () => { if (Time.frameCount % 20 == 0) Press(Key.Space); else if (Time.frameCount % 20 == 5) Release(Key.Space); });
+            // Step 19-2: 입구 연출 뒤에는 경기장을 불러온다. 불러오기 실패 안내 화면에서도 메뉴가 열리지 않아야 한다.
+            director.SceneLoaderForTests = _ => null;
+            LogAssert.Expect(LogType.Error, new System.Text.RegularExpressions.Regex("Restart failed"));
+            LogAssert.Expect(LogType.Error, new System.Text.RegularExpressions.Regex("Restart failed"));
+            yield return WaitUntil(() => flow.WaitingForArenaRetry, 60f, "arena load retry screen", () => { if (Time.frameCount % 20 == 0) Press(Key.Space); else if (Time.frameCount % 20 == 5) Release(Key.Space); });
             Release(Key.Space);
             yield return Tap(Key.Escape);
-            Assert.That(menu.IsOpen, Is.False, "completion screen");
+            Assert.That(menu.IsOpen, Is.False, "retry screen");
         }
 
         [UnityTest]

@@ -3,6 +3,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
+using AlicesLastHope.Arena;
 using AlicesLastHope.Combat;
 using AlicesLastHope.Dialogue;
 using AlicesLastHope.Enemies;
@@ -30,6 +31,7 @@ namespace AlicesLastHope.Tests.PlayMode
     {
         protected const string ForestPath = GiantRoomFlow.ForestScenePath;
         protected const string MeadowPath = ForestFlow.MeadowScenePath;
+        protected const string ArenaPath = ForestFlow.ArenaScenePath;
         protected const string TeaspoonId = "item.teaspoon";
         protected const string RulerId = "item.folding_ruler";
 
@@ -38,7 +40,7 @@ namespace AlicesLastHope.Tests.PlayMode
         protected Mouse mouse;
         bool fixtureActive;
         protected readonly HashSet<Key> held = new();
-        protected int loads, meadowLoads;
+        protected int loads, meadowLoads, arenaLoads;
         protected float firstFrameAlpha = -1f;
         protected bool firstFrameGateBlocked, firstFrameEnemiesSuspended, firstFrameDamageSuppressed;
 
@@ -52,6 +54,7 @@ namespace AlicesLastHope.Tests.PlayMode
         protected PlayerInteractor interactor;
         protected PlayerCameraController camCtl;
         protected ForestFlow flow;
+        protected ArenaFlow arena;
         protected OfficialCombatHud hpHud;
         protected readonly List<string> sequencesStarted = new();
 
@@ -83,6 +86,7 @@ namespace AlicesLastHope.Tests.PlayMode
             sequencesStarted.Clear();
             loads = 0;
             meadowLoads = 0;
+            arenaLoads = 0;
             SceneManager.sceneLoaded += OnSceneLoaded;
             Time.captureDeltaTime = 1f / 60f;
             yield return null;
@@ -136,8 +140,8 @@ namespace AlicesLastHope.Tests.PlayMode
         void OnSceneLoaded(Scene scene, LoadSceneMode mode)
         {
             if (scene.path == MeadowPath) { meadowLoads++; return; }
-            if (scene.path != ForestPath) return;
-            loads++;
+            if (scene.path != ForestPath && scene.path != ArenaPath) return;
+            if (scene.path == ForestPath) loads++; else arenaLoads++;
             director = InScene<Chapter0Director>(scene);
             hud = InScene<GameHud>(scene);
             runner = InScene<DialogueRunner>(scene);
@@ -148,6 +152,7 @@ namespace AlicesLastHope.Tests.PlayMode
             interactor = player != null ? player.GetComponent<PlayerInteractor>() : null;
             camCtl = InScene<PlayerCameraController>(scene);
             flow = InScene<ForestFlow>(scene);
+            arena = InScene<ArenaFlow>(scene);
             hpHud = InScene<OfficialCombatHud>(scene);
             // Awake 직후(첫 렌더 전) 상태: 첫 프레임부터 암전·보호(D11)
             firstFrameAlpha = hud != null ? hud.ScreenFader.Alpha : -1f;
@@ -164,7 +169,7 @@ namespace AlicesLastHope.Tests.PlayMode
 
         protected string Diag()
         {
-            if (flow == null) return "no flow";
+            if (flow == null) return arena == null ? "no flow" : $"arena arrival={arena.ArrivalFinished} cutscene={arena.Cutscenes.CurrentId ?? "-"} issue='{arena.Cutscenes.LastIssue}' gate=[{gate.DescribeOwners()}] alpha={hud.ScreenFader.Alpha:F2} pos={player.transform.position:F2} prompt={(interactor.DisplayedTarget != null ? interactor.DisplayedTarget.name : "-")} hp={arena.Health.Current}";
             var c = flow.Cutscenes;
             return $"progress=({flow.Progress}) objective={director?.Progress?.CurrentObjectiveId} cutscene={c?.CurrentId ?? "-"}:{c?.CurrentStepLabel} last={c?.LastId}/{c?.LastResult} issue='{c?.LastIssue}' refusal='{c?.LastRefusal}' " +
                    $"dialogue={(runner != null && runner.CurrentSequence != null ? runner.CurrentSequence.sequenceId + "#" + runner.LineIndex : "-")} gate=[{(gate != null ? gate.DescribeOwners() : "-")}] " +

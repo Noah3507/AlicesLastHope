@@ -11,13 +11,12 @@ using AlicesLastHope.Player;
 using AlicesLastHope.PlayerCamera;
 using AlicesLastHope.UI;
 using UnityEngine;
-using UnityEngine.InputSystem;
 
 namespace AlicesLastHope.Forest
 {
     /// <summary>
     /// 마력숲 진행 흐름(Step 11, DD-110). 진행 상태(<see cref="ForestProgress"/>, 원본은 세션 기록)를 소유하고 도착 연출·NPC 대화·조우·전투 해금·
-    /// 체크포인트·사망 재시작·경기장 입구 연출·완료 화면을 잇는다.
+    /// 체크포인트·사망 재시작·경기장 입구 연출·경기장 불러오기를 잇는다.
     /// <para>
     /// 도착: Awake에서 첫 프레임부터 암전·입력 제한·낙하 복구 중지·적 정지·피해 억제를 잡고(D11), 인벤토리를 세션에서 복원한다(D13).
     /// Start에서 체크포인트(없으면 도착 지점)로 옮기고, 게임플레이 시작 뒤 페이드 인 → 소유권 해제 → 목표 → (처음만) 발견 대사.
@@ -31,9 +30,10 @@ namespace AlicesLastHope.Forest
     public sealed class ForestFlow : MonoBehaviour, IDeathRestartHandler
     {
         public const string MeadowScenePath = "Assets/_Game/Scenes/Levels/Chapter0-1_Meadow.unity";
-        public const string CompletionTitle = "프로토타입 완료";
-        public const string CompletionBody = "흔들말을 쫓아 경기장 입구에 도착했습니다.";
-        public const string CompletionPrompt = "Enter 키를 눌러 새 게임을 시작하세요.";
+        public const string ArenaScenePath = "Assets/_Game/Scenes/Levels/Chapter1-2_Arena.unity";
+        public const string ArenaLoadFailedTitle = "경기장을 불러오지 못했습니다";
+        public const string ArenaLoadFailedBody = "진행 상황은 그대로 유지됩니다.";
+        public const string ArenaLoadFailedPrompt = "Enter로 다시 시도";
         public const string CombatTutorialText = "좌클릭: 공격 (최대 3연속)\nR: 회피";
         public const string RewardNotice = "하트 물약 5개를 획득하였습니다.";
         /// <summary>첫 물약 획득 뒤 사용 안내. 화면에는 키캡 그림 두 줄로 보인다(<c>HintKeycaps</c>).</summary>
@@ -88,6 +88,8 @@ namespace AlicesLastHope.Forest
         [Tooltip("개발 도구: 경기장 입구 직전 위치.")]
         [SerializeField] Transform finaleApproach;
         [SerializeField] string newGameScenePath = MeadowScenePath;
+        [Tooltip("경기장 입구 연출 뒤 불러올 씬(Step 19-2).")]
+        [SerializeField] string arenaScenePath = ArenaScenePath;
 
         [Header("연출 수치 [임시]")]
         [SerializeField, Min(0f)] float arrivalHoldSeconds = 0.6f;
@@ -140,13 +142,12 @@ namespace AlicesLastHope.Forest
         public Vector3 StartPosition { get; private set; }
         public string StartCheckpoint { get; private set; }
         public bool HoldsArrivalOwnership => holdsGate || holdsSuspend || holdsEnemies || holdsDamage;
-        public bool WaitingForNewGame { get; private set; }
+        /// <summary>경기장 불러오기가 두 번 실패해 Enter를 기다리는지.</summary>
+        public bool WaitingForArenaRetry { get; private set; }
         public string LastGameplayLine { get; private set; }
         public int GameplayLineCount { get; private set; }
         /// <summary>복원하지 못한 세션 아이템 식별자(카탈로그에 없음, 진단).</summary>
         public List<string> UnresolvedItems { get; } = new();
-        /// <summary>테스트: 완료 화면의 Enter 대신 이 값을 쓴다.</summary>
-        internal Func<bool> NewGamePressedForTests { get; set; }
         public float ArrivalHoldSeconds { get => arrivalHoldSeconds; set => arrivalHoldSeconds = Mathf.Max(0f, value); }
         public float TutorialSeconds { get => tutorialSeconds; set => tutorialSeconds = Mathf.Max(0f, value); }
 
@@ -354,7 +355,7 @@ namespace AlicesLastHope.Forest
 
         /// <summary>개발 도구: 앨리스에게 실제 피해를 준다(물약 검수용).</summary>
         public DamageResult DevDamagePlayer(int amount) =>
-            health != null ? health.TryApplyDamage(new DamageInfo(amount, gameObject, health.transform.position, -1, 0f)) : DamageResult.IgnoredInvulnerable;
+            health != null ? health.TryApplyDamage(new DamageInfo(amount, gameObject, health.transform.position, AttackIds.Next(), 0f)) : DamageResult.IgnoredInvulnerable;
 
         public bool DevSpawnChrono() => chronoDrops != null && ArrivalFinished && chronoDrops.SpawnDev() != null;
 
@@ -392,9 +393,9 @@ namespace AlicesLastHope.Forest
             lastZoneFrame = Time.frameCount;
             if (!ZonesAllowed) return;
             Vector3 probe = player.transform.position + Vector3.up * 0.5f;
-            if (Progress.CanFinish && Time.unscaledTime >= finaleRetryAt && Inside(finaleZone, probe))
+            if ((Progress.CanFinish || Progress.Completed) && Time.unscaledTime >= finaleRetryAt && Inside(finaleZone, probe))
             {
-                if (!TryRun(BuildFinaleScript())) finaleRetryAt = Time.unscaledTime + finaleRetrySeconds;
+                if (!TryRun(Progress.Completed ? BuildArenaLoadScript() : BuildFinaleScript())) finaleRetryAt = Time.unscaledTime + finaleRetrySeconds;
                 return;
             }
             foreach (var e in encounters)
@@ -503,7 +504,7 @@ namespace AlicesLastHope.Forest
         {
             Progress.MarkCompleted();
             SyncObjective();
-            // 남은 적은 멈춘 채 둔다(완료 화면 뒤 새 게임으로 씬이 바뀐다).
+            // 남은 적은 멈춘 채 둔다(곧 경기장으로 씬이 바뀐다).
             foreach (var e in encounters) if (e != null && e.IsActive) foreach (var d in e.Enemies) if (d != null) d.gameObject.SetActive(false);
         }
 
@@ -549,70 +550,65 @@ namespace AlicesLastHope.Forest
             return s;
         }
 
-        /// <summary>경기장 입구(D12): 암전 → 입구 대사 → 마력숲 완료 확정 → 완료 화면 → Enter → 초원 새 게임.</summary>
+        /// <summary>경기장 입구(D12, Step 19-2): 암전 → 입구 대사 → 마력숲 완료 확정 → 암전 그대로 경기장 불러오기.</summary>
         CutsceneScript BuildFinaleScript()
         {
             var s = new CutsceneScript("C1-MF-FINALE");
             s.Add(CutsceneStep.FadeOut(finaleFadeSeconds));
             s.Add(CutsceneStep.Dialogue(dialogues.finale));
             s.Add(CutsceneStep.Commit("forest completed", CommitForestCompleted));
-            s.Add(CutsceneStep.Custom("completion screen", CompletionScreen));
-            s.Finished = r =>
-            {
-                // 확정 전 실패: 구역 안에 그대로 있어도 바로 다시 돌지 않게 대기 시간을 둔다.
-                if (r == CutsceneResult.FailedBeforeCommit)
-                {
-                    finaleFailures++;
-                    finaleRetryAt = Time.unscaledTime + finaleRetrySeconds * Mathf.Min(finaleFailures, 5);
-                }
-            };
-            s.AfterCommitFailure = () =>
-            {
-                CommitForestCompleted();
-                if (completion != null) completion.HideCompletion();
-                // 완료가 확정된 숲에는 더 할 일이 없으므로 막다른 상태로 두지 않고 초원 새 게임을 요청한다.
-                if (director != null && !director.IsRestarting && !director.IsLoadRequested && !director.RequestNewGame(newGameScenePath))
-                    Debug.LogError("[ForestFlow] finale failed after commit and the new game fallback was refused: " + director.LastRestartError, this);
-            };
+            s.Add(CutsceneStep.Custom("arena load", LoadArena));
+            s.Finished = OnFinaleFinished;
+            s.AfterCommitFailure = CommitForestCompleted; // 숲 기록은 유지하고, 입구 구역에서 대사 없이 불러오기만 다시 한다
             return s;
         }
 
-        /// <summary>프로토타입 완료 화면(D9): Enter로 초원 새 게임을 요청한다. 요청이 거절·실패하면 완료 화면에서 다시 기다린다.</summary>
-        IEnumerator CompletionScreen(CutsceneContext ctx)
+        /// <summary>완료가 확정됐는데 경기장으로 넘어가지 못하고 숲에 남은 경우: 입구 구역에서 불러오기만 다시 한다.</summary>
+        CutsceneScript BuildArenaLoadScript()
         {
-            if (completion != null) completion.ShowCompletion(CompletionTitle, CompletionBody, CompletionPrompt);
-            ctx.RegisterUndo(() => { if (completion != null) completion.HideCompletion(); WaitingForNewGame = false; });
-            WaitingForNewGame = true;
+            var s = new CutsceneScript("C1-MF-ARENA-LOAD");
+            s.Add(CutsceneStep.FadeOut(finaleFadeSeconds));
+            s.Add(CutsceneStep.Custom("arena load", LoadArena));
+            s.Finished = OnFinaleFinished;
+            return s;
+        }
+
+        /// <summary>실패 뒤 구역 안에 그대로 있어도 바로 다시 돌지 않게 대기 시간을 둔다.</summary>
+        void OnFinaleFinished(CutsceneResult r)
+        {
+            if (r == CutsceneResult.Completed) return;
+            finaleFailures++;
+            finaleRetryAt = Time.unscaledTime + finaleRetrySeconds * Mathf.Min(finaleFailures, 5);
+        }
+
+        /// <summary>
+        /// 경기장을 세션 그대로 불러온다. 실패하면 한 번 자동으로 다시 시도하고, 그래도 안 되면 검은 화면에서 Enter를 기다린다.
+        /// 진행을 지우거나 새 게임으로 보내지 않는다. 중복 요청은 디렉터가 거절한다.
+        /// </summary>
+        IEnumerator LoadArena(CutsceneContext ctx)
+        {
+            ctx.RegisterUndo(() => { if (completion != null) completion.HideCompletion(); WaitingForArenaRetry = false; });
             var guard = new JumpReleaseGuard();
-            guard.Arm(); // 마지막 대사를 넘긴 키가 남아 있어도 바로 쓰지 않는다
             while (true)
             {
-                while (!EnterPressed(ref guard)) yield return null;
-                if (director == null) { ctx.Fail("new game load: director destroyed"); yield break; }
+                if (director == null) { ctx.Fail("arena load: director destroyed"); yield break; }
                 ctx.ExpectsStageLeave = true;
-                if (director.RequestNewGame(newGameScenePath))
-                {
-                    if (completion != null) completion.ShowLoading();
+                if (director.RequestLoad(arenaScenePath))
                     while (director != null && (director.IsRestarting || director.IsLoadRequested)) yield return null;
-                }
                 ctx.ExpectsStageLeave = false;
-                NewGameRetryCount++;
-                Debug.LogWarning("[ForestFlow] new game load did not start or failed (" + (director != null ? director.LastRestartError : "director destroyed") + "). Waiting for Enter to retry.", this);
-                if (completion != null) completion.ShowCompletion(CompletionTitle, CompletionBody, CompletionPrompt);
-                guard.Arm();
+                ArenaLoadFailures++;
+                Debug.LogWarning($"[ForestFlow] arena load failed ({ArenaLoadFailures}): " + (director != null ? director.LastRestartError : "director destroyed"), this);
+                if (ArenaLoadFailures == 1) { yield return null; continue; }
+                if (completion != null) completion.ShowCompletion(ArenaLoadFailedTitle, ArenaLoadFailedBody, ArenaLoadFailedPrompt);
+                WaitingForArenaRetry = true;
+                guard.Arm(); // 대사를 넘기던 키가 남아 있어도 바로 쓰지 않는다
+                while (!StageCompletionView.EnterPressed(ref guard)) yield return null;
+                WaitingForArenaRetry = false;
+                if (completion != null) completion.ShowLoading();
             }
         }
 
-        bool EnterPressed(ref JumpReleaseGuard guard)
-        {
-            if (NewGamePressedForTests != null) return NewGamePressedForTests();
-            var k = Keyboard.current;
-            bool held = k != null && (k.enterKey.isPressed || k.numpadEnterKey.isPressed);
-            bool down = k != null && (k.enterKey.wasPressedThisFrame || k.numpadEnterKey.wasPressedThisFrame);
-            return guard.Filter(held, down);
-        }
-
-        public int NewGameRetryCount { get; private set; }
+        public int ArenaLoadFailures { get; private set; }
 
         // ------------------------------------------------------------------ 글자 미리 만들기(DD-084 ⑤와 같은 방식)
 
@@ -622,7 +618,7 @@ namespace AlicesLastHope.Forest
             if (hud == null || hud.FontSet == null) return;
             var texts = new List<string>
             {
-                CompletionTitle, CompletionBody, CompletionPrompt, CombatTutorialText, RewardNotice, NpcPrompt, PotionHintText, ChronoNoticeFormat, ChronoDrop.Prompt,
+                ArenaLoadFailedTitle, ArenaLoadFailedBody, ArenaLoadFailedPrompt, CombatTutorialText, RewardNotice, NpcPrompt, PotionHintText, ChronoNoticeFormat, ChronoDrop.Prompt,
                 StageCompletionView.LoadingText, StageLoadingIndicator.Text,
                 "HP 0123456789/", Chapter0ObjectiveTexts.RecallHint,
             };

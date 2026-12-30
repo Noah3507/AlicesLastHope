@@ -20,6 +20,9 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/_Game/Scenes/Levels/Chapter1-1_MagicForest.unity
     guid: 27ebaae09cba9b044a02dd42461aec68
+  - enabled: 1
+    path: Assets/_Game/Scenes/Levels/Chapter1-2_Arena.unity
+    guid: bb370ef28c0fa2349a19328f7157a9b0
   m_configObjects:
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}
   m_UseUCBPForAssetBundles: 0
