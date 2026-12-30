@@ -212,10 +212,10 @@ namespace AlicesLastHope.Tests.PlayMode
             Assert.That(hpHud.TrailRatio, Is.EqualTo(hpHud.FillRatio).Within(0.01f), "no trail carried over from the hidden time");
         }
 
-        // ------------------------------------------------------------------ 경기장 입구 → 완료 → 새 게임
+        // ------------------------------------------------------------------ 경기장 입구 → 대사 → 경기장(Step 19-2: 완료 화면은 경기장으로 옮김)
 
         [UnityTest]
-        public IEnumerator Finale_Trigger_Dialogue_CompletionScreen_Enter_NewGame_NoSessionLeak()
+        public IEnumerator Finale_Trigger_Dialogue_LoadFailure_KeepsProgress_RetryLoadsArena()
         {
             GameSessionState.MarkForestArrivalSeen();
             GameSessionState.MarkForestNpcMet();
@@ -230,25 +230,31 @@ namespace AlicesLastHope.Tests.PlayMode
             yield return WaitUntil(() => runner.IsPlaying && runner.CurrentMode == DialoguePlayMode.Cutscene, 10f, "finale cutscene dialogue");
             yield return Frames(2);
             Assert.That(hpHud.Visible, Is.False, "HP HUD hidden in the finale cutscene (DD-066)");
-            yield return WaitUntil(() => flow.WaitingForNewGame && flow.Completion.CompletionVisible, 120f, "completion screen");
+            // 불러오기 실패: 자동 재시도 1회 → 검은 화면에서 안내, 진행·보유품 유지, 새 게임으로 가지 않음
+            int attempts = 0;
+            director.SceneLoaderForTests = _ => { attempts++; return null; };
+            GameSessionState.Inventory.AddChrono(40);
+            int serial = GameSessionState.SessionSerial;
+            LogAssert.Expect(LogType.Error, new System.Text.RegularExpressions.Regex("Restart failed"));
+            LogAssert.Expect(LogType.Error, new System.Text.RegularExpressions.Regex("Restart failed"));
+            yield return WaitUntil(() => flow.WaitingForArenaRetry, 120f, "retry screen");
+            Assert.That(attempts, Is.EqualTo(2), "one automatic retry");
             Assert.That(Count(flow.Dialogues.finale), Is.EqualTo(1));
-            Assert.That(GameSessionState.ForestCompleted, Is.True);
-            Assert.That(flow.Completion.TitleLabel.text, Is.EqualTo(ForestFlow.CompletionTitle));
-            Assert.That(flow.Completion.BodyLabel.text, Is.EqualTo(ForestFlow.CompletionBody));
-            Assert.That(flow.Completion.PromptLabel.text, Is.EqualTo(ForestFlow.CompletionPrompt));
+            Assert.That(flow.Completion.CompletionVisible, Is.True);
+            Assert.That(flow.Completion.TitleLabel.text, Is.EqualTo(ForestFlow.ArenaLoadFailedTitle));
+            Assert.That(flow.Completion.PromptLabel.text, Is.EqualTo("Enter로 다시 시도"));
+            Assert.That(hud.ScreenFader.Alpha, Is.EqualTo(1f).Within(0.001f), "still black behind the message");
+            Assert.That(GameSessionState.ForestCompleted && GameSessionState.CombatUnlocked && GameSessionState.HasCarriedInventory, Is.True);
+            Assert.That((GameSessionState.SessionSerial, GameSessionState.Inventory.Chrono), Is.EqualTo((serial, 40)), "progress kept");
             Assert.That(director.Progress.CurrentObjectiveId, Is.EqualTo(Chapter0ObjectiveIds.None));
+            director.SceneLoaderForTests = null;
             yield return Frames(10);
             yield return Tap(Key.Enter);
-            yield return WaitUntil(() => meadowLoads > 0, 120f, "meadow new game");
-            Assert.That(GameSessionState.OpeningSeen || GameSessionState.CombatUnlocked || GameSessionState.ForestCompleted || GameSessionState.ForestNpcMet
-                        || GameSessionState.GiantRoomCompleted || GameSessionState.HasCarriedInventory, Is.False, "fresh session in the meadow (D12)");
-            Assert.That(GameSessionState.CarriedItemIds, Is.Empty);
-            Assert.That(GameSessionState.HeartPotionCount, Is.Zero);
+            yield return WaitUntil(() => arenaLoads > 0, 120f, "arena load");
+            Assert.That(meadowLoads, Is.Zero, "no new game");
             yield return Frames(5);
             Assert.That(EnemyActivity.IsSuspended, Is.False);
-            var meadowHealth = UnityEngine.Object.FindAnyObjectByType<PlayerHealth>();
-            Assert.That(meadowHealth == null || !meadowHealth.IsDamageSuppressed, Is.True, "no damage suppression leaks into the meadow");
-            Assert.That(CombatScenePolicy.CombatAllowedNow, Is.False, "combat locked again in the meadow");
+            Assert.That((GameSessionState.SessionSerial, GameSessionState.Inventory.Chrono), Is.EqualTo((serial, 40)));
         }
 
         // ------------------------------------------------------------------ 연출 실행기 보호(Q-118) 실패·중단·중첩 경로

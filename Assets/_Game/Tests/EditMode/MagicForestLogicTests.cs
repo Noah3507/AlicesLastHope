@@ -104,6 +104,7 @@ namespace AlicesLastHope.Tests.EditMode
             GameSessionState.SetForestCheckpoint("mf.enc3");
             GameSessionState.MarkEncounterCleared("mf.enc1");
             GameSessionState.MarkForestCompleted();
+            GameSessionState.MarkArenaEntered();
             GameSessionState.MarkGiantRoomCompleted();
 
             GameSessionState.StartNewGame();
@@ -111,7 +112,7 @@ namespace AlicesLastHope.Tests.EditMode
             Assert.That(GameSessionState.CarriedItemIds, Is.Empty);
             Assert.That(GameSessionState.InventoryUnlocked || GameSessionState.HasCarriedInventory, Is.False);
             Assert.That(GameSessionState.CombatUnlocked || GameSessionState.ForestArrivalSeen || GameSessionState.ForestNpcMet
-                        || GameSessionState.CombatTutorialShown || GameSessionState.ForestRewardClaimed || GameSessionState.ForestCompleted
+                        || GameSessionState.CombatTutorialShown || GameSessionState.ForestRewardClaimed || GameSessionState.ForestCompleted || GameSessionState.ArenaEntered
                         || GameSessionState.GiantRoomCompleted, Is.False, "no forest/combat state leaks into the meadow (D12)");
             Assert.That(GameSessionState.ForestCheckpoint, Is.Empty);
             Assert.That(GameSessionState.ForestClearedEncounters, Is.Empty);
