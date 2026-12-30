@@ -48,8 +48,8 @@ namespace AlicesLastHope.Tests
                 var renderers = instance.GetComponentsInChildren<SkinnedMeshRenderer>(true);
                 Assert.That(renderers.Length, Is.EqualTo(18), "18 meshes");
                 int tris = renderers.Sum(r => r.sharedMesh.triangles.Length / 3);
-                Assert.That(tris, Is.InRange(105000, 120000), "about 112k triangles");
-                Assert.That(renderers.All(r => r.bones.Length == 76 && r.rootBone.name == "hips"));
+                Assert.That(tris, Is.InRange(170000, 176000), "about 173k triangles (2026-12-24 model)");
+                Assert.That(renderers.All(r => r.bones.Length == 146 && r.rootBone.name == "hips"));
                 Assert.That(instance.transform.Find(WeaponPath), Is.Not.Null, "weapon bone path");
                 float minY = float.MaxValue, maxY = float.MinValue;
                 foreach (var r in renderers.Where(r => r.name != AliceCharacterImport.WeaponRendererName))
@@ -96,6 +96,74 @@ namespace AlicesLastHope.Tests
                 }
             }
             finally { Object.DestroyImmediate(model); }
+        }
+
+        // Step 17에서 가져오기만 한 클립: 파일, 프레임(60fps), 반복
+        static readonly (string clip, int frames, bool loop)[] Reserved =
+        {
+            ("ALC_Parry_Start", 36, false), ("ALC_Parry_Success", 26, false),
+            ("ALC_LockOn_Walk_B", 60, true), ("ALC_LockOn_Walk_L", 60, true), ("ALC_LockOn_Walk_R", 60, true),
+            ("ALC_CS_CupHop", 80, false), ("ALC_CS_CupRow", 96, false), ("ALC_CS_CushionFall", 48, false), ("ALC_CS_CushionLand", 50, false),
+            ("ALC_CS_CushionLie", 40, false), ("ALC_CS_Drink", 96, false), ("ALC_CS_HoleLook", 160, false), ("ALC_CS_HolePeek", 130, false),
+            ("ALC_CS_HoleSlip", 60, false), ("ALC_CS_Lie", 240, false), ("ALC_CS_LieLookRight", 240, false), ("ALC_CS_LookAround", 180, false),
+            ("ALC_CS_RubEyes", 90, false), ("ALC_CS_SitIdle", 240, false), ("ALC_CS_SitReach", 70, false), ("ALC_CS_SitUp", 100, false),
+        };
+
+        [Test]
+        public void ReservedClips_FitTheModel_ButAreNotUsedByTheGame()
+        {
+            var avatar = AliceCharacterImport.LoadAvatar();
+            var model = (GameObject)Object.Instantiate(AssetDatabase.LoadAssetAtPath<GameObject>(AliceCharacterImport.ModelPath));
+            try
+            {
+                Assert.That(Reserved.Select(r => r.clip), Is.EquivalentTo(AliceCharacterImport.ReservedClips.Concat(AliceCharacterImport.CutsceneClips)));
+                foreach (var (name, frames, loop) in Reserved)
+                {
+                    var mi = (ModelImporter)AssetImporter.GetAtPath(AliceCharacterImport.AnimationPath(name));
+                    Assert.That(mi, Is.Not.Null, name);
+                    Assert.That(mi.sourceAvatar, Is.EqualTo(avatar), name);
+                    Assert.That(mi.preserveHierarchy, Is.True, name);
+                    var clip = AliceCharacterImport.LoadClip(name);
+                    Assert.That(clip.length * 60f, Is.EqualTo(frames).Within(0.01f), name + " frames");
+                    Assert.That(AnimationUtility.GetAnimationClipSettings(clip).loopTime, Is.EqualTo(loop), name + " loop");
+                    Assert.That(AnimationUtility.GetCurveBindings(clip).All(b => AnimationUtility.GetAnimatedObject(model, b) != null), name + ": every curve resolves on the model");
+                }
+            }
+            finally { Object.DestroyImmediate(model); }
+            var used = AssetDatabase.GetDependencies(new[] { ControllerPath, PlayerPrototypeBuilder.PlayerPrefabPath }, true);
+            Assert.That(used.Where(p => p.StartsWith(AliceCharacterImport.CutsceneFolder) || p.StartsWith(AliceCharacterImport.HairFolder)), Is.Empty);
+            Assert.That(AliceCharacterImport.ReservedClips.Select(AliceCharacterImport.AnimationPath).Intersect(used), Is.Empty, "parry and lock-on walk stay unconnected");
+        }
+
+        [Test]
+        public void HairStages_ShareTheAvatar_AndTheProjectHairMaterial()
+        {
+            var hair = AssetDatabase.LoadAssetAtPath<Material>(AliceCharacterImport.MaterialFolder + "/M_Hair.mat");
+            for (int stage = 1; stage <= AliceCharacterImport.HairStageCount; stage++)
+            {
+                string path = AliceCharacterImport.HairPath(stage);
+                var mi = (ModelImporter)AssetImporter.GetAtPath(path);
+                Assert.That(mi, Is.Not.Null, path);
+                Assert.That(mi.sourceAvatar, Is.EqualTo(AliceCharacterImport.LoadAvatar()), path);
+                Assert.That(mi.importAnimation, Is.False, path);
+                var renderers = AssetDatabase.LoadAssetAtPath<GameObject>(path).GetComponentsInChildren<Renderer>(true);
+                Assert.That(renderers, Is.Not.Empty, path);
+                Assert.That(renderers.SelectMany(r => r.sharedMaterials), Is.All.EqualTo(hair), path);
+            }
+        }
+
+        [Test]
+        public void Model_UsesTheExistingMaterials_EvenWhenTheFbxNamesHaveASuffix()
+        {
+            Assert.That(AliceCharacterImport.MaterialName("M_Neck.001"), Is.EqualTo("M_Neck"));
+            Assert.That(AliceCharacterImport.MaterialName("M_Neck"), Is.EqualTo("M_Neck"));
+            var model = AssetDatabase.LoadAssetAtPath<GameObject>(AliceCharacterImport.ModelPath);
+            foreach (var m in model.GetComponentsInChildren<Renderer>(true).SelectMany(r => r.sharedMaterials))
+            {
+                Assert.That(m, Is.Not.Null);
+                Assert.That(Path.GetDirectoryName(AssetDatabase.GetAssetPath(m)).Replace('\\', '/'), Is.EqualTo(AliceCharacterImport.MaterialFolder), m.name);
+            }
+            Assert.That(Directory.GetFiles(AliceCharacterImport.MaterialFolder, "*.0*.mat"), Is.Empty, "no duplicate material is created for a suffixed name");
         }
 
         [Test]
@@ -291,15 +359,15 @@ namespace AlicesLastHope.Tests
             // 점프 배속 = 공중 구간 프레임 ÷ 60 ÷ Player 프리팹이 실제로 쓰는 튜닝의 체공 시간(조작감 튜닝 후 Apply를 다시 해야 맞는다)
             var prefabTuning = AssetDatabase.LoadAssetAtPath<GameObject>(PlayerPrefabPath).GetComponent<PlayerController>().Tuning;
             Assert.That(S("JumpStart").speed, Is.EqualTo(30f / 60f / prefabTuning.jumpAirTime).Within(1e-3f), "jump speed matches the prefab tuning air time");
-            Assert.That(S("JumpRun").speed, Is.EqualTo(38f / 60f / prefabTuning.jumpAirTime).Within(1e-3f), "jump run speed matches the prefab tuning air time");
+            Assert.That(S("JumpRun").speed, Is.EqualTo(36f / 60f / prefabTuning.jumpAirTime).Within(1e-3f), "jump run speed matches the prefab tuning air time");
             Assert.That(S("JumpStart").speed, Is.EqualTo(0.714f).Within(0.01f));
             Assert.That(S("JumpRun").motion, Is.EqualTo(AliceCharacterImport.LoadInPlaceJump("ALC_Jump_Run")));
-            Assert.That(S("JumpRun").speed, Is.EqualTo(0.905f).Within(0.01f));
+            Assert.That(S("JumpRun").speed, Is.EqualTo(0.857f).Within(0.01f));
             Assert.That(S("Airborne").motion.name, Is.EqualTo("ALC_Fall"));
             Assert.That(S("Land").motion.name, Is.EqualTo("ALC_Land"));
             var any = sm.anyStateTransitions;
             Assert.That(any.Single(t => t.destinationState.name == "JumpStart").offset, Is.EqualTo(41f / 106f).Within(1e-3f), "starts at takeoff frame 41");
-            Assert.That(any.Single(t => t.destinationState.name == "JumpRun").offset, Is.EqualTo(8f / 73f).Within(1e-3f), "starts at takeoff frame 8");
+            Assert.That(any.Single(t => t.destinationState.name == "JumpRun").offset, Is.EqualTo(10f / 73f).Within(1e-3f), "starts at takeoff frame 10");
 
             var used = ac.animationClips.Select(c => c.name).Distinct().OrderBy(n => n).ToArray();
             var expectedClips = AliceCharacterImport.LocomotionClips.Select(n => n == "ALC_Jump" || n == "ALC_Jump_Run" ? n + "_InPlace" : n == "ALC_Walk_F" ? n + "_Graceful" : n)
@@ -345,13 +413,34 @@ namespace AlicesLastHope.Tests
             Assert.That(AssetDatabase.GetAssetPath(src), Does.EndWith(".fbx"), "source clip still comes from the untouched FBX");
             Assert.That(stride.length, Is.EqualTo(src.length).Within(1e-3f));
             Assert.That(AnimationUtility.GetAnimationClipSettings(stride).loopTime, Is.True);
-            Assert.That(PlayerMotionAnalysis.MeasureGait(stride).speed / PlayerMotionAnalysis.MeasureGait(src).speed, Is.InRange(1.2f, 1.45f));
+            // 보폭 = 발목이 앞뒤로 오가는 거리. Step 17 원본은 앞꿈치로 버티는 구간이 길어 디딘 동안의 평균 속도가 보폭만큼 늘지 않으므로 보폭을 직접 잰다.
+            float stepRatio = StepLength(stride) / StepLength(src), speedRatio = PlayerMotionAnalysis.MeasureGait(stride).speed / PlayerMotionAnalysis.MeasureGait(src).speed;
+            TestContext.WriteLine($"step length x{stepRatio:F3}, planted foot speed x{speedRatio:F3}");
+            Assert.That(stepRatio, Is.InRange(1.2f, 1.45f));
+            Assert.That(speedRatio, Is.GreaterThan(1.05f));
             Assert.That(PlayerMotionAnalysis.PoseGap(stride, 0f, stride, stride.length).meters, Is.LessThan(0.01f), "loop start and end meet");
             var a = PlayerMotionAnalysis.MeasureHips(src);
             var b = PlayerMotionAnalysis.MeasureHips(stride);
             TestContext.WriteLine($"hips source {a} stride {b}");
             Assert.That(b.step, Is.LessThan(a.step + 0.002f), "hips do not jerk between frames");
             Assert.That(a.low - b.low, Is.LessThan(0.03f), "hips stay close to the source height");
+        }
+
+        static float StepLength(AnimationClip clip)
+        {
+            var model = (GameObject)Object.Instantiate(AssetDatabase.LoadAssetAtPath<GameObject>(AliceCharacterImport.ModelPath));
+            try
+            {
+                var foot = model.transform.Find("Alice/hips/thigh.L/shin.L/foot.L");
+                float min = float.MaxValue, max = float.MinValue;
+                for (int f = 0; f <= Mathf.RoundToInt(clip.length * 60f); f++)
+                {
+                    clip.SampleAnimation(model, f / 60f);
+                    min = Mathf.Min(min, foot.position.z); max = Mathf.Max(max, foot.position.z);
+                }
+                return max - min;
+            }
+            finally { Object.DestroyImmediate(model); }
         }
 
         [Test]

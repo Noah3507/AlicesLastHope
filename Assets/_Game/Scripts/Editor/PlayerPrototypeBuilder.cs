@@ -334,14 +334,14 @@ namespace AlicesLastHope.Editor
 
         // 앨리스 클립 원래 이동 속도 m/s(적용 명세 3장 권장 이동 속도, 원본 1.65m 기준). 클립 자체는 제자리다.
         const float WalkClipSpeed = 1.2f;
-        const float RunClipSpeed = 2.8f;
+        const float RunClipSpeed = 2.8f; // 이전(Step 15까지) 이동 표시의 배속 기준으로만 쓴다. 현재 원본(2026-12-24)의 디딘 발 실측은 약 3.0이다.
         /// <summary>달리기 재생 배속(Step 16-1, 사용자 최종 선택: 원본 Run_F x1.0). 6m/s에서 발이 미끄러지는 것을 알고 자세의 자연스러움을 택했다. 수치만을 이유로 바꾸지 않는다.</summary>
         public const float RunPlayback = 1f;
         /// <summary>게임 걷기 클립을 1배속으로 재생할 이동 속도 m/s(디딘 발 실측은 1.52).</summary>
         const float GracefulWalkUnitSpeed = 1.6f;
         /// <summary>스틱을 조금만 기울였을 때를 위한 느린 걷기 지점 m/s. 이보다 느리면 Idle과 섞는다.</summary>
         const float SlowWalkSpeed = 1.2f;
-        /// <summary>달리기 클립의 발 순서를 걷기와 맞추는 시작 위치(주기 비율). 왼발이 바닥에 평평하게 닿는 때가 걷기 약 0.25, 달리기 약 0.53이다.</summary>
+        /// <summary>달리기 클립의 발 순서를 걷기와 맞추는 시작 위치(주기 비율). Step 17 원본에서도 자세가 가장 잘 맞는 위치가 거의 같아(0.24→0.23) 승인된 값을 유지한다.</summary>
         public const float RunCycleOffset = 0.28f;
         // Step 15까지의 이동 표시(비교용): 걷기 3.5m/s에 Run_F, 달리기 배속 상한 1.6.
         const float PreviousWalkSpeed = 3.5f, PreviousRunPlaybackCap = 1.6f;
@@ -349,7 +349,8 @@ namespace AlicesLastHope.Editor
         public const float JumpRunMinSpeed = 1.0f;
         // 점프 클립 프레임(적용 명세 5장, 60fps): 발이 떨어짐 → 꼭대기 → 착지. 공중 구간을 물리 체공 시간에 맞춰 재생한다.
         const float JumpTakeoffFrame = 41f, JumpLandFrame = 71f, JumpFrames = 106f, JumpToFallFrame = 64f;
-        const float JumpRunTakeoffFrame = 8f, JumpRunLandFrame = 46f, JumpRunFrames = 73f, JumpRunToFallFrame = 40f;
+        // 달리며 점프는 Step 17 원본에서 발이 떨어지는 프레임이 8에서 10으로 바뀌었다(실측과 적용 명세 일치). 착지 46은 그대로다.
+        const float JumpRunTakeoffFrame = 10f, JumpRunLandFrame = 46f, JumpRunFrames = 73f, JumpRunToFallFrame = 40f;
         /// <summary>착지 표현 시간 초(요청서 11.6 권장 0.3~0.45초): 이 시간 뒤 0.15초 동안 Locomotion으로 섞는다. 이동 입력이 있으면 바로 넘어간다.</summary>
         public const float LandHoldSeconds = 0.3f;
         /// <summary>걸어서 떨어질 때 떨어지기 자세로 바꾸는 수직 속도 m/s(지상은 0). 자유 낙하 약 0.09초 뒤. 순간 이동·작은 단차의 짧은 공중을 무시한다.</summary>

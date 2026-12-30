@@ -19,7 +19,10 @@ namespace AlicesLastHope.Editor
         public const string TextureFolder = Root + "/Textures";
         public const string MaterialFolder = Root + "/Materials";
 
-        public static string AnimationPath(string clip) => $"{AnimationFolder}/Alice@{clip}.fbx";
+        public const string CutsceneFolder = AnimationFolder + "/Cutscene";
+        public const string HairFolder = Root + "/Hair";
+
+        public static string AnimationPath(string clip) => $"{(clip.StartsWith("ALC_CS_") ? CutsceneFolder : AnimationFolder)}/Alice@{clip}.fbx";
 
         /// <summary>기본 이동 7종(Step 8에서 Animator에 연결).</summary>
         public static readonly string[] LocomotionClips = { "ALC_Idle", "ALC_Walk_F", "ALC_Run_F", "ALC_Jump", "ALC_Jump_Run", "ALC_Fall", "ALC_Land" };
@@ -30,14 +33,31 @@ namespace AlicesLastHope.Editor
             "ALC_Dodge_F", "ALC_Dodge_B", "ALC_Dodge_L", "ALC_Dodge_R", "ALC_Dodge_FL", "ALC_Dodge_FR", "ALC_Dodge_BL", "ALC_Dodge_BR",
             "ALC_Hit_F", "ALC_Death", "ALC_Item_Heal",
         };
-        static readonly HashSet<string> LoopClips = new HashSet<string> { "ALC_Idle", "ALC_Walk_F", "ALC_Run_F", "ALC_Fall" };
+        /// <summary>가져오기만 하고 게임에 연결하지 않은 클립(Step 17): 패링 2종, 락온 걷기 3종. 기능을 만들 때 연결한다.</summary>
+        public static readonly string[] ReservedClips = { "ALC_Parry_Start", "ALC_Parry_Success", "ALC_LockOn_Walk_B", "ALC_LockOn_Walk_L", "ALC_LockOn_Walk_R" };
+        /// <summary>가져오기만 한 컷씬 클립 16종(Step 17). 반복 여부는 명세에 없어 끈 채로 두고 컷씬 통합 때 정한다.</summary>
+        public static readonly string[] CutsceneClips =
+        {
+            "ALC_CS_CupHop", "ALC_CS_CupRow", "ALC_CS_CushionFall", "ALC_CS_CushionLand", "ALC_CS_CushionLie", "ALC_CS_Drink", "ALC_CS_HoleLook", "ALC_CS_HolePeek",
+            "ALC_CS_HoleSlip", "ALC_CS_Lie", "ALC_CS_LieLookRight", "ALC_CS_LookAround", "ALC_CS_RubEyes", "ALC_CS_SitIdle", "ALC_CS_SitReach", "ALC_CS_SitUp",
+        };
+        /// <summary>머리카락 길이 단계 수(Step 17, 가져오기만). 1단계는 모델에 붙어 있는 머리와 같은 모양이다.</summary>
+        public const int HairStageCount = 10;
+        public static string HairPath(int stage) => $"{HairFolder}/Alice_Hair_{stage:00}.fbx";
+        static readonly HashSet<string> LoopClips = new HashSet<string>
+        {
+            "ALC_Idle", "ALC_Walk_F", "ALC_Run_F", "ALC_Fall", "ALC_LockOn_Walk_B", "ALC_LockOn_Walk_L", "ALC_LockOn_Walk_R",
+        };
 
         /// <summary>모델 안의 무기(티스푼) 렌더러 이름. 신장 계산에서 빼고 표시는 PlayerWeaponVisual이 정한다.</summary>
         public const string WeaponRendererName = "Teaspoon";
         /// <summary>Generic 루트 모션 노드. 모델 FBX는 최상위 노드가 여럿이라 `Alice` 아래에 hips가 있다.</summary>
         public const string RootNodePath = "Alice/hips";
 
+        /// <summary>게임에서 쓰거나 파생 클립의 원본이 되는 21종.</summary>
         public static IEnumerable<string> AllClips => LocomotionClips.Concat(CombatClips);
+        /// <summary>가져온 전체 42종(사용 21 + 보관 5 + 컷씬 16).</summary>
+        public static IEnumerable<string> ImportedClips => AllClips.Concat(ReservedClips).Concat(CutsceneClips);
 
         public static AnimationClip LoadClip(string clip)
         {
@@ -71,7 +91,8 @@ namespace AlicesLastHope.Editor
             ConfigureModel(materials, log);
             var avatar = LoadAvatar();
             if (avatar == null || !avatar.isValid) { log.AppendLine("Model avatar missing or invalid"); return log.ToString(); }
-            foreach (var clip in AllClips) ConfigureClip(clip, avatar, log);
+            foreach (var clip in ImportedClips) ConfigureClip(clip, avatar, log);
+            for (int stage = 1; stage <= HairStageCount; stage++) ConfigureHair(stage, avatar, log);
             BuildInPlaceJumpClips(log);
             BuildInPlaceCombatClips(log);
             BuildStrideClip("ALC_Walk_F", WalkStrideScale, 0, StrideWalkPath, log);
@@ -101,6 +122,9 @@ namespace AlicesLastHope.Editor
             { "Teaspoon", (0.9f, 0.65f) }, { "Necklace", (0.5f, 0.5f) }, { "Hair", (0f, 0.3f) }, { "Face", (0f, 0.3f) },
         };
 
+        /// <summary>Blender가 이름이 겹칠 때 붙이는 번호(`M_Neck.001`)를 뺀 재질 이름. 다시 내보낸 FBX도 기존 재질 에셋에 연결된다.</summary>
+        public static string MaterialName(string fbxName) => System.Text.RegularExpressions.Regex.Replace(fbxName, @"\.\d{3}$", "");
+
         /// <summary>FBX 재질 이름(M_X)마다 URP Lit 재질을 만든다. 텍스처 T_X_BaseColor / T_X_Normal. 불투명(근접 반투명은 CameraProximityFade가 복사본으로 처리).</summary>
         static Dictionary<string, Material> EnsureMaterials(StringBuilder log)
         {
@@ -110,8 +134,9 @@ namespace AlicesLastHope.Editor
             var names = AssetDatabase.LoadAllAssetsAtPath(ModelPath).OfType<Material>().Select(m => m.name)
                 .Concat(mi.GetExternalObjectMap().Keys.Where(k => k.type == typeof(Material)).Select(k => k.name)).Distinct();
             var shader = Shader.Find("Universal Render Pipeline/Lit");
-            foreach (var name in names)
+            foreach (var fbxName in names)
             {
+                string name = MaterialName(fbxName);
                 string key = name.StartsWith("M_") ? name.Substring(2) : name;
                 string path = $"{MaterialFolder}/{name}.mat";
                 var mat = AssetDatabase.LoadAssetAtPath<Material>(path);
@@ -135,7 +160,7 @@ namespace AlicesLastHope.Editor
                     EditorUtility.SetDirty(mat);
                     log.AppendLine($"Material {name}: base {baseTex?.name}, normal {normalTex?.name ?? "-"}, metallic {metallic}, smoothness {smoothness}");
                 }
-                result[name] = mat;
+                result[fbxName] = mat;
             }
             return result;
         }
@@ -164,6 +189,31 @@ namespace AlicesLastHope.Editor
             }
             if (changed) mi.SaveAndReimport();
             else log.AppendLine("Model import already configured");
+        }
+
+        /// <summary>머리카락 단계 FBX: 모델 아바타를 같이 쓰고 재질은 기존 M_Hair 하나에 연결한다. 게임에는 아직 연결하지 않는다.</summary>
+        static void ConfigureHair(int stage, Avatar avatar, StringBuilder log)
+        {
+            string path = HairPath(stage);
+            var mi = (ModelImporter)AssetImporter.GetAtPath(path);
+            if (mi == null) { log.AppendLine("Missing hair " + path); return; }
+            bool changed = false;
+            if (mi.animationType != ModelImporterAnimationType.Generic) { mi.animationType = ModelImporterAnimationType.Generic; changed = true; }
+            if (!mi.preserveHierarchy) { mi.preserveHierarchy = true; changed = true; }
+            if (mi.avatarSetup != ModelImporterAvatarSetup.CopyFromOther) { mi.avatarSetup = ModelImporterAvatarSetup.CopyFromOther; changed = true; }
+            if (mi.sourceAvatar != avatar) { mi.sourceAvatar = avatar; changed = true; }
+            if (mi.importAnimation) { mi.importAnimation = false; changed = true; }
+            var map = mi.GetExternalObjectMap();
+            foreach (var fbxName in AssetDatabase.LoadAllAssetsAtPath(path).OfType<Material>().Select(m => m.name).ToArray())
+            {
+                var mat = AssetDatabase.LoadAssetAtPath<Material>($"{MaterialFolder}/{MaterialName(fbxName)}.mat");
+                var id = new AssetImporter.SourceAssetIdentifier(typeof(Material), fbxName);
+                if (mat == null) { log.AppendLine($"WARNING hair {stage}: no project material for {fbxName}"); continue; }
+                if (map.TryGetValue(id, out var existing) && existing == mat) continue;
+                mi.AddRemap(id, mat);
+                changed = true;
+            }
+            if (changed) { mi.SaveAndReimport(); log.AppendLine($"Hair stage {stage}: configured"); }
         }
 
         static void ConfigureClip(string clipName, Avatar avatar, StringBuilder log)
@@ -267,7 +317,7 @@ namespace AlicesLastHope.Editor
                 var footL = inst.transform.Find("Alice/hips/thigh.L/shin.L/foot.L");
                 var toeL = inst.transform.Find("Alice/hips/thigh.L/shin.L/foot.L/toe.L/toe.L_end");
                 if (footL != null && toeL != null) log.AppendLine($"foot.L {footL.position:F3} toe end {toeL.position:F3}");
-                foreach (var clip in AllClips)
+                foreach (var clip in ImportedClips)
                 {
                     var c = LoadClip(clip);
                     if (c == null) { log.AppendLine("clip missing " + clip); continue; }
@@ -291,7 +341,7 @@ namespace AlicesLastHope.Editor
                 ti.GetSourceTextureWidthAndHeight(out int w, out int h);
                 log.AppendLine($"texture {Path.GetFileName(path)} source {w}x{h} imported {tex.width}x{tex.height} type {ti.textureType} max {ti.maxTextureSize} alphaSrc {ti.alphaSource} hasAlpha {ti.DoesSourceTextureHaveAlpha()} format {tex.format}");
             }
-            foreach (var path in Directory.GetFiles(AnimationFolder, "*.fbx").Select(p => p.Replace('\\', '/')).OrderBy(p => p))
+            foreach (var path in Directory.GetFiles(AnimationFolder, "*.fbx", SearchOption.AllDirectories).Select(p => p.Replace('\\', '/')).OrderBy(p => p))
             {
                 var ai = (ModelImporter)AssetImporter.GetAtPath(path);
                 var clips = AssetDatabase.LoadAllAssetsAtPath(path).OfType<AnimationClip>().Where(c => !c.name.StartsWith("__preview__")).ToArray();
@@ -326,7 +376,7 @@ namespace AlicesLastHope.Editor
         public static AnimationClip LoadInPlaceJump(string clip) => AssetDatabase.LoadAssetAtPath<AnimationClip>(InPlaceJumpPath(clip));
 
         /// <summary>점프 클립 공중 구간(발이 떨어짐 → 착지, 적용 명세 5장 프레임). 이 구간에서만 클립 자체 상승을 뺀다.</summary>
-        public static readonly (string clip, int takeoff, int land)[] JumpAirWindows = { ("ALC_Jump", 41, 71), ("ALC_Jump_Run", 8, 46) };
+        public static readonly (string clip, int takeoff, int land)[] JumpAirWindows = { ("ALC_Jump", 41, 71), ("ALC_Jump_Run", 10, 46) };
         public const string HipsPath = "Alice/hips";
         // 발 바닥 높이 추정: 발끝(toe_end)과 발목 뼈 높이에서 발목~발바닥 거리(바인드 포즈 0.12m)를 뺀 값 중 낮은 쪽.
         internal const float AnkleHeight = 0.12f;
@@ -488,7 +538,7 @@ namespace AlicesLastHope.Editor
         public const string StrideRunPath = DerivedFolder + "/ALC_Run_F_Stride.anim";
         public static AnimationClip LoadStrideRun() => AssetDatabase.LoadAssetAtPath<AnimationClip>(StrideRunPath);
         /// <summary>달리기 허벅지 폭 배율. 낮은 배속에서도 6m/s를 따라가게 한다. 1.3배를 넘으면 골반이 눈에 띄게 낮아진다.</summary>
-        public const float RunStrideScale = 1.25f;
+        public const float RunStrideScale = 1.3f; // Step 17 원본에서 1.25는 보폭이 1.18배에 그쳐 비교 후보의 뜻(보폭 1.2배 이상)이 유지되도록 올렸다. 게임에는 쓰지 않는다.
         /// <summary>달리기 골반 높이 보정을 섞는 앞뒤 프레임 수. 보정하지 않으면 디딘 발이 바뀔 때 골반이 프레임당 20mm까지 튄다(원본·보정 후 7mm).</summary>
         const int RunSmoothFrames = 3;
 
