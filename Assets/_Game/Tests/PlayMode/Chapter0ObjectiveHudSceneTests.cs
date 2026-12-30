@@ -267,10 +267,14 @@ namespace AlicesLastHope.Tests.PlayMode
             Assert.That(t, Is.LessThan(f));
             Assert.That(f, Is.LessThan(dv));
 
-            // 새 Canvas·GraphicRaycaster·EventSystem 없음, Raycast Target 꺼짐
+            // 새 Canvas·GraphicRaycaster 없음, Raycast Target 꺼짐
             Assert.That(hud.GetComponentsInChildren<Canvas>(true).Length, Is.EqualTo(1), "single HUD canvas");
             Assert.That(hud.GetComponentsInChildren<GraphicRaycaster>(true), Is.Empty);
-            Assert.That(Object.FindObjectsByType<UnityEngine.EventSystems.EventSystem>(FindObjectsInactive.Include, FindObjectsSortMode.None), Is.Empty);
+            // Step 18-1: EventSystem은 정식 UI의 것 하나뿐이고, 메뉴가 닫혀 있으면 마우스를 받는 캔버스가 없다
+            Assert.That(objective.Official, Is.Not.Null);
+            var eventSystem = Object.FindObjectsByType<UnityEngine.EventSystems.EventSystem>(FindObjectsInactive.Include, FindObjectsSortMode.None).Single();
+            Assert.That(eventSystem.transform.IsChildOf(objective.Official.transform), Is.True);
+            Assert.That(Object.FindObjectsByType<GraphicRaycaster>(FindObjectsSortMode.None).Where(r => r.isActiveAndEnabled), Is.Empty);
             foreach (var g in objective.GetComponentsInChildren<Graphic>(true).Concat(tutorial.GetComponentsInChildren<Graphic>(true)))
                 Assert.That(g.raycastTarget, Is.False, g.name);
 

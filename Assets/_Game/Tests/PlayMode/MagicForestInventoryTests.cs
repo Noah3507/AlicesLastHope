@@ -24,7 +24,7 @@ namespace AlicesLastHope.Tests.PlayMode
         const string Potion = ItemIds.HealPotion;
 
         InventoryController ic;
-        QuickSlotHud quick;
+        AliceUISystem.AliceUI ui;
         PlayerCombat combat;
         static InventoryModel Session => GameSessionState.Inventory;
 
@@ -42,7 +42,7 @@ namespace AlicesLastHope.Tests.PlayMode
         void Bind()
         {
             ic = flow.InventoryController;
-            quick = InScene<QuickSlotHud>(flow.gameObject.scene);
+            ui = ic.View.Official.Ui;
             combat = player.GetComponent<PlayerCombat>();
             combat.RequireCursorLockForAttack = false;
         }
@@ -52,17 +52,26 @@ namespace AlicesLastHope.Tests.PlayMode
 
         IEnumerator Settle() => WaitUntil(() => !combat.IsActionActive && !flow.Health.IsHitInvulnerable, 10f, "hit reaction over");
 
-        IEnumerator OpenByTab()
+        IEnumerator OpenByKey()
         {
-            yield return Tap(Key.Tab);
-            Assert.That(ic.IsOpen, Is.True, "Tab opens: " + ic.InputDiag);
-            yield return WaitUntil(() => ic.View.Panel.anchoredPosition.x > InventoryView.PanelPosition.x * ic.View.FitScale - 0.01f, 5f, "open animation");
+            yield return Tap(Key.I);
+            Assert.That(ic.IsOpen && ic.View.IsVisible, Is.True, "I opens: " + ic.InputDiag);
+            Assert.That(GamePause.IsPaused && Time.timeScale == 0f, Is.True, "the open inventory pauses the game");
         }
+
+        string SlotId(int i) => ic.View.Official.Items.IdOf(ui.hotkeys[i].Item);
+        string SlotCount(int i) => ui.hotkeys[i].count.gameObject.activeSelf ? ui.hotkeys[i].count.text : string.Empty;
 
         Vector2 CenterOf(string id)
         {
-            var body = ic.View.RowOf(id).Body;
-            return RectTransformUtility.WorldToScreenPoint(null, body.TransformPoint(body.rect.center));
+            var slot = ic.View.Screen.slots.Single(s => s.Item != null && ic.View.Official.Items.IdOf(s.Item) == id);
+            return CenterOf((RectTransform)slot.transform);
+        }
+
+        static Vector2 CenterOf(RectTransform rt)
+        {
+            Canvas.ForceUpdateCanvases();
+            return RectTransformUtility.WorldToScreenPoint(null, rt.TransformPoint(rt.rect.center));
         }
 
         IEnumerator ClickAt(Vector2 at)
@@ -73,6 +82,15 @@ namespace AlicesLastHope.Tests.PlayMode
             yield return null;
             InputSystem.QueueStateEvent(mouse, new MouseState { position = at });
             yield return null;
+        }
+
+        static string PointerDiag(Vector2 at)
+        {
+            var es = UnityEngine.EventSystems.EventSystem.current;
+            var hits = new System.Collections.Generic.List<UnityEngine.EventSystems.RaycastResult>();
+            es.RaycastAll(new UnityEngine.EventSystems.PointerEventData(es) { position = at }, hits);
+            var m = (UnityEngine.InputSystem.UI.InputSystemUIInputModule)es.currentInputModule;
+            return $"at={at} screen={Screen.width}x{Screen.height} focused={es.isFocused} lock={Cursor.lockState} module={(m != null ? $"{m.point?.action?.enabled}/{m.point?.action?.ReadValue<Vector2>()} last={m.GetLastRaycastResult(Pointer.current != null ? Pointer.current.deviceId : 0).gameObject}" : "none")} hits=[{string.Join(",", hits.Select(h => h.gameObject.name))}]";
         }
 
         /// <summary>마시는 중인지 확인하고 끝날 때까지 기다린다: 0.70초에 회복과 1개 차감이 같은 프레임에 일어난다.</summary>
@@ -99,92 +117,112 @@ namespace AlicesLastHope.Tests.PlayMode
         // ------------------------------------------------------------------ 열기·커서·클릭·사용·등록
 
         [UnityTest]
-        public IEnumerator Tab_Esc_AltTab_Cursor_Click_DoubleClick_F_Digits_StayOpenWhenHit()
+        public IEnumerator I_Esc_Modifiers_Pause_Mouse_Keyboard_Use_Digits()
         {
             yield return LoadReady(5);
-            Assert.That(quick.Visible && quick.CurrencyVisible, Is.True);
-            Assert.That(quick.SlotItemId(0), Is.EqualTo(Potion));
-            Assert.That(quick.SlotCountText(0), Does.Contain("5"));
-            Assert.That(quick.ChronoText, Is.EqualTo("0"));
+            Assert.That(hpHud.Visible, Is.True);
+            Assert.That((SlotId(0), SlotCount(0), hpHud.ChronoText), Is.EqualTo((Potion, "5", "0")));
 
-            Press(Key.LeftAlt);
-            yield return null;
+            foreach (var mod in new[] { Key.LeftAlt, Key.LeftCtrl })
+            {
+                Press(mod);
+                yield return null;
+                yield return Tap(Key.I);
+                Release(mod);
+                yield return Frames(3);
+                Assert.That(ic.IsOpen, Is.False, mod + "+I ignored");
+            }
             yield return Tap(Key.Tab);
-            Release(Key.LeftAlt);
-            yield return Frames(3);
-            Assert.That(ic.IsOpen, Is.False, "Alt+Tab ignored");
+            Assert.That(ic.IsOpen, Is.False, "Tab no longer opens (Step 18-1)");
 
-            yield return OpenByTab();
-            Assert.That(CursorClaim.IsClaimed && EscapeKeyClaim.IsClaimed && gate.IsBlocked, Is.True);
-            Assert.That(Time.timeScale, Is.EqualTo(1f), "the game does not stop");
-            Assert.That(EnemyActivity.IsSuspended, Is.False, "enemies continue");
-            Assert.That(quick.Visible && hpHud.Visible, Is.True, "HP and quick slots stay on screen");
-            Assert.That(ic.SelectedId, Is.EqualTo(Potion));
-            Assert.That(ic.View.RowOf(Potion).ShowsNew, Is.True, "automatic selection keeps NEW");
+            Damage(75);
+            yield return Settle();
+            yield return OpenByKey();
+            Assert.That(CursorClaim.IsClaimed && EscapeKeyClaim.IsClaimed && gate.IsBlocked && GamePause.IsHeldBy(ic), Is.True);
+            Assert.That(ui.hud.Shown, Is.False, "full screen menu hides the HUD");
+            Assert.That(ic.SelectedId == Potion && ic.View.SelectedId == Potion, Is.True);
 
             // 빈 곳 클릭: 커서가 다시 잠기지 않고 선택도 그대로다
-            yield return ClickAt(new Vector2(Screen.width * 0.9f, Screen.height * 0.5f));
+            yield return ClickAt(new Vector2(Screen.width * 0.98f, Screen.height * 0.98f));
             Assert.That(CursorClaim.IsClaimed && !CursorClaim.IsFreeThisFrame, Is.True);
             Assert.That(Cursor.lockState, Is.Not.EqualTo(CursorLockMode.Locked), "click does not lock the cursor");
             Assert.That(ic.IsOpen && ic.SelectedId == Potion && !combat.IsActionActive, Is.True, "no attack from the click");
 
-            // 실제 피격: 창 유지
-            Damage(75);
-            yield return Settle();
-            Assert.That(ic.IsOpen, Is.True, "a hit keeps the inventory open");
-
-            // 클릭 선택 → 티스푼, 물약 더블클릭 → 창이 닫히고 마신 뒤 40 회복·1개 차감
+            // 마우스: 클릭은 고르기만 한다. 두 번 눌러도 쓰지 않는다. 단축 칸 클릭 = 등록·이동
             yield return ClickAt(CenterOf(TeaspoonId));
-            Assert.That(ic.SelectedId, Is.EqualTo(TeaspoonId));
-            Assert.That(ic.View.UseGuideAlpha == InventoryView.DisabledAlpha && ic.View.CloseGuideAlpha == 1f, Is.True);
-            yield return WaitUntil(() => Mathf.Approximately(ic.View.EquipRow.ExpandedHeight, InventoryRowView.DescriptionHeight), 5f, "equipment row opened");
-            int hp = flow.Health.Current;
+            Assert.That(ic.SelectedId, Is.EqualTo(TeaspoonId), "mouse click: " + PointerDiag(CenterOf(TeaspoonId)));
             Vector2 at = CenterOf(Potion);
             yield return ClickAt(at);
+            yield return ClickAt(at);
             Assert.That(ic.SelectedId, Is.EqualTo(Potion));
-            Assert.That(Session.IsNew(Potion), Is.False, "NEW removed by the user's click");
-            Assert.That(Session.CountOf(Potion), Is.EqualTo(5), "one click only selects");
-            yield return ClickAt(at); // 장착 칸이 접히며 줄이 움직여도 같은 자리 더블클릭은 처음 고른 물약을 쓴다
-            Assert.That(ic.IsOpen || CursorClaim.IsClaimed || EscapeKeyClaim.IsClaimed || gate.IsBlocked, Is.False, "double click closes and gives everything back");
-            yield return DrinkToEnd("double click");
-            Assert.That(Session.CountOf(Potion), Is.EqualTo(4));
-            Assert.That(quick.SlotCountText(0), Does.Contain("4"), "HUD follows");
-            Assert.That(hpHud.Text, Is.EqualTo($"HP {hp + 40}/{flow.Health.Max}"));
-            yield return WaitUntil(() => Mathf.Abs(hpHud.FillRatio - (hp + 40) / (float)flow.Health.Max) < 0.01f, 5f, "HP bar fills up");
+            Assert.That(ic.IsOpen && Session.CountOf(Potion) == 5, Is.True, "double click never uses (Step 18-1)");
+            yield return ClickAt(CenterOf((RectTransform)ic.View.Screen.hotSlots[2].transform));
+            Assert.That(Session.SlotOf(Potion), Is.EqualTo(2), "hot slot click moves the registration");
+            yield return ClickAt(CenterOf((RectTransform)ic.View.Screen.hotSlots[0].transform));
+            Assert.That(Session.SlotOf(Potion), Is.Zero);
+            InputSystem.QueueStateEvent(mouse, new MouseState { position = Vector2.zero });
+            yield return null;
+
+            // 키보드 선택: D·A, 방향키(한 번 눌러 한 칸)
+            yield return Tap(Key.D);
+            Assert.That(ic.SelectedId, Is.EqualTo(TeaspoonId));
+            yield return Tap(Key.RightArrow);
+            Assert.That(ic.SelectedId, Is.EqualTo(RulerId));
+            yield return Tap(Key.A);
+            yield return Tap(Key.LeftArrow);
+            Assert.That(ic.SelectedId, Is.EqualTo(Potion));
+
+            // Enter로 사용: 닫히고, 시간·커서·입력이 돌아온 뒤 0.70초에 회복·차감
+            yield return Tap(Key.Enter);
+            Assert.That(ic.IsOpen || CursorClaim.IsClaimed || EscapeKeyClaim.IsClaimed || gate.IsBlocked || GamePause.IsPaused, Is.False, "use closes and gives everything back");
+            Assert.That(Time.timeScale, Is.EqualTo(1f));
+            yield return DrinkToEnd("Enter");
+            Assert.That(SlotCount(0), Is.EqualTo("4"), "HUD follows");
+            Assert.That(hpHud.TargetRatio, Is.EqualTo(flow.Health.Current / (float)flow.Health.Max).Within(0.001f));
+            yield return WaitUntil(() => Mathf.Abs(hpHud.FillRatio - hpHud.TargetRatio) < 0.01f, 5f, "HP bar fills up");
 
             // F: 남은 만큼만 회복, 최대 체력에서는 닫지도 소비하지도 않고 이유 표시
-            yield return OpenByTab();
-            Assert.That(ic.SelectedId, Is.EqualTo(Potion));
+            yield return OpenByKey();
             yield return Tap(Key.F);
             yield return DrinkToEnd("F");
             Assert.That(flow.Health.Current, Is.EqualTo(flow.Health.Max));
             Assert.That(Session.CountOf(Potion), Is.EqualTo(3));
-            yield return OpenByTab();
+            yield return OpenByKey();
             yield return Tap(Key.F);
             Assert.That(ic.IsOpen && !combat.IsActionActive, Is.True, "full HP keeps the inventory open");
             Assert.That(Session.CountOf(Potion), Is.EqualTo(3), "full HP: nothing used");
-            Assert.That(ic.View.RowOf(Potion).InfoLabel.text, Is.EqualTo(ItemUseTexts.FullHealth));
+            Assert.That(ic.View.FailureText, Is.EqualTo(ItemUseTexts.FullHealth));
+            Assert.That(ic.View.Screen.tipText.text == ItemUseTexts.FullHealth && ic.View.Screen.tip.Shown, Is.True, "reason on the help line");
 
             // 숫자키: 이동 → 해제 → 등록. 등록할 수 없는 것은 거부
             yield return Tap(Key.Digit2);
             Assert.That(Session.SlotOf(Potion), Is.EqualTo(1));
-            Assert.That(quick.SlotItemId(1) == Potion && string.IsNullOrEmpty(quick.SlotItemId(0)), Is.True);
+            Assert.That(SlotId(1) == Potion && SlotId(0) == null, Is.True);
             yield return Tap(Key.Digit2);
             Assert.That(Session.SlotOf(Potion), Is.EqualTo(-1));
             yield return Tap(Key.Digit1);
             Assert.That(Session.SlotOf(Potion), Is.Zero);
             Assert.That(Session.CountOf(Potion), Is.EqualTo(3), "digits never use items while open");
-            yield return ClickAt(CenterOf(TeaspoonId));
+            yield return Tap(Key.D);
             yield return Tap(Key.Digit3);
-            Assert.That(ic.View.EquipRow.InfoLabel.text, Is.EqualTo(ItemUseTexts.PotionOnly));
+            Assert.That(ic.View.FailureText, Is.EqualTo(ItemUseTexts.PotionOnly));
+
+            // 빈 분류에서는 고른 것이 없다: F·숫자키가 아무것도 하지 않는다
+            int kept = Session.CountOf(Potion);
+            for (int i = 0; i < 4 && ic.View.Screen.Current != null; i++) yield return Tap(Key.E);
+            yield return Tap(Key.F);
+            Assert.That(ic.IsOpen && Session.CountOf(Potion) == kept, Is.True);
+            while (ic.View.Screen.Tab != 0) yield return Tap(Key.Q);
+            yield return Tap(Key.D);
 
             yield return Tap(Key.Escape);
-            Assert.That(ic.IsOpen || CursorClaim.IsClaimed || EscapeKeyClaim.IsClaimed || gate.IsBlocked, Is.False, "ESC closes and gives everything back");
+            Assert.That(ic.IsOpen || CursorClaim.IsClaimed || EscapeKeyClaim.IsClaimed || gate.IsBlocked || GamePause.IsPaused, Is.False, "ESC closes and gives everything back");
             yield return Frames(3);
-            yield return OpenByTab();
-            Assert.That(ic.SelectedId, Is.EqualTo(TeaspoonId), "last selection kept");
-            Assert.That(ic.View.EquipRow.ShowsFailure, Is.False, "old failure message does not come back");
-            yield return Tap(Key.Escape);
+            yield return OpenByKey();
+            Assert.That(ic.SelectedId == TeaspoonId && ic.View.SelectedId == TeaspoonId, Is.True, "last selection kept");
+            Assert.That(ic.View.FailureText, Is.Empty, "old failure message does not come back");
+            yield return Tap(Key.I);
+            Assert.That(ic.IsOpen || Time.timeScale != 1f, Is.False, "I closes");
         }
 
         [UnityTest]
@@ -193,15 +231,17 @@ namespace AlicesLastHope.Tests.PlayMode
             yield return LoadReady(3);
             Damage(60);
             yield return Settle();
-            yield return OpenByTab();
-            Press(Key.W, Key.F, Key.Digit1);
+            yield return OpenByKey();
+            yield return Tap(Key.Digit1); // 해제. 다음에 누르고 있을 1이 다시 등록한다
+            Press(Key.W, Key.Digit1);
             InputSystem.QueueStateEvent(mouse, new MouseState().WithButton(MouseButton.Left));
             yield return Frames(3);
-            int potions = Session.CountOf(Potion), hp = flow.Health.Current; // F가 창 안에서 하나 썼을 수 있다
+            Assert.That(ic.IsOpen && Session.SlotOf(Potion) == 0, Is.True);
+            int potions = Session.CountOf(Potion), hp = flow.Health.Current;
             Vector3 from = player.transform.position;
-            Press(Key.Tab);
+            Press(Key.I);
             yield return null;
-            Release(Key.Tab);
+            Release(Key.I);
             yield return Frames(20);
             Assert.That(ic.IsOpen, Is.False);
             Vector3 moved = player.transform.position - from; moved.y = 0f;
@@ -217,7 +257,7 @@ namespace AlicesLastHope.Tests.PlayMode
             yield return Frames(5);
             from = player.transform.position;
             Assert.That(Session.CountOf(Potion) == potions && flow.Health.Current == hp, Is.True, "held 1 does not use a potion");
-            Release(Key.W, Key.F, Key.Digit1);
+            Release(Key.W, Key.Digit1);
             InputSystem.QueueStateEvent(mouse, new MouseState());
             yield return Frames(2);
             Press(Key.W);
@@ -237,7 +277,7 @@ namespace AlicesLastHope.Tests.PlayMode
             yield return Tap(Key.Digit1);
             yield return DrinkToEnd("quick slot, last refusal " + player.GetComponent<PlayerItemUse>().LastRefusal);
             Assert.That(Session.CountOf(Potion), Is.EqualTo(potions - 1));
-            Assert.That(quick.SlotCountText(0), Does.Contain((potions - 1).ToString()));
+            Assert.That(SlotCount(0), Is.EqualTo((potions - 1).ToString()));
             yield return Tap(Key.Digit3);
             Assert.That(Session.CountOf(Potion) == potions - 1 && !combat.IsActionActive, Is.True, "empty slot does nothing");
         }
@@ -263,7 +303,7 @@ namespace AlicesLastHope.Tests.PlayMode
                 InputSystem.QueueStateEvent(mouse, new MouseState());
                 if (combat.State != CombatAction.Heal || combat.ActionElapsed > 0.9f) break; // 끝난 뒤의 새 입력이 되지 않게
                 yield return Tap(Key.R);
-                yield return Tap(Key.Tab);
+                yield return Tap(Key.I);
                 yield return Tap(Key.F);
                 Assert.That(ic.IsOpen, Is.False, "no inventory while drinking");
             }
@@ -281,10 +321,10 @@ namespace AlicesLastHope.Tests.PlayMode
             // 0.70초 전 피격: 취소, 회복·차감 없음. 누르고 있는 동안 칸이 눌린 모양이다
             Press(Key.Digit1);
             yield return Frames(3);
-            Assert.That(combat.ItemHealPending && quick.SlotShowsPressed(0), Is.True, "pressed frame while the key is held");
+            Assert.That(combat.ItemHealPending && hpHud.SlotShowsPressed(0), Is.True, "pressed frame while the key is held");
             Release(Key.Digit1);
             yield return Frames(3);
-            Assert.That(quick.SlotShowsPressed(0), Is.False);
+            Assert.That(hpHud.SlotShowsPressed(0), Is.False);
             yield return WaitUntil(() => combat.ActionElapsed > 0.3f, 3f, "mid drink");
             Assert.That(combat.ItemHealPending, Is.True);
             Damage(5);
@@ -323,16 +363,18 @@ namespace AlicesLastHope.Tests.PlayMode
             yield return Settle();
             Assert.That((flow.Health.Current, Session.CountOf(Potion)), Is.EqualTo((50, 3)), "hit after the heal time");
 
-            // 인벤토리: 경직 중 사용은 닫지 않고 이유 표시. 경직이 끝난 뒤 F·1·R·W를 누른 채 닫혀도 한 번만 쓴다
-            yield return OpenByTab();
+            // 인벤토리: 경직 중 사용은 닫지 않고 이유 표시(멈춘 동안에는 경직도 흐르지 않는다). 닫고 경직이 끝난 뒤 F·1·R·W를 누른 채 닫혀도 한 번만 쓴다
+            yield return OpenByKey();
             Damage(5);
             yield return null;
             Assert.That(combat.State, Is.EqualTo(CombatAction.HitStun));
             yield return Tap(Key.F);
             Assert.That(ic.IsOpen, Is.True, "hit stun keeps the inventory open");
-            Assert.That(ic.View.RowOf(Potion).InfoLabel.text, Is.EqualTo(ItemUseTexts.NotNow));
+            Assert.That(ic.View.FailureText, Is.EqualTo(ItemUseTexts.NotNow));
             Assert.That(Session.CountOf(Potion), Is.EqualTo(3));
+            yield return Tap(Key.Escape);
             yield return Settle();
+            yield return OpenByKey();
             from = player.transform.position;
             Press(Key.F, Key.Digit1, Key.R, Key.W);
             yield return Frames(2);
@@ -374,11 +416,9 @@ namespace AlicesLastHope.Tests.PlayMode
             yield return Settle();
             yield return Tap(Key.Digit1);
             Assert.That(combat.IsActionActive, Is.False, "no potion, no animation");
-            yield return OpenByTab();
-            ic.SelectByUser(Potion);
-            yield return Tap(Key.F);
-            Assert.That(ic.IsOpen, Is.True);
-            Assert.That(ic.View.RowOf(Potion).InfoLabel.text, Is.EqualTo(ItemUseTexts.NoCount));
+            Assert.That(SlotId(0) == Potion && SlotCount(0) == "0", Is.True, "registration stays with 0");
+            yield return OpenByKey();
+            Assert.That(ic.View.Screen.slots.Any(s => s.Item != null && ic.View.Official.Items.IdOf(s.Item) == Potion), Is.False, "0 potions are not listed");
             Assert.That(flow.Health.Current, Is.EqualTo(flow.Health.Max - 20));
             yield return Tap(Key.Escape);
         }
@@ -389,7 +429,7 @@ namespace AlicesLastHope.Tests.PlayMode
             yield return LoadReady(1);
             IEnumerator Refused(string what, string reason)
             {
-                yield return Tap(Key.Tab);
+                yield return Tap(Key.I);
                 Assert.That(ic.IsOpen, Is.False, what);
                 Assert.That(ic.LastRefusal, Is.EqualTo(reason), what);
             }
@@ -412,24 +452,25 @@ namespace AlicesLastHope.Tests.PlayMode
 
             Assert.That(runner.Play(flow.Dialogues.chase, DialoguePlayMode.Gameplay), Is.True, runner.LastError);
             yield return Refused("gameplay dialogue", "dialogue");
-            Assert.That(quick.Visible && !quick.NameVisible, Is.True, "visible during gameplay dialogue like the HP HUD, without the name inside the dialogue box");
+            Assert.That(hpHud.Visible, Is.True, "HP, quick slots and chrono stay during gameplay dialogue");
             runner.Interrupt();
             yield return Frames(2);
             Assert.That(runner.Play(flow.Dialogues.npcMeet, DialoguePlayMode.Cutscene), Is.True, runner.LastError);
             yield return Frames(2);
-            Assert.That(quick.Visible || quick.CurrencyVisible || hpHud.Visible, Is.False, "hidden in cutscene dialogue");
-            yield return Tap(Key.Tab);
+            Assert.That(hpHud.Visible, Is.False, "hidden in cutscene dialogue");
+            yield return Tap(Key.I);
             Assert.That(ic.IsOpen, Is.False, "cutscene dialogue");
             runner.Interrupt();
             yield return Frames(3);
-            Assert.That(quick.Visible && quick.CurrencyVisible && quick.NameVisible, Is.True);
+            Assert.That(hpHud.Visible, Is.True);
 
             // 열린 채 컷씬 대사가 시작되면 강제로 닫힌다
-            yield return OpenByTab();
+            yield return OpenByKey();
             Assert.That(runner.Play(flow.Dialogues.npcMeet, DialoguePlayMode.Cutscene), Is.True, runner.LastError);
             yield return Frames(2);
             Assert.That(ic.IsOpen, Is.False);
             Assert.That(ic.LastCloseReason, Is.EqualTo(InventoryCloseReason.Forced));
+            Assert.That(GamePause.IsPaused || Time.timeScale != 1f, Is.False, "forced close restores the game time");
             runner.Interrupt();
         }
 
@@ -439,11 +480,10 @@ namespace AlicesLastHope.Tests.PlayMode
         public IEnumerator Encounter3_Reward_Notice_Hint_HeldWhileOpen_ThenResume()
         {
             yield return LoadReady(0);
-            Assert.That(quick.SlotItemId(0), Is.Null.Or.Empty, "no potion yet");
-            yield return OpenByTab();
-            Assert.That(ic.View.RowOf(Potion), Is.Null, "potion row hidden before the first acquisition");
-            Assert.That(ic.SelectedId, Is.EqualTo(RulerId), "first row (test session still has the ruler)");
-            yield return Tap(Key.Tab);
+            Assert.That(SlotId(0), Is.Null, "no potion yet");
+            yield return OpenByKey();
+            Assert.That(ui.inventory.items.Select(e => ic.View.Official.Items.IdOf(e.item)), Is.EqualTo(new[] { TeaspoonId, RulerId }), "no potion before the first acquisition (test session still has the ruler)");
+            yield return Tap(Key.I);
             yield return Frames(3);
 
             var e3 = flow.Encounters[ForestFlow.RewardEncounterIndex];
@@ -453,23 +493,22 @@ namespace AlicesLastHope.Tests.PlayMode
             yield return Frames(2);
             Assert.That(Session.CountOf(Potion), Is.EqualTo(5));
             Assert.That(Session.SlotOf(Potion), Is.Zero);
-            Assert.That(flow.Notices.NoticeText, Is.EqualTo("장미 물약 5개를 획득하였습니다."));
+            Assert.That(flow.Notices.NoticeText, Is.EqualTo("하트 물약 5개를 획득하였습니다."));
             Assert.That(flow.Notices.HintText, Is.EqualTo(ForestFlow.PotionHintText));
-            var keycaps = Object.FindObjectsByType<HintKeycaps>(FindObjectsSortMode.None);
-            Assert.That(keycaps.Single(k => k.MatchText == ForestFlow.PotionHintText).RowsVisible, Is.True, "potion hint keycaps");
-            Assert.That(keycaps.Single(k => k.MatchText == ForestFlow.CombatTutorialText).RowsVisible, Is.False);
+            Assert.That(ic.View.Official.ShownGuide, Is.SameAs(ui.texts.guideHotkey), "quick slot guide window");
+            Assert.That(ui.noticeIcon.sprite, Is.SameAs(ic.View.Official.Items.Icon(Potion)));
 
             yield return Settle();
             var presenter = InScene<Chapter0HudPresenter>(flow.gameObject.scene);
             yield return Tap(Key.T);
             yield return WaitUntil(() => presenter.Timeline.IsShowing && presenter.ObjectiveView.Alpha > 0.9f, 5f, "objective shown");
-            yield return OpenByTab();
+            yield return OpenByKey();
             float objective = presenter.Timeline.Remaining;
-            yield return new WaitForSeconds(14f); // 안내 12초·알림 3초보다 길게 열어 둔다
+            yield return new WaitForSecondsRealtime(14f); // 안내 12초·알림 3초보다 길게 열어 둔다
             Assert.That(ic.IsOpen, Is.True);
             Assert.That(presenter.ObjectiveView.Alpha == 0f && flow.Notices.NoticeAlpha == 0f && flow.Notices.HintAlpha == 0f, Is.True, "covered texts are hidden");
             Assert.That(presenter.Timeline.Remaining, Is.EqualTo(objective).Within(0.001f), "objective time kept");
-            yield return Tap(Key.Tab);
+            yield return Tap(Key.I);
             yield return Frames(20);
             Assert.That(flow.Notices.NoticeActive && flow.Notices.HintActive, Is.True, "remaining time kept");
             Assert.That(flow.Notices.HintAlpha > 0f && presenter.ObjectiveView.Alpha > 0f, Is.True, "shown again");
@@ -506,7 +545,7 @@ namespace AlicesLastHope.Tests.PlayMode
             int amount = picked.Amount;
             yield return PickUp(picked);
             Assert.That(Session.Chrono, Is.EqualTo(amount));
-            Assert.That(quick.ChronoText, Is.EqualTo(amount.ToString()));
+            Assert.That(hpHud.ChronoText, Is.EqualTo(amount.ToString("N0")));
             Assert.That(flow.Notices.NoticeText, Is.EqualTo($"{amount} 크로노를 획득하였습니다."));
             var left = flow.ChronoDrops.Live.Single();
             string leftId = left.DropId;
@@ -534,17 +573,17 @@ namespace AlicesLastHope.Tests.PlayMode
             // 물약을 쓰고, 연 채로 사망 → 강제 종료, 사망 입력 제한 유지
             yield return Settle();
             if (flow.Health.Current > 60) { Damage(40); yield return Settle(); }
-            yield return OpenByTab();
+            yield return OpenByKey();
             yield return Tap(Key.F);
             yield return DrinkToEnd("before death");
             Assert.That(Session.CountOf(Potion), Is.EqualTo(4));
-            yield return OpenByTab();
+            yield return OpenByKey();
             Assert.That(flow.Health.Kill(flow.gameObject), Is.True);
             yield return Frames(2);
             Assert.That(ic.IsOpen || CursorClaim.IsClaimed, Is.False, "death closes the inventory");
             Assert.That(ic.LastCloseReason, Is.EqualTo(InventoryCloseReason.Forced));
             Assert.That(combat.IsDead, Is.True);
-            yield return Tap(Key.Tab);
+            yield return Tap(Key.I);
             yield return Tap(Key.Digit1);
             Assert.That(ic.IsOpen || Session.CountOf(Potion) != 4 || flow.Health.IsAlive, Is.False, "no inventory or potion while dead");
 
@@ -574,75 +613,6 @@ namespace AlicesLastHope.Tests.PlayMode
             GameSessionState.StartNewGame();
             Assert.That(Session.Chrono == 0 && Session.CountOf(Potion) == 0 && !Session.IsUnlocked && !Session.Drops.IsCollected(pickedId) && Session.Drops.Pending.Count == 0, Is.True);
             Assert.That(babyAmount, Is.EqualTo(10));
-        }
-
-        // ------------------------------------------------------------------ 화면 캡처(수동 실행)
-
-        /// <summary>네 해상도에서 마력숲 HUD·인벤토리를 PNG로 남긴다(측정용, 기본 실행 제외).</summary>
-        [UnityTest, Explicit("captures"), Category("Measurement")]
-        public IEnumerator Captures_FourAspects()
-        {
-            yield return LoadReady(5);
-            flow.DevGrantItem(ItemIds.Mushroom);
-            Session.AddChrono(140);
-            string dir = "C:/UnityProjects/_Verification/Step15/shots/forest";
-            System.IO.Directory.CreateDirectory(dir);
-            var canvases = Object.FindObjectsByType<Canvas>(FindObjectsSortMode.None).Where(c => c.isRootCanvas && c.renderMode == RenderMode.ScreenSpaceOverlay).ToList();
-            var go = new GameObject("Test_CaptureCamera");
-            var cam = go.AddComponent<Camera>();
-            cam.CopyFrom(Camera.main);
-            cam.enabled = false;
-            try
-            {
-                foreach (var c in canvases) { c.renderMode = RenderMode.ScreenSpaceCamera; c.worldCamera = cam; c.planeDistance = cam.nearClipPlane + 0.05f; }
-                foreach (var (w, h) in new[] { (1920, 1080), (1280, 720), (1024, 768), (2560, 1080) })
-                {
-                    var rt = new RenderTexture(w, h, 24, RenderTextureFormat.ARGB32);
-                    cam.targetTexture = rt;
-                    cam.transform.SetPositionAndRotation(Camera.main.transform.position, Camera.main.transform.rotation);
-                    yield return Frames(3);
-                    flow.Notices.ShowNotice(flow, string.Format(ForestFlow.ChronoNoticeFormat, 10), 5f);
-                    flow.Notices.ShowHint(flow, ForestFlow.PotionHintText, 5f);
-                    runner.Play(flow.Dialogues.encounters[0], DialoguePlayMode.Gameplay);
-                    yield return new WaitForSecondsRealtime(1f);
-                    Save(cam, rt, $"{dir}/play_{w}x{h}.png");
-                    runner.Interrupt();
-                    flow.Notices.HideAll(flow);
-                    yield return Frames(3);
-                    yield return Tap(Key.Tab);
-                    foreach (var id in new[] { Potion, TeaspoonId, ItemIds.Mushroom })
-                    {
-                        ic.SelectByUser(id);
-                        if (id == ItemIds.Mushroom) ic.UseSelected();
-                        yield return new WaitForSecondsRealtime(0.5f);
-                        Save(cam, rt, $"{dir}/{id}_{w}x{h}.png");
-                    }
-                    yield return Tap(Key.Tab);
-                    yield return Frames(5);
-                    cam.targetTexture = null;
-                    rt.Release();
-                    Object.Destroy(rt);
-                }
-            }
-            finally
-            {
-                foreach (var c in canvases) if (c != null) { c.renderMode = RenderMode.ScreenSpaceOverlay; c.worldCamera = null; }
-                Object.Destroy(go);
-            }
-        }
-
-        static void Save(Camera cam, RenderTexture rt, string path)
-        {
-            Canvas.ForceUpdateCanvases();
-            cam.Render();
-            var prev = RenderTexture.active;
-            RenderTexture.active = rt;
-            var tex = new Texture2D(rt.width, rt.height, TextureFormat.RGB24, false);
-            tex.ReadPixels(new Rect(0, 0, rt.width, rt.height), 0, 0);
-            tex.Apply();
-            RenderTexture.active = prev;
-            System.IO.File.WriteAllBytes(path, tex.EncodeToPNG());
-            Object.Destroy(tex);
         }
     }
 }

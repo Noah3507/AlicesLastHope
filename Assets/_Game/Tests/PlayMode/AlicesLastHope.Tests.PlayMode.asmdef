@@ -2,6 +2,7 @@
     "name": "AlicesLastHope.Tests.PlayMode",
     "rootNamespace": "AlicesLastHope.Tests",
     "references": [
+        "AliceUI.Runtime",
         "AlicesLastHope.Runtime",
         "Unity.Cinemachine",
         "Unity.InputSystem",

@@ -52,7 +52,7 @@ namespace AlicesLastHope.Tests.PlayMode
         protected PlayerInteractor interactor;
         protected PlayerCameraController camCtl;
         protected ForestFlow flow;
-        protected ForestHpHud hpHud;
+        protected OfficialCombatHud hpHud;
         protected readonly List<string> sequencesStarted = new();
 
         [UnitySetUp]
@@ -111,6 +111,7 @@ namespace AlicesLastHope.Tests.PlayMode
                 GameSessionState.ResetForTests();
                 CleanUpInput();
             }
+            Assert.That(GamePause.IsPaused, Is.False, "no pause left after unloading");
             Assert.That(Interactable.Active.Count, Is.Zero, "no targets left after unloading");
             Assert.That(EnemyActivity.IsSuspended, Is.False, "no enemy suspension left after unloading (D11)");
             Assert.That(InputFixtureActions.IsRestored(out string problem), Is.True, problem);
@@ -147,7 +148,7 @@ namespace AlicesLastHope.Tests.PlayMode
             interactor = player != null ? player.GetComponent<PlayerInteractor>() : null;
             camCtl = InScene<PlayerCameraController>(scene);
             flow = InScene<ForestFlow>(scene);
-            hpHud = InScene<ForestHpHud>(scene);
+            hpHud = InScene<OfficialCombatHud>(scene);
             // Awake 직후(첫 렌더 전) 상태: 첫 프레임부터 암전·보호(D11)
             firstFrameAlpha = hud != null ? hud.ScreenFader.Alpha : -1f;
             firstFrameGateBlocked = gate != null && gate.IsBlocked;

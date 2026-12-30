@@ -107,10 +107,9 @@ namespace AlicesLastHope.Tests.PlayMode
             Assert.That(e1.Enemies.Count(b => b.gameObject.activeInHierarchy), Is.EqualTo(2));
             yield return Frames(3);
             Assert.That(hpHud.Visible, Is.True, "HP HUD shown after unlock (D8)");
-            var keycaps = UnityEngine.Object.FindObjectsByType<HintKeycaps>(FindObjectsSortMode.None).Single(k => k.MatchText == ForestFlow.CombatTutorialText);
-            Assert.That(keycaps != null && keycaps.RowsVisible, Is.True, "combat hint shows the mouse / R keycaps (Step 12)");
-            Assert.That(flow.Notices.HintLabel.enabled, Is.False, "keycap rows replace the plain hint text on screen");
-            Assert.That(hpHud.Text, Is.EqualTo($"HP {flow.Health.Current}/{flow.Health.Max}"));
+            Assert.That(flow.Notices.Official.ShownGuide, Is.SameAs(flow.Notices.Official.Ui.texts.guideCombat), "combat guide window (Step 18-1)");
+            Assert.That(flow.Notices.Official.ShownGuide.rows.Any(r => r.keys == "R" && r.text == "회피"), Is.True, "dodge is R, not the right button");
+            Assert.That(hpHud.TargetRatio, Is.EqualTo(flow.Health.Current / (float)flow.Health.Max).Within(0.001f));
             Assert.That(flow.LastGameplayLine, Is.EqualTo(flow.Dialogues.encounters[0].sequenceId));
             Assert.That(runner.IsPlaying && runner.CurrentMode == DialoguePlayMode.Gameplay, Is.True, "encounter line is gameplay dialogue");
             Assert.That(EnemyActivity.IsSuspended || flow.Health.IsDamageSuppressed, Is.False, "gameplay dialogue does not stop enemies (D11)");
@@ -119,11 +118,11 @@ namespace AlicesLastHope.Tests.PlayMode
             flow.Health.TryApplyDamage(new DamageInfo(15, e1.Enemies[0].gameObject, e1.Enemies[0].transform.position, 9101, 0f));
             yield return Frames(2);
             Assert.That(flow.Health.Current, Is.EqualTo(flow.Health.Max - 15));
-            Assert.That(hpHud.Text, Is.EqualTo($"HP {flow.Health.Max - 15}/{flow.Health.Max}"));
-            Assert.That(hpHud.FillRatio, Is.EqualTo((flow.Health.Max - 15) / (float)flow.Health.Max).Within(0.01f));
+            Assert.That(hpHud.TargetRatio, Is.EqualTo((flow.Health.Max - 15) / (float)flow.Health.Max).Within(0.001f));
+            yield return WaitUntil(() => Mathf.Abs(hpHud.FillRatio - hpHud.TargetRatio) < 0.01f, 3f, "bar follows");
             flow.Health.TryHeal(15);
             yield return Frames(2);
-            Assert.That(hpHud.Text, Is.EqualTo($"HP {flow.Health.Max}/{flow.Health.Max}"));
+            Assert.That(hpHud.TargetRatio, Is.EqualTo(flow.Health.Max / (float)flow.Health.Max).Within(0.001f));
             yield return ClearEncounter(e1);
             Assert.That(GameSessionState.HeartPotionCount, Is.Zero, "no reward for encounter 1");
 
@@ -183,10 +182,10 @@ namespace AlicesLastHope.Tests.PlayMode
             // Step 12: 재시작 뒤 첫 표시는 Max/Max, 사망 때의 잔상·위험 상태가 남지 않는다.
             yield return Frames(2);
             Assert.That(hpHud.Visible, Is.True, "HP HUD back after the restart fade");
-            Assert.That(hpHud.Text, Is.EqualTo($"HP {flow.Health.Max}/{flow.Health.Max}"), "Max/Max after the restart");
+            Assert.That(hpHud.TargetRatio, Is.EqualTo(flow.Health.Max / (float)flow.Health.Max).Within(0.001f), "Max/Max after the restart");
             Assert.That(hpHud.FillRatio, Is.EqualTo(1f).Within(0.01f));
             Assert.That(hpHud.TrailRatio, Is.EqualTo(1f).Within(0.01f), "no leftover damage trail");
-            Assert.That(hpHud.IsDanger || hpHud.ShowsDangerArt, Is.False, "no leftover danger frame");
+            Assert.That(hpHud.HurtAlpha, Is.EqualTo(0f).Within(0.01f), "no leftover hurt edge");
             yield return EnterEncounter(r2);
             Assert.That(flow.Notices.HintText, Is.Not.EqualTo(ForestFlow.CombatTutorialText), "tutorial not shown again after the restart");
             Assert.That(r2.Enemies.Count(b => b.gameObject.activeInHierarchy && b.Health.Current == b.Health.Max), Is.EqualTo(2), "all babies back at full HP");
@@ -196,7 +195,7 @@ namespace AlicesLastHope.Tests.PlayMode
             yield return WaitUntil(() => !runner.IsPlaying, 30f, "encounter line done");
             yield return WaitUntil(() => !flow.Health.IsHitInvulnerable, 5f, "hit i-frames over");
             Assert.That(flow.Health.TryApplyDamage(new DamageInfo(20, r2.Enemies[0].gameObject, r2.Enemies[0].transform.position, 9201, 0f)), Is.EqualTo(DamageResult.Applied));
-            Assert.That(hpHud.TrailRatio, Is.GreaterThan(hpHud.FillRatio + 0.05f), "trail shown before the cutscene");
+            Assert.That(hpHud.TrailRatio, Is.GreaterThan(hpHud.TargetRatio + 0.05f), "trail shown before the cutscene");
             Assert.That(runner.Play(flow.Dialogues.npcMeet, DialoguePlayMode.Gameplay), Is.True, runner.LastError);
             yield return Frames(2);
             Assert.That(hpHud.Visible, Is.True, "visible during gameplay dialogue");
@@ -208,7 +207,7 @@ namespace AlicesLastHope.Tests.PlayMode
             runner.Interrupt();
             yield return Frames(2);
             Assert.That(hpHud.Visible, Is.True, "back after the cutscene dialogue");
-            Assert.That(hpHud.Text, Is.EqualTo($"HP {flow.Health.Current}/{flow.Health.Max}"));
+            Assert.That(hpHud.TargetRatio, Is.EqualTo(flow.Health.Current / (float)flow.Health.Max).Within(0.001f));
             Assert.That(hpHud.FillRatio, Is.EqualTo(flow.Health.Current / (float)flow.Health.Max).Within(0.01f), "current HP shown at once");
             Assert.That(hpHud.TrailRatio, Is.EqualTo(hpHud.FillRatio).Within(0.01f), "no trail carried over from the hidden time");
         }

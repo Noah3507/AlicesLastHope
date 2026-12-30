@@ -405,7 +405,7 @@ namespace AlicesLastHope.Tests.EditMode
                 Assert.That(string.IsNullOrEmpty(i.displayName) || string.IsNullOrEmpty(i.effect) || string.IsNullOrEmpty(i.description) || string.IsNullOrEmpty(i.category), Is.False, i.id);
             }
             var potion = items.Single(i => i.id == Potion);
-            Assert.That(potion.displayName, Is.EqualTo("장미 물약"));
+            Assert.That(potion.displayName, Is.EqualTo("하트 물약"));
             Assert.That(potion.healAmount, Is.EqualTo(40));
             Assert.That(items.Single(i => i.id == Spoon).effect, Is.EqualTo("장착 중인 무기입니다."));
             Assert.That(items.Where(i => i.id != Potion).All(i => i.healAmount == 0), Is.True);
@@ -415,7 +415,7 @@ namespace AlicesLastHope.Tests.EditMode
             scene.GetRootGameObjects().Select(r => r.GetComponentInChildren<T>(true)).FirstOrDefault(c => c != null);
 
         [Test]
-        public void ForestScene_Wiring_DrawOrder_ChronoTotal()
+        public void ForestScene_Wiring_ChronoTotal()
         {
             var scene = EditorSceneManager.OpenScene("Assets/_Game/Scenes/Levels/Chapter1-1_MagicForest.unity", OpenSceneMode.Additive);
             try
@@ -428,10 +428,7 @@ namespace AlicesLastHope.Tests.EditMode
                 Assert.That(flow.FindProperty("chronoDrops").objectReferenceValue, Is.Not.Null);
                 Assert.That(flow.FindProperty("itemCatalog").arraySize, Is.EqualTo(4));
 
-                var view = InScene<InventoryView>(scene).transform;
-                var order = new[] { view, InScene<StageNoticeView>(scene).transform, InScene<ForestHpHud>(scene).transform, InScene<QuickSlotHud>(scene).transform };
-                foreach (var t in order) Assert.That(t.parent, Is.EqualTo(view.parent), t.name + " on the stage HUD canvas");
-                Assert.That(order.Select(t => t.GetSiblingIndex()), Is.Ordered, "inventory under the notices, HP and quick slots on top");
+                Assert.That(InScene<InventoryView>(scene) == null && InScene<ForestHpHud>(scene) == null && InScene<QuickSlotHud>(scene) == null, Is.True, "old UI replaced (Step 18-1)");
 
                 var tuning = AssetDatabase.LoadAssetAtPath<ChronoDropTuning>(InventoryUiBuilder.ChronoTuningPath);
                 var enemies = scene.GetRootGameObjects().SelectMany(r => r.GetComponentsInChildren<ForestEncounter>(true)).SelectMany(e => e.Enemies).ToList();
@@ -440,36 +437,6 @@ namespace AlicesLastHope.Tests.EditMode
                 Assert.That(enemies.Sum(tuning.AmountFor), Is.EqualTo(140), "temporary total (Q-137)");
                 var prefab = AssetDatabase.LoadAssetAtPath<ChronoDrop>(InventoryUiBuilder.ChronoPrefabPath);
                 Assert.That(prefab.GetComponentsInChildren<Collider>(true), Is.Empty, "a drop never blocks movement or lock-on");
-            }
-            finally { EditorSceneManager.CloseScene(scene, true); }
-        }
-
-        /// <summary>CanvasScaler(1920×1080, 0.5) 계산으로 패널·퀵슬롯·재화가 화면 안에 있고 서로 겹치지 않는지 본다.</summary>
-        [TestCase(1920, 1080)]
-        [TestCase(1280, 720)]
-        [TestCase(1024, 768)]
-        [TestCase(2560, 1080)]
-        public void Layout_PanelAndHud_InsideScreen_NoOverlap(int w, int h)
-        {
-            float scale = Mathf.Pow(2f, Mathf.Lerp(Mathf.Log(w / 1920f, 2f), Mathf.Log(h / 1080f, 2f), 0.5f));
-            float cw = w / scale, ch = h / scale;
-            float fit = Mathf.Min(1f, ch / InventoryView.RequiredHeight);
-            // 조작 안내는 패널 아래(y 918~958)에 있다: 묶음 전체를 본다.
-            var group = new Rect(InventoryView.PanelPosition * fit, new Vector2(InventoryView.PanelSize.x, 958f - InventoryView.PanelPosition.y) * fit);
-            var screen = new Rect(0f, 0f, cw, ch);
-            Assert.That(screen.Contains(group.min) && screen.Contains(group.max), Is.True, $"panel {group} in {cw:F0}x{ch:F0}");
-
-            var scene = EditorSceneManager.OpenScene("Assets/_Game/Scenes/Levels/Chapter1-1_MagicForest.unity", OpenSceneMode.Additive);
-            try
-            {
-                foreach (var g in InScene<QuickSlotHud>(scene).GetComponentsInChildren<Graphic>(true))
-                {
-                    var r = g.rectTransform;
-                    Assert.That(r.anchorMin, Is.EqualTo(new Vector2(1f, 0f)), g.name + " sticks to the bottom right");
-                    var rect = new Rect(cw + r.anchoredPosition.x, ch - r.anchoredPosition.y, r.sizeDelta.x, r.sizeDelta.y);
-                    Assert.That(screen.Contains(rect.min) && screen.Contains(rect.max), Is.True, $"{g.name} {rect} in {cw:F0}x{ch:F0}");
-                    Assert.That(rect.Overlaps(group), Is.False, g.name + " beside the panel");
-                }
             }
             finally { EditorSceneManager.CloseScene(scene, true); }
         }
