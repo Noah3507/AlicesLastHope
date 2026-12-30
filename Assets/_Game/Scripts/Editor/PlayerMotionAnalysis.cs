@@ -15,7 +15,7 @@ namespace AlicesLastHope.Editor
     public static class PlayerMotionAnalysis
     {
         const float Dt = 1f / 60f;
-        /// <summary>발목이 가장 낮은 높이에서 이만큼 안이면 발바닥이 평평하게 닿은 것으로 본다 m.</summary>
+        /// <summary>발목(또는 앞꿈치)이 가장 낮은 높이에서 이만큼 안이면 땅에 닿은 것으로 본다 m.</summary>
         const float FlatBand = 0.006f;
 
         public static void AnalyzeFromCommandLine()
@@ -59,7 +59,7 @@ namespace AlicesLastHope.Editor
             Directory.CreateDirectory(dir);
             float scale = PlayerPrototypeBuilder.VisualScale;
             var log = new StringBuilder($"visual scale {scale:F4}\n");
-            foreach (var (swing, smooth) in new[] { (1f, 0), (1.25f, 3) })
+            foreach (var (swing, smooth) in new[] { (1f, 0), (AliceCharacterImport.RunStrideScale, 3) })
             {
                 var clip = swing == 1f ? AliceCharacterImport.LoadClip("ALC_Run_F") : AliceCharacterImport.MakeStrideClip("ALC_Run_F", swing, smooth);
                 if (smooth > 0) clip.name += "_s" + smooth;
@@ -176,6 +176,24 @@ namespace AlicesLastHope.Editor
                 $"cadence {120f / length:F0} steps/min, loop gap {loopGapDegrees:F1} deg / {loopGapMeters:F4} m\n{detail}";
         }
 
+        /// <summary>
+        /// 디딘 프레임: 발목이 가장 낮은(발바닥이 평평한) 구간과, 거기서 이어서 뒤꿈치를 들고 앞꿈치로 버티며 뒤로 밀리는 구간.
+        /// 앞으로 스쳐 지나가는 발은 앞꿈치가 낮아도 디딘 것이 아니다. 달리기는 평평한 순간이 짧아 앞꿈치 구간을 빼면 착지 직후 몇 프레임만 재게 된다.
+        /// </summary>
+        static bool[] PlantedFrames(Vector3[,] ankle, Vector3[,] toe, int side, int frames, bool cyclic)
+        {
+            float low = Enumerable.Range(0, frames).Min(f => ankle[side, f].y), toeLow = Enumerable.Range(0, frames).Min(f => toe[side, f].y);
+            var planted = new bool[frames];
+            for (int i = 0; i < (cyclic ? frames * 2 : frames); i++)
+            {
+                int f = i % frames, last = (f + frames - 1) % frames;
+                bool flat = ankle[side, f].y <= low + FlatBand;
+                bool onToe = i > 0 && planted[last] && toe[side, f].y <= toeLow + FlatBand && toe[side, f].z < toe[side, last].z;
+                planted[f] |= flat || onToe;
+            }
+            return planted;
+        }
+
         /// <summary>제자리 이동 클립에서 땅에 닿은 발의 뒤쪽 속도를 재서 미끄러지지 않는 이동 속도를 구한다.</summary>
         public static Gait MeasureGait(AnimationClip clip, bool detail = false)
         {
@@ -193,10 +211,10 @@ namespace AlicesLastHope.Editor
             float sum = 0f, min = float.MaxValue, max = float.MinValue; int n = 0;
             for (int s = 0; s < 2; s++)
             {
-                float low = Enumerable.Range(0, frames + 1).Min(f => ankle[s, f].y);
+                var planted = PlantedFrames(ankle, toe, s, frames, true);
                 for (int f = 1; f < frames; f++)
                 {
-                    if (ankle[s, f].y > low + FlatBand) continue;
+                    if (!planted[f]) continue;
                     float v = -(toe[s, f + 1].z - toe[s, f - 1].z) / (2f * Dt);
                     sum += v; n++; min = Mathf.Min(min, v); max = Mathf.Max(max, v);
                 }
@@ -251,21 +269,21 @@ namespace AlicesLastHope.Editor
             animator.SetBool("Grounded", true);
             if (runCandidate >= 0) animator.SetFloat(Dev.DevLocomotionCompare.RunCandidateParameter, runCandidate);
             if (walkCandidate > 0) animator.SetFloat(Dev.DevLocomotionCompare.WalkCandidateParameter, walkCandidate);
-            Transform[] ankles = { rig.Bone("foot.L"), rig.Bone("foot.R") };
+            Transform[] ankles = { rig.Bone("foot.L"), rig.Bone("foot.R") }, toes = { rig.Bone("toe.L_end"), rig.Bone("toe.R_end") };
             for (int i = 0; i < 30; i++) animator.Update(Dt);
             const int frames = 240;
-            var p = new Vector3[2, frames];
+            Vector3[,] p = new Vector3[2, frames], toe = new Vector3[2, frames];
             for (int f = 0; f < frames; f++)
             {
                 animator.Update(Dt);
-                for (int s = 0; s < 2; s++) p[s, f] = rig.Local(ankles[s].position);
+                for (int s = 0; s < 2; s++) { p[s, f] = rig.Local(ankles[s].position); toe[s, f] = rig.Local(toes[s].position); }
             }
             float sum = 0f; int n = 0;
             for (int s = 0; s < 2; s++)
             {
-                float low = Enumerable.Range(0, frames).Min(f => p[s, f].y);
+                var planted = PlantedFrames(p, toe, s, frames, false);
                 for (int f = 1; f < frames - 1; f++)
-                    if (p[s, f].y <= low + FlatBand) { sum -= (p[s, f + 1].z - p[s, f - 1].z) / (2f * Dt); n++; }
+                    if (planted[f]) { sum -= (toe[s, f + 1].z - toe[s, f - 1].z) / (2f * Dt); n++; }
             }
             return n > 0 ? sum / n : 0f;
         }
