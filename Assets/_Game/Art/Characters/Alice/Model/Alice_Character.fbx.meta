@@ -42,6 +42,11 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
+      name: M_Neck.001
+    second: {fileID: 2100000, guid: c5fd12587067c894da893814fef71f3c, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
       name: M_Necklace
     second: {fileID: 2100000, guid: 00b65313bc873cc48b31309bb6b95842, type: 2}
   - first:
@@ -63,6 +68,11 @@ ModelImporter:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
       name: M_Teaspoon
+    second: {fileID: 2100000, guid: 1c67f04e0836ea74b8886703a651bd76, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: M_Teaspoon.001
     second: {fileID: 2100000, guid: 1c67f04e0836ea74b8886703a651bd76, type: 2}
   - first:
       type: UnityEngine:Material
