@@ -46,7 +46,7 @@ namespace AlicesLastHope.Dev
             else if (k.gKey.wasPressedThisFrame) Report(GrantWeapon() ? "teaspoon + combat unlocked" : "no weapon in catalog");
             else if (k.semicolonKey.wasPressedThisFrame) Report("potion: " + Grant(ItemIds.HealPotion));
             else if (k.quoteKey.wasPressedThisFrame) Report("mushroom: " + Grant(ItemIds.Mushroom));
-            else if (k.minusKey.wasPressedThisFrame) Report("damage 30: " + flow.Health.TryApplyDamage(new DamageInfo(30, gameObject, flow.Health.transform.position, -1, 0f)));
+            else if (k.minusKey.wasPressedThisFrame) Report(Damage(30));
             else if (k.vKey.wasPressedThisFrame)
             {
                 invulnerable = !invulnerable;
@@ -61,6 +61,16 @@ namespace AlicesLastHope.Dev
             bool ok = flow.InFreePlay && spot != null;
             if (ok) flow.PlaceAt(spot);
             Report((ok ? "teleport: " : "teleport refused: ") + (spot != null ? spot.name : "-"));
+        }
+
+        /// <summary>누를 때마다 새 공격 회차로 피해를 준다. 피격 무적(1초)·회피 무적 등 실제 판정은 그대로 따른다.</summary>
+        string Damage(int amount)
+        {
+            var result = flow.Health.TryApplyDamage(new DamageInfo(amount, gameObject, flow.Health.transform.position, AttackIds.Next(), 0f));
+            string text = $"damage {amount}: {result}, HP {flow.Health.Current}/{flow.Health.Max}";
+            if (result == DamageResult.IgnoredInvulnerable) text += $" (hit invulnerable {flow.Health.HitInvulnerableRemaining:0.0}s left)";
+            if (result == DamageResult.IgnoredDisabled && invulnerable) text += " (V invulnerable is on)";
+            return text;
         }
 
         public bool GrantWeapon()

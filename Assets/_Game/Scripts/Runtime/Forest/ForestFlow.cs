@@ -355,7 +355,7 @@ namespace AlicesLastHope.Forest
 
         /// <summary>개발 도구: 앨리스에게 실제 피해를 준다(물약 검수용).</summary>
         public DamageResult DevDamagePlayer(int amount) =>
-            health != null ? health.TryApplyDamage(new DamageInfo(amount, gameObject, health.transform.position, -1, 0f)) : DamageResult.IgnoredInvulnerable;
+            health != null ? health.TryApplyDamage(new DamageInfo(amount, gameObject, health.transform.position, AttackIds.Next(), 0f)) : DamageResult.IgnoredInvulnerable;
 
         public bool DevSpawnChrono() => chronoDrops != null && ArrivalFinished && chronoDrops.SpawnDev() != null;
 

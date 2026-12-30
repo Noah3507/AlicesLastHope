@@ -180,7 +180,17 @@ namespace AlicesLastHope.Tests.PlayMode
             arena.PlaceAt(arena.ArenaCenter);
             yield return Frames(5);
             Assert.That(GameSessionState.ArenaEntered, Is.True);
-            arena.Health.Kill();
+            // 개발용 피해 단축키(Ctrl+Shift+-)를 되풀이해 사망한다. 피격 무적 1초 안의 입력만 무시된다.
+            yield return PressDamageShortcut();
+            Assert.That(arena.Health.Current, Is.EqualTo(70));
+            yield return PressDamageShortcut();
+            Assert.That((arena.Health.Current, arena.Health.LastResult), Is.EqualTo((70, DamageResult.IgnoredInvulnerable)));
+            foreach (int hp in new[] { 40, 10, 0 })
+            {
+                yield return new WaitForSeconds(1.1f);
+                yield return PressDamageShortcut();
+                Assert.That(arena.Health.Current, Is.EqualTo(hp));
+            }
             yield return Frames(3);
             Assert.That(arena.Cutscenes.TryRun(new CutsceneScript("WHILE-DEAD")), Is.False);
             yield return WaitUntil(() => arenaLoads == 3, 90f, "restart inside");
@@ -190,6 +200,12 @@ namespace AlicesLastHope.Tests.PlayMode
             Assert.That(arena.Health.Current, Is.EqualTo(arena.Health.Max));
             Assert.That((GameSessionState.HeartPotionCount, GameSessionState.Inventory.Chrono, GameSessionState.CombatUnlocked), Is.EqualTo((5, 40, true)));
             Assert.That(arena.PlayerInventory.Items.Any(i => i.id == TeaspoonId), Is.True);
+        }
+
+        IEnumerator PressDamageShortcut()
+        {
+            yield return Tap(Key.LeftCtrl, Key.LeftShift, Key.Minus);
+            yield return null;
         }
 
         [UnityTest]
