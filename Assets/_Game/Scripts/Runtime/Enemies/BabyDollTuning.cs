@@ -28,6 +28,9 @@ namespace AlicesLastHope.Enemies
         public float SpeedFor(float duration) => duration > 1e-4f && Length > 1e-4f ? Length / duration : 1f;
     }
 
+    /// <summary>같은 컨트롤러를 쓰는 아기 인형의 종류(Step 20). 재화·개발 도구처럼 종류별로 다르게 다뤄야 하는 곳이 읽는다.</summary>
+    public enum BabyDollKind { Normal, Giant }
+
     /// <summary>
     /// 아기 인형 조정 데이터(Step 10, 1208ver 잡몹 명세 초기값). 런타임 코드에 수치를 흩어 두지 않는다.
     /// 표시 크기·회전 속도·높이·지지면 탐색·사망 표시·애니메이션 구간은 임시값이며 사용자 직접 플레이 검수 뒤 조정한다(DD-019).
@@ -35,6 +38,9 @@ namespace AlicesLastHope.Enemies
     [CreateAssetMenu(menuName = "AlicesLastHope/Enemies/Baby Doll Tuning", fileName = "BabyDollTuning")]
     public sealed class BabyDollTuning : ScriptableObject
     {
+        [Tooltip("일반 / 거대. 전투 수치는 아래 값이 정하고, 이 항목은 종류 구분에만 쓴다.")]
+        public BabyDollKind kind = BabyDollKind.Normal;
+
         [Header("HP")]
         [Min(1)] public int maxHealth = 40;
 

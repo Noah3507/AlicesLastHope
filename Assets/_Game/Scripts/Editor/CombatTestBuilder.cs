@@ -19,6 +19,7 @@ namespace AlicesLastHope.Editor
     /// 진단 표시·단축키(DevCombatTestTools), 씬 전투 정책(로컬 해금, 락온 차단). 플레이어 인스턴스에 입력 제한 게이트와 시험용 인벤토리를 붙인다(티스푼은 처음부터 보유).
     /// Step 10: 아기 인형 구역(평지 1마리·2마리·벽 가림·턱 위·경사)과 DevBabyDollTools(Ctrl+Shift+0/1/2)를 더한다.
     /// Step 14: 동쪽 확장 바닥에 오뚝이 구역(단독·혼합·벽 가림·계단과 경사·턱)과 DevTumblerTools를 더한다.
+    /// Step 20: 동쪽 바닥 끝에 거대 아기 인형 단독 구역(Ctrl+Shift+'로 이동)을 더한다.
     /// 실제 적·레벨 디자인이 아니다.
     /// </summary>
     public static class CombatTestBuilder
@@ -130,6 +131,8 @@ namespace AlicesLastHope.Editor
                 BuildBabyZone(babies, babyPrefab);
                 var babyTools = dev.AddComponent<DevBabyDollTools>();
                 babyTools.Configure(babyPrefab, player.GetComponent<PlayerHealth>(), tools);
+                var giantPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(BabyDollBuilder.GiantPrefabPath);
+                if (giantPrefab != null) babyTools.ConfigureGiant(giantPrefab, BuildGiantZone(babies, giantPrefab), camController);
                 EditorUtility.SetDirty(babyTools);
                 log.AppendLine("baby doll zone: " + babies.childCount + " babies");
             }
@@ -304,6 +307,20 @@ namespace AlicesLastHope.Editor
                 t.SetPositionAndRotation(position, Quaternion.Euler(0f, 90f, 0f));
                 return t;
             }
+        }
+
+        /// <summary>
+        /// Step 20 거대 아기 인형 단독 구역(오뚝이 구역 바닥의 북동쪽). 가장 가까운 다른 적(혼합 구역 오뚝이 x 70.5, z 4)에서 18m 넘게 떨어져 있어
+        /// 이 구역에서 싸우는 동안 감지 범위(오뚝이 10m, 인형 6m)가 겹치지 않는다. 시작 표지는 감지 6m 밖이다.
+        /// </summary>
+        static Transform BuildGiantZone(Transform parent, GameObject giant)
+        {
+            var entry = new GameObject("GiantBabyEntry").transform;
+            entry.SetParent(levelRoot, false);
+            entry.position = new Vector3(85f, 0f, 6f);
+            Mark(entry.position, "거대 아기 인형 1마리(평지)");
+            Baby(parent, giant, "Giant Baby", new Vector3(85f, BabyDollBuilder.SkinWidth, 15f), 180f); // 서 있는 높이에서 시작
+            return entry;
         }
 
         static void Baby(Transform parent, GameObject prefab, string name, Vector3 feet, float yaw)

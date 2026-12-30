@@ -273,7 +273,8 @@ namespace AlicesLastHope.Dev
         {
             foreach (var baby in FindObjectsByType<BabyDollController>(FindObjectsSortMode.None))
             {
-                if (baby.Tuning == null || baby.Brain.IsAttacking || baby.Brain.State == BabyDollState.Hit) continue;
+                if (baby.Tuning == null || baby.Tuning.kind != BabyDollKind.Normal) continue; // 이전 값은 일반 인형에만 있다
+                if (baby.Brain.IsAttacking || baby.Brain.State == BabyDollState.Hit) continue;
                 if (previousBaby == null)
                 {
                     currentBaby = baby.Tuning;
