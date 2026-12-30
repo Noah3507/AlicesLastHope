@@ -317,6 +317,12 @@ namespace AlicesLastHope.GameFlow
                 return;
             }
 
+            if (GamePause.IsPaused)
+            {
+                recallGuard.Arm(); // 일시 정지 메뉴에서 누른 T는 쓰지 않는다. 남은 시간은 dt가 0이라 그대로다
+                return;
+            }
+
             if (pendingShow) ShowPending();
             else if (ConsumeRecall()) ShowCurrent();
             else Timeline.Tick(dt);

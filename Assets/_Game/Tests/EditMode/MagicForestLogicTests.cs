@@ -189,7 +189,7 @@ namespace AlicesLastHope.Tests.EditMode
             Assert.That(forest, Is.GreaterThan(giant).And.GreaterThan(-1), "forest registered after the Giant Room");
             Assert.That(EditorBuildSettings.scenes[forest].enabled, Is.True);
             Assert.That(scenes, Does.Not.Contain(MagicForestSceneBuilder.ArtScenePath), "art source scene is not a play scene");
-            Assert.That(scenes[0], Is.EqualTo("Assets/_Game/Scenes/Levels/Chapter0-1_Meadow.unity"), "meadow stays first");
+            Assert.That(scenes.IndexOf("Assets/_Game/Scenes/Levels/Chapter0-1_Meadow.unity"), Is.EqualTo(1), "meadow follows the title (DD-176)");
         }
 
         [Test]

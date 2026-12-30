@@ -152,6 +152,17 @@ namespace AlicesLastHope.Player
                     controller.SetCommand(BuildCommand(Vector2.zero, CameraYaw(), false, false));
                 return;
             }
+            if (GamePause.IsPaused)
+            {
+                // 일시 정지 메뉴(Step 18-2): 진행 중인 행동은 그대로 두고 입력만 버린다. 재개 뒤 점프는 키를 떼고 다시 눌러야 하고,
+                // 커서를 다시 잠글 때 생기는 마우스 이동량이 시점을 튀게 하지 않도록 두 프레임의 시점 입력도 버린다.
+                LookDelta = Vector2.zero;
+                SwitchDirection = 0;
+                RecenterPressed = false;
+                jumpGuard.Arm();
+                lookSkipFrames = 2;
+                return;
+            }
 
             bool lookAllowed = InputAllowedOverride ?? (Application.isFocused && Cursor.lockState == CursorLockMode.Locked);
             LookDelta = lookAllowed ? look.ReadValue<Vector2>() : Vector2.zero;

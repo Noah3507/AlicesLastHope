@@ -160,7 +160,7 @@ namespace AlicesLastHope.Tests.PlayMode
         }
 
         /// <summary>보이는 글자가 화면 안에 있고 잘리지 않았으며, 글꼴에 없는 글자(□)가 없는지 본다.</summary>
-        static void Check(Transform root, Camera cam, string what, List<string> problems)
+        internal static void Check(Transform root, Camera cam, string what, List<string> problems)
         {
             Canvas.ForceUpdateCanvases();
             foreach (var t in root.GetComponentsInChildren<TMP_Text>())
@@ -201,7 +201,7 @@ namespace AlicesLastHope.Tests.PlayMode
             return Rect.MinMaxRect(a.x, a.y, b.x, b.y);
         }
 
-        static void Save(Camera cam, RenderTexture rt, string path)
+        internal static void Save(Camera cam, RenderTexture rt, string path)
         {
             cam.Render();
             var prev = RenderTexture.active;

@@ -32,5 +32,27 @@ namespace AlicesLastHope.UI
             result.Append(line);
             return result.ToString();
         }
+
+        /// <summary><see cref="ByWords"/>와 같은 줄 수를 유지하면서 폭을 좁혀 줄 길이를 고르게 한다(가운데 정렬 대사용).</summary>
+        public static string Balanced(TMP_Text label, string text, float width)
+        {
+            string best = ByWords(label, text, width);
+            int breaks = Breaks(best);
+            if (breaks == Breaks(text)) return best;
+            for (float narrow = width - width * 0.08f; narrow > width * 0.4f; narrow -= width * 0.08f)
+            {
+                string tried = ByWords(label, text, narrow);
+                if (Breaks(tried) != breaks) break;
+                best = tried;
+            }
+            return best;
+        }
+
+        static int Breaks(string s)
+        {
+            int n = 0;
+            foreach (char c in s ?? string.Empty) if (c == '\n') n++;
+            return n;
+        }
     }
 }

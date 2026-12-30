@@ -9,6 +9,7 @@ using AlicesLastHope.GiantRoom;
 using AlicesLastHope.Interaction;
 using AlicesLastHope.Player;
 using AlicesLastHope.PlayerCamera;
+using AlicesLastHope.UI;
 using Unity.Profiling;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -95,6 +96,10 @@ namespace AlicesLastHope.Dev
 
         IEnumerator Run()
         {
+            // 0. 타이틀에서 새 게임(Step 18-2)
+            yield return Until(() => Find<OfficialTitleScreen>() != null, 60f, "title");
+            var title = Find<OfficialTitleScreen>();
+            if (title != null) Log($"title new game = {title.StartNewGame()}");
             // 1. 초원 → 거인의 방(실제 로드 API, 토끼굴 연출은 생략)
             yield return Until(() => Find<Chapter0Director>() != null, 60f, "meadow director");
             yield return new WaitForSecondsRealtime(4f);

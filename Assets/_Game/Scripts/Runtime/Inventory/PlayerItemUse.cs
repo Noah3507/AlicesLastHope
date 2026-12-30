@@ -139,6 +139,7 @@ namespace AlicesLastHope.Inventory
         {
             if (inventory == null || health == null || !health.isActiveAndEnabled) return "no inventory or health";
             if (!health.IsAlive) return "dead";
+            if (GamePause.IsPaused) return "paused";
             if (!CombatScenePolicy.CombatAllowedNow) return "combat not allowed";
             if (gate != null && gate.IsBlocked) return "input blocked";
             if (gate != null && gate.LastReleaseFrame == Time.frameCount) return "input released this frame";
