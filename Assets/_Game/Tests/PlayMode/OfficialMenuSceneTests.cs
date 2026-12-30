@@ -316,6 +316,94 @@ namespace AlicesLastHope.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator Settings_ArrowClicks_FollowTheDrawnArrows_InPauseMenuAndTitle()
+        {
+            var keys = new[] { GameSettings.VolumeKey, GameSettings.LookKey };
+            var before = keys.Select(k => PlayerPrefs.HasKey(k) ? PlayerPrefs.GetFloat(k) : (float?)null).ToArray();
+            try
+            {
+                yield return LoadReady();
+                yield return OpenMenu();
+                yield return Keys(Key.DownArrow, Key.Enter);
+                yield return ClickArrows(official.Ui.pauseMenu.menu, "pause");
+
+                yield return SceneManager.LoadSceneAsync(OfficialPauseMenu.TitleScenePath);
+                yield return Keys(Key.DownArrow, Key.Enter);
+                yield return ClickArrows(Object.FindAnyObjectByType<OfficialUi>().Ui.titleMenu.menu, "title");
+            }
+            finally
+            {
+                for (int i = 0; i < keys.Length; i++)
+                    if (before[i].HasValue) PlayerPrefs.SetFloat(keys[i], before[i].Value);
+                    else PlayerPrefs.DeleteKey(keys[i]);
+                PlayerPrefs.Save();
+                GameSettings.ApplyVolume();
+            }
+        }
+
+        /// <summary>두 설정 줄에서 그려진 화살표를 실제 마우스로 누른다. 이름을 누르면 바뀌지 않고, 키보드는 그대로다.</summary>
+        IEnumerator ClickArrows(AliceUISystem.AliceMenuList list, string where)
+        {
+            yield return Settle();
+            GameSettings.StepVolume(-99);
+            GameSettings.StepVolume(5);
+            GameSettings.StepLook(-99);
+            GameSettings.StepLook(8);
+            for (int row = 0; row < 2; row++)
+            {
+                Func<float> value = row == 0 ? () => GameSettings.Volume : () => GameSettings.Look;
+                var label = list.rows[row];
+                float start = value();
+                foreach (var (target, step) in new[] { ('‹', -1), ('‹', -1), ('›', 1), ('›', 1), ('›', 1), (label.text[0], 0) })
+                {
+                    float expected = value() + step * GameSettings.Step;
+                    yield return ClickAt(GlyphCenter(label, target, null));
+                    Assert.That(value(), Is.EqualTo(expected).Within(0.001f), $"{where} row {row} '{target}' {label.text}");
+                    Assert.That(label.text, Does.Contain($"‹ {Mathf.RoundToInt(expected * 100f)} ›"));
+                }
+                Assert.That(value(), Is.EqualTo(start + GameSettings.Step).Within(0.001f));
+                Assert.That(list.Index, Is.EqualTo(row));
+                yield return Tap(Key.LeftArrow);
+                Assert.That(value(), Is.EqualTo(start).Within(0.001f), "left key");
+                yield return Tap(Key.RightArrow);
+                yield return Tap(Key.Enter);
+                Assert.That(value(), Is.EqualTo(start + 2 * GameSettings.Step).Within(0.001f), "right key and Enter");
+            }
+        }
+
+        IEnumerator ClickAt(Vector2 at)
+        {
+            foreach (bool down in new[] { false, true, false })
+            {
+                InputSystem.QueueStateEvent(mouse, new MouseState { position = at }.WithButton(MouseButton.Left, down));
+                yield return Frames(2);
+            }
+        }
+
+        /// <summary>그려진 글자의 가운데(화면 좌표).</summary>
+        static Vector2 GlyphCenter(TMPro.TMP_Text label, char c, Camera cam)
+        {
+            label.ForceMeshUpdate();
+            var g = label.textInfo.characterInfo.Take(label.textInfo.characterCount).First(x => x.character == c);
+            return RectTransformUtility.WorldToScreenPoint(cam, label.transform.TransformPoint((g.bottomLeft + g.topRight) * 0.5f));
+        }
+
+        static void CheckArrows(AliceUISystem.AliceMenuList list, Camera cam, string where, List<string> problems)
+        {
+            for (int row = 0; row < 2; row++)
+            {
+                var label = list.rows[row];
+                foreach (var (c, want) in new[] { ('‹', -1), ('›', 1), (label.text[0], 0) })
+                {
+                    var at = GlyphCenter(label, c, cam);
+                    int got = OfficialMenu.ArrowAt(label, at, cam);
+                    if (got != want) problems.Add($"{where} row {row} '{c}': direction {got}");
+                    if (!RectTransformUtility.RectangleContainsScreenPoint(label.rectTransform, at, cam)) problems.Add($"{where} row {row} '{c}' is outside the clickable row");
+                }
+            }
+        }
+
+        [UnityTest]
         public IEnumerator Layout_FourResolutions_MenuDialogueDeathTitle()
         {
             yield return LoadReady();
@@ -419,6 +507,7 @@ namespace AlicesLastHope.Tests.PlayMode
                         yield return show();
                         yield return new WaitForSecondsRealtime(0.6f);
                         OfficialUiSceneTests.Check(root(), cam, $"{name} {w}x{h}", problems);
+                        if (name.EndsWith("settings")) CheckArrows(root().GetComponentInChildren<AliceUISystem.AliceMenuList>(), cam, $"{name} {w}x{h}", problems);
                         OfficialUiSceneTests.Save(cam, rt, $"{dir}/{name}_{w}x{h}.png");
                     }
                     cam.targetTexture = null;
