@@ -38,6 +38,8 @@ namespace AlicesLastHope.Tests.PlayMode
             }
         }
 
+        static bool IsGiant(BabyDollController b) => b.Tuning.kind == BabyDollKind.Giant;
+
         [UnityTest]
         public IEnumerator CombatTest_BabyZone_ResetRespawnsFullHpIdle_PauseHookToggles()
         {
@@ -48,31 +50,40 @@ namespace AlicesLastHope.Tests.PlayMode
             var tools = Object.FindAnyObjectByType<DevBabyDollTools>();
             var combatTools = Object.FindAnyObjectByType<DevCombatTestTools>();
             Assert.That(tools, Is.Not.Null);
-            Assert.That(tools.Babies.Count, Is.EqualTo(8), "flat 1, pair 2, wall, ledge, slope, mixed zone 2 (Step 14)");
+            Assert.That(tools.Babies.Count, Is.EqualTo(9), "flat 1, pair 2, wall, ledge, slope, mixed zone 2 (Step 14), giant 1 (Step 20)");
+            Assert.That(tools.Babies.Count(IsGiant), Is.EqualTo(1));
             var spawn = combatTools.Combat.transform.position;
             foreach (var b in tools.Babies)
             {
-                Assert.That(b.Health.Current, Is.EqualTo(40));
+                Assert.That(b.Health.Current, Is.EqualTo(IsGiant(b) ? 120 : 40));
                 Assert.That(CombatMath.HorizontalDistance(b.transform.position, spawn), Is.GreaterThan(b.Tuning.loseRange), b.name + " far from the start point");
             }
             yield return new WaitForSeconds(0.5f);
             Assert.That(tools.Babies.All(b => b.Brain.State == BabyDollState.Idle), "nobody chases at the start point");
+            var giant = tools.Babies.Single(IsGiant);
+            string giantName = giant.name;
+            foreach (var e in Object.FindObjectsByType<EncounterEnemy>(FindObjectsSortMode.None))
+                if (e != giant) Assert.That(CombatMath.HorizontalDistance(e.transform.position, giant.transform.position), Is.GreaterThan(giant.Tuning.detectRange + 10f), e.name + " stays out of the giant fight");
             var names = tools.Babies.Select(b => b.name).OrderBy(n => n).ToArray();
             var positions = tools.Babies.Select(b => b.transform.position).ToArray();
 
-            var hurt = tools.Babies[0];
+            var normals = tools.Babies.Where(b => !IsGiant(b)).ToArray();
+            var hurt = normals[0];
             hurt.Health.TryApplyDamage(new DamageInfo(10, null, hurt.transform.position, AttackIds.Next()));
-            var killed = tools.Babies[1];
+            var killed = normals[1];
             killed.Health.TryApplyDamage(new DamageInfo(40, null, killed.transform.position, AttackIds.Next()));
             Assert.That(killed.Brain.IsDead);
+            giant.Health.TryApplyDamage(new DamageInfo(120, null, giant.transform.position, AttackIds.Next()));
+            Assert.That(giant.Brain.IsDead);
             combatTools.ResetAll(); // Ctrl+Shift+8·사망 뒤 재시작 경로
             yield return null;
-            Assert.That(hurt == null && killed == null, "old instances removed");
-            Assert.That(tools.Babies.Count, Is.EqualTo(8));
+            Assert.That(hurt == null && killed == null && giant == null, "old instances removed");
+            Assert.That(tools.Babies.Count, Is.EqualTo(9));
+            Assert.That(tools.Babies.Single(IsGiant).name, Is.EqualTo(giantName), "the giant comes back as a giant");
             Assert.That(tools.Babies.Select(b => b.name).OrderBy(n => n).ToArray(), Is.EqualTo(names));
             foreach (var b in tools.Babies)
             {
-                Assert.That(b.Health.Current, Is.EqualTo(40));
+                Assert.That(b.Health.Current, Is.EqualTo(IsGiant(b) ? 120 : 40));
                 Assert.That(b.Brain.State, Is.EqualTo(BabyDollState.Idle));
                 Assert.That(positions.Any(p => (p - b.transform.position).sqrMagnitude < 0.05f), b.name + " back at its spawn");
             }

@@ -80,6 +80,51 @@ namespace AlicesLastHope.Tests.EditMode
             Assert.That(t.AttackDuration, Is.EqualTo(1.05f).Within(1e-4f));
         }
 
+        /// <summary>Step 20 거대 아기 인형 후보 수치(요청서 3장). 사용자 확인 없이 바뀌면 실패한다.</summary>
+        [Test]
+        public void GiantTuningAsset_MatchesTheStep20Candidate()
+        {
+            var g = AssetDatabase.LoadAssetAtPath<BabyDollTuning>(BabyDollBuilder.GiantTuningPath);
+            Assert.That(g, Is.Not.Null);
+            Assert.That((g.kind, Asset.kind), Is.EqualTo((BabyDollKind.Giant, BabyDollKind.Normal)));
+            Assert.That((g.maxHealth, g.damage), Is.EqualTo((120, 20)));
+            Assert.That((g.moveSpeed, g.turnSpeed, g.chaseCycle), Is.EqualTo((1.8f, 240f, 1.75f)));
+            Assert.That((g.detectRange, g.loseRange, g.attackStartDistance, g.attackRange), Is.EqualTo((6f, 10f, 1.7f, 1.3f)));
+            Assert.That((g.windup, g.swingDuration, g.swingCount, g.recover, g.hitStun), Is.EqualTo((0.8f, 0.35f, 3, 1.2f, 0.35f)));
+            Assert.That((g.knockbackScale, g.occlusionOriginHeight, g.swingSuperArmor), Is.EqualTo((0.3f, 0.87f, true)));
+        }
+
+        /// <summary>보이는 키는 루트가 아니라 Visual만 조정하고, 충돌체와 조준 높이는 크기에 맞춘 값이다.</summary>
+        [TestCase(BabyDollBuilder.PrefabPath, 0.825f, 0.15f, 0.79f, 0.45f)]
+        [TestCase(BabyDollBuilder.GiantPrefabPath, 1.60f, 0.29f, 1.52f, 0.85f)]
+        public void PrefabSize_VisibleHeightBodyAndAim(string path, float visible, float radius, float height, float aim)
+        {
+            var go = Object.Instantiate(AssetDatabase.LoadAssetAtPath<GameObject>(path));
+            try
+            {
+                Assert.That(go.transform.localScale, Is.EqualTo(Vector3.one), "root scale stays 1");
+                var visual = go.transform.Find("Visual");
+                var (feet, top) = BabyDollBuilder.MeasureIdle(visual.gameObject);
+                float ground = visual.localPosition.y + feet;
+                TestContext.WriteLine($"{go.name}: visual scale {visual.localScale.y:F3}, height {top - feet:F3} m, feet {ground * 100f:F2} cm from the root");
+                Assert.That(top - feet, Is.EqualTo(visible).Within(0.03f));
+                Assert.That(ground, Is.EqualTo(-BabyDollBuilder.SkinWidth).Within(0.005f), "feet on the floor while the body rests one skin width above it");
+                var cc = go.GetComponent<CharacterController>();
+                Assert.That((cc.radius, cc.height, cc.center.y, cc.stepOffset), Is.EqualTo((radius, height, height * 0.5f, 0.25f)));
+                Assert.That(go.GetComponent<EnemyHealth>().AimPoint.y - go.transform.position.y, Is.EqualTo(aim).Within(1e-4f));
+            }
+            finally { Object.DestroyImmediate(go); }
+        }
+
+        [Test]
+        public void GiantZoneKey_IsFreeInTheEditor()
+        {
+            var shortcuts = UnityEditor.ShortcutManagement.ShortcutManager.instance;
+            var code = (KeyCode)System.Enum.Parse(typeof(KeyCode), AlicesLastHope.Dev.DevBabyDollTools.GiantZoneKey.ToString());
+            Assert.That(shortcuts.GetAvailableShortcutIds().Where(id => shortcuts.GetShortcutBinding(id).keyCombinationSequence
+                .Any(k => k.action && k.shift && !k.alt && k.keyCode == code)), Is.Empty);
+        }
+
         [Test]
         public void ClipSegments_MatchImportedClips_StartAtZero_AndHitWindowsMapToContactFrames()
         {
