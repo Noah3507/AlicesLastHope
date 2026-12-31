@@ -161,11 +161,13 @@ namespace AlicesLastHope.Tests
             }
         }
 
-        /// <summary>보스 시작 키가 Unity 단축키와 겹치면 Editor 창이 열려 전투를 시작할 수 없다(검수에서 Ctrl+Shift+B가 겹쳤다).</summary>
-        [Test]
-        public void BossStartKey_IsFreeInUnityShortcuts()
+        /// <summary>보스 개발 키가 Unity 단축키와 겹치면 Editor가 먼저 받아 작동하지 않는다(검수에서 Ctrl+Shift+B와 N이 겹쳤다).</summary>
+        [TestCase(AlicesLastHope.Dev.DevArenaTools.StartBossKey)]
+        [TestCase(AlicesLastHope.Dev.DevArenaTools.SpecialDashKey)]
+        [TestCase(AlicesLastHope.Dev.DevArenaTools.BossCameraKey)]
+        public void BossDevKey_IsFreeInUnityShortcuts(UnityEngine.InputSystem.Key key)
         {
-            Assert.That(System.Enum.TryParse(AlicesLastHope.Dev.DevArenaTools.StartBossKey.ToString(), true, out KeyCode code), Is.True);
+            Assert.That(System.Enum.TryParse(key.ToString(), true, out KeyCode code), Is.True);
             const UnityEditor.ShortcutManagement.ShortcutModifiers ctrlShift = UnityEditor.ShortcutManagement.ShortcutModifiers.Action | UnityEditor.ShortcutManagement.ShortcutModifiers.Shift;
             var manager = UnityEditor.ShortcutManagement.ShortcutManager.instance;
             var taken = manager.GetAvailableShortcutIds().Where(id => manager.GetShortcutBinding(id).keyCombinationSequence.Any(k => k.keyCode == code && k.modifiers == ctrlShift)).ToArray();

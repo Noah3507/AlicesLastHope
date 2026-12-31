@@ -164,7 +164,7 @@ namespace AlicesLastHope.Tests.PlayMode
 
             // 특수 패턴 무적
             arena.Health.SuppressDamage(this);
-            yield return Force(Key.Digit0);
+            yield return Force(DevArenaTools.SpecialDashKey);
             Assert.That(link.TryApplyDamage(new DamageInfo(20, player.gameObject, Alice, AttackIds.Next())), Is.EqualTo(DamageResult.IgnoredInvulnerable));
             Assert.That(boss.hp, Is.EqualTo(310));
             arena.Health.ReleaseDamageSuppression(this);
@@ -383,7 +383,7 @@ namespace AlicesLastHope.Tests.PlayMode
             yield return Begin(b => b.patternRest = 999f);
             Vector3 spot = Center + Quaternion.Euler(0f, 30f, 0f) * Vector3.forward * fromCenter;
             Teleport(spot, 0f);
-            yield return Force(Key.Digit0);
+            yield return Force(DevArenaTools.SpecialDashKey);
             int dashes = 0;
             float aimed = 0f, lockedAt = -1f, warnAt = 0f, worstLock = 0f;
             Vector3 lockedDir = default;
@@ -442,7 +442,7 @@ namespace AlicesLastHope.Tests.PlayMode
         {
             yield return Begin(b => b.patternRest = 999f);
             Teleport(Center + Vector3.forward * 8f, 0f);
-            yield return Force(Key.Digit0);
+            yield return Force(DevArenaTools.SpecialDashKey);
             yield return WaitUntil(() => Applied(Attack.Dash) == 1, 60f, "first dash hits");
             Assert.That(arena.Health.Current, Is.EqualTo(50));
             // 밀림은 기존 피격 시스템 한 번만(원본 거리 2.6m)
@@ -458,7 +458,7 @@ namespace AlicesLastHope.Tests.PlayMode
             Teleport(Center + Vector3.right * 6f, 0f);
             yield return Frames(3);
             events.Clear();
-            yield return Force(Key.Digit0);
+            yield return Force(DevArenaTools.SpecialDashKey);
             float worst = 0f;
             Vector3 last = Alice;
             for (float t = 0f; t < 25f && !boss.groggy; t += Time.deltaTime)
@@ -483,7 +483,7 @@ namespace AlicesLastHope.Tests.PlayMode
             yield return Begin(Calm);
             // 돌진 예고 중 이탈: 예고·보스·벽·카메라가 바로 정리된다
             Teleport(Center + Vector3.forward * 10f, 0f);
-            yield return Force(Key.Digit0);
+            yield return Force(DevArenaTools.SpecialDashKey);
             yield return WaitUntil(() => boss.dashAiming && warnings.StripVisible, 60f, "dash warning");
             Teleport(arena.ArrivalSpawn.position, 0f);
             yield return Frames(2);
@@ -550,7 +550,7 @@ namespace AlicesLastHope.Tests.PlayMode
             Assert.That((menu.IsOpen, fight.IsActive, boss.Fighting, ui.BossShown), Is.EqualTo((false, true, true, true)));
             foreach (float expected in new[] { 6f, 4.5f, 5f })
             {
-                yield return Force(Key.N);
+                yield return Force(DevArenaTools.BossCameraKey);
                 Assert.That(camCtl.DistanceOverride, Is.EqualTo(expected));
             }
         }
