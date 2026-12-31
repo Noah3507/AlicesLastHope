@@ -14,10 +14,10 @@ using UnityEngine;
 namespace AlicesLastHope.Arena
 {
     /// <summary>
-    /// 챕터 1-2 경기장 흐름(Step 19-2): 도착 연출 → 진입·탐색 → 북쪽 출구 임시 완료. 보스전은 없다(Step 21에서 이 흐름에 잇는다).
+    /// 챕터 1-2 경기장 흐름(Step 19-2): 도착 연출 → 진입 → 유니콘 보스전(<see cref="ArenaBossStage"/>) → 북쪽 출구 임시 완료.
     /// <para>도착: Awake에서 첫 프레임부터 암전·입력 제한·낙하 복구 중지·피해 억제를 잡고 세션 인벤토리를 연결한다. 게임플레이 시작 뒤 페이드 인하고 소유권을 푼다.</para>
     /// <para>사망: 같은 씬을 세션 그대로 다시 불러온다. 관문 안쪽에 들어간 뒤라면 안쪽 바닥에서, 아니면 외부 도착 지점에서 시작한다.</para>
-    /// <para>임시 완료: <see cref="finishTarget"/>과 완료 화면은 유니콘 보스전이 생기면 제거한다. 보스 처치·보상·시계 해금은 기록하지 않는다.</para>
+    /// <para>임시 완료: <see cref="finishTarget"/>은 보스를 정식으로 처치한 뒤에만 쓸 수 있다. 다음 스테이지가 생기면 완료 화면과 함께 교체한다. 시계 해금은 없다.</para>
     /// </summary>
     [DefaultExecutionOrder(50)]
     [DisallowMultipleComponent]
@@ -25,7 +25,7 @@ namespace AlicesLastHope.Arena
     {
         public const string FinishPrompt = "프로토타입 마치기";
         public const string CompletionTitle = "프로토타입 완료";
-        public const string CompletionBody = "흔들말을 쫓아 경기장에 도착했습니다.";
+        public const string CompletionBody = "경기장에서 흔들말을 진정시켰습니다.";
         public const string CompletionPrompt = "Enter 키를 눌러 새 게임을 시작하세요.";
         public const string RestartFailedTitle = "다시 시작하지 못했습니다";
 
@@ -51,17 +51,19 @@ namespace AlicesLastHope.Arena
         [Header("씬")]
         [Tooltip("외부 도착 지점(남쪽 관문 앞).")]
         [SerializeField] Transform arrivalSpawn;
-        [Tooltip("관문 안쪽 바닥. 들어간 뒤 사망하면 여기서 다시 시작한다(보스전 재시작 위치 후보).")]
+        [Tooltip("관문 안쪽 바닥. 들어간 뒤 사망하면 여기서 다시 시작한다.")]
         [SerializeField] Transform insideSpawn;
-        [Tooltip("경기장 바닥 중심(보스 등장 위치 후보).")]
+        [Tooltip("경기장 바닥 중심.")]
         [SerializeField] Transform arenaCenter;
         [Tooltip("중심에서 이 수평 거리 안이면 경기장 안으로 본다 m.")]
         [SerializeField, Min(1f)] float insideRadius = 41f;
-        [Tooltip("임시 완료 상호작용(북쪽 출구). Step 21에서 제거한다.")]
+        [Tooltip("임시 완료 상호작용(북쪽 출구). 다음 스테이지가 생기면 교체한다.")]
         [SerializeField] Interactable finishTarget;
         [SerializeField] string newGameScenePath = ForestFlow.MeadowScenePath;
-        [Tooltip("유니콘 전투(Step 21). 전투 중에는 임시 완료를 쓸 수 없다.")]
+        [Tooltip("유니콘 전투 한 판(Step 21-1).")]
         [SerializeField] ArenaBossFight bossFight;
+        [Tooltip("정식 보스전 진행: 시작, 처치 기록, 승리(Step 21-2).")]
+        [SerializeField] ArenaBossStage bossStage;
 
         [Header("연출 수치 [임시]")]
         [SerializeField, Min(0f)] float arrivalHoldSeconds = 0.6f;
@@ -82,6 +84,7 @@ namespace AlicesLastHope.Arena
         public PlayerHealth Health => health;
         public Interactable FinishTarget => finishTarget;
         public ArenaBossFight BossFight => bossFight;
+        public ArenaBossStage BossStage => bossStage;
         public Transform ArrivalSpawn => arrivalSpawn;
         public Transform InsideSpawn => insideSpawn;
         public Transform ArenaCenter => arenaCenter;
@@ -194,18 +197,21 @@ namespace AlicesLastHope.Arena
             ArrivalFinished && !Leaving && cutscenes != null && !cutscenes.IsRunning
             && !(inventoryController != null && inventoryController.IsOpen) && health != null && health.IsAlive;
 
-        bool InBossFight => bossFight != null && bossFight.IsActive;
+        /// <summary>북쪽 출구를 쓸 수 있는지: 보스를 정식으로 처치했고 다른 전투가 진행 중이 아니다.</summary>
+        bool CanFinish => InFreePlay && GameSessionState.UnicornDefeated && !bossFight.IsActive && !bossStage.InVictory;
 
         void Update()
         {
-            if (finishTarget != null) finishTarget.SetInteractable(InFreePlay && !InBossFight);
+            if (finishTarget != null) finishTarget.SetInteractable(CanFinish);
             if (!ArrivalFinished || player == null || arenaCenter == null) return;
             if (!GameSessionState.ArenaEntered && InFreePlay)
             {
                 Vector3 d = player.transform.position - arenaCenter.position;
                 if (Mathf.Abs(d.y) < 3f && new Vector2(d.x, d.z).magnitude <= insideRadius) GameSessionState.MarkArenaEntered();
             }
-            string objective = GameSessionState.ArenaEntered ? Chapter0ObjectiveIds.ArenaNorthExitTemporary : Chapter0ObjectiveIds.ForestChaseHorse;
+            string objective = !GameSessionState.ArenaEntered ? Chapter0ObjectiveIds.ForestChaseHorse
+                : GameSessionState.UnicornDefeated && !bossStage.InVictory ? Chapter0ObjectiveIds.ArenaNorthExitTemporary
+                : Chapter0ObjectiveIds.ArenaCalmUnicorn;
             if (director.Progress.CurrentObjectiveId != objective) director.Progress.SetObjective(objective);
         }
 
@@ -247,11 +253,11 @@ namespace AlicesLastHope.Arena
             if (completion != null) completion.ShowLoading();
         }
 
-        // ------------------------------------------------------------------ 임시 완료(Step 21에서 제거)
+        // ------------------------------------------------------------------ 임시 완료(다음 스테이지가 생기면 교체)
 
         bool RequestFinish(Interactable _)
         {
-            if (!InFreePlay || InBossFight) return false;
+            if (!CanFinish) return false;
             var s = new CutsceneScript("C1-AR-FINISH-TEMP");
             s.Add(CutsceneStep.FadeOut(finishFadeSeconds));
             s.Add(CutsceneStep.Custom("completion screen", CompletionScreen));
@@ -290,7 +296,7 @@ namespace AlicesLastHope.Arena
             {
                 FinishPrompt, CompletionTitle, CompletionBody, CompletionPrompt, RestartFailedTitle, ForestFlow.ArenaLoadFailedBody, ForestFlow.ArenaLoadFailedPrompt,
                 StageCompletionView.LoadingText, StageLoadingIndicator.Text, Chapter0ObjectiveTexts.RecallHint,
-                Chapter0ObjectiveTexts.Get(Chapter0ObjectiveIds.ForestChaseHorse), Chapter0ObjectiveTexts.Get(Chapter0ObjectiveIds.ArenaNorthExitTemporary),
+                Chapter0ObjectiveTexts.Get(Chapter0ObjectiveIds.ForestChaseHorse), Chapter0ObjectiveTexts.Get(Chapter0ObjectiveIds.ArenaCalmUnicorn), Chapter0ObjectiveTexts.Get(Chapter0ObjectiveIds.ArenaNorthExitTemporary),
             });
         }
     }

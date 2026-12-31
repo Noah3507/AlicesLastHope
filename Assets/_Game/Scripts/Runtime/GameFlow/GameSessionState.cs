@@ -77,6 +77,9 @@ namespace AlicesLastHope.GameFlow
         /// <summary>경기장 안(관문 안쪽 바닥)에 들어간 적이 있는지(Step 19-2). 사망 뒤 재시작 위치만 정한다: 켜져 있으면 관문 안쪽, 아니면 외부 도착 지점.</summary>
         public static bool ArenaEntered { get; private set; }
 
+        /// <summary>경기장에서 유니콘을 정식으로 처치했는지(Step 21-2). 시험 전투는 기록하지 않는다.</summary>
+        public static bool UnicornDefeated { get; private set; }
+
         public static void MarkOpeningSeen() => OpeningSeen = true;
         public static void MarkGiantRoomArrivalSeen() => GiantRoomArrivalSeen = true;
         public static void MarkGiantRoomCompleted() => GiantRoomCompleted = true;
@@ -125,6 +128,14 @@ namespace AlicesLastHope.GameFlow
         }
         public static void MarkForestCompleted() => ForestCompleted = true;
         public static void MarkArenaEntered() => ArenaEntered = true;
+        /// <summary>유니콘 처치를 기록하고 첫 처치 크로노를 준다. 세션에 한 번만: 이미 기록했으면 아무것도 바꾸지 않고 false.</summary>
+        public static bool TryRecordUnicornDefeat(int chrono)
+        {
+            if (UnicornDefeated) return false;
+            UnicornDefeated = true;
+            Inventory.AddChrono(chrono);
+            return true;
+        }
 
         /// <summary>앱을 끄지 않고 새 게임을 시작할 때 세션 상태를 처음으로 돌린다.</summary>
         public static void StartNewGame()
@@ -150,6 +161,7 @@ namespace AlicesLastHope.GameFlow
             ForestRewardClaimed = false;
             ForestCompleted = false;
             ArenaEntered = false;
+            UnicornDefeated = false;
         }
 
         /// <summary>테스트 전용: 실행 직후 상태로 되돌린다(정적 상태가 테스트 순서에 영향을 주지 않게 TearDown에서 쓴다).</summary>

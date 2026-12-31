@@ -167,6 +167,31 @@ namespace AlicesLastHope.UI
             ui.HideBoss();
         }
 
+        // ------------------------------------------------------------------ 승리 화면(Step 21-2)
+
+        public bool VictoryShown { get; private set; }
+
+        /// <summary>
+        /// 정식 승리 화면을 보인다. chrono는 이미 받은 양이고 표시만 한다(0이면 줄을 숨긴다).
+        /// 제공된 <see cref="AliceUI.ShowVictory"/>는 크로노를 직접 더하고 시간도 스스로 재므로 쓰지 않는다.
+        /// </summary>
+        public void ShowVictory(int chrono)
+        {
+            VictoryShown = true;
+            ui.victoryRewardRoot.SetActive(chrono > 0);
+            if (chrono > 0) ui.victoryReward.text = AliceUIText.Fill(ui.texts.noticeChrono, chrono.ToString("N0"));
+            ui.SetHudVisible(false);
+            ui.victory.Show();
+        }
+
+        public void HideVictory()
+        {
+            if (!VictoryShown) return;
+            VictoryShown = false;
+            ui.victory.Hide();
+            ui.SetHudVisible(true);
+        }
+
         // ------------------------------------------------------------------ 상호작용·획득 알림
 
         /// <summary>F 안내. null이면 숨긴다.</summary>
@@ -283,7 +308,7 @@ namespace AlicesLastHope.UI
             texts.AddRange(items.AllTexts());
             texts.AddRange(new[]
             {
-                t.titleContinue, t.titleNew, t.titleSettings, t.titleQuit, t.pauseResume, t.pauseTitleScreen, t.settingVolume, t.settingLook, t.settingBack, "‹›", t.pauseTitle, t.deathTitle, t.deathInfo,
+                t.titleContinue, t.titleNew, t.titleSettings, t.titleQuit, t.pauseResume, t.pauseTitleScreen, t.settingVolume, t.settingLook, t.settingBack, "‹›", t.pauseTitle, t.deathTitle, t.deathInfo, t.victoryTitle, t.noticeChrono,
                 OfficialPauseMenu.ConfirmText, OfficialPauseMenu.ConfirmYes, OfficialPauseMenu.ConfirmNo, OfficialPauseMenu.LeavingText,
                 StageCompletionView.TitleText, StageCompletionView.BodyText, StageCompletionView.PromptText, StageCompletionView.LoadingText,
             });

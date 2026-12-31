@@ -15,7 +15,7 @@ namespace AlicesLastHope.Dev
     /// <item>; : 하트 물약 1개, ' : 버섯 1개, - : 피해 30, V: 무적 켜기/끄기</item>
     /// <item>` (숫자 1 왼쪽): 유니콘 전투 시작·처음부터(티스푼이 없으면 지급, 앨리스 체력 가득). 7 뿔찌르기, 8 앞발, J 뒷발, 쉼표(,) 특수 돌진, = 그로기, K 보스 HP 1, 마침표(.) 전투 카메라 4.5/5/6m</item>
     /// </list>
-    /// 보스 키는 이 전투의 상태만 바꾼다. 세션에 처치나 보상을 기록하지 않는다(Step 21-1).
+    /// ` 로 시작한 전투와 K로 HP를 바꾼 전투는 시험 전투가 되어 처치와 보상을 기록하지 않는다. 나머지 보스 키는 정식 전투를 그대로 둔다.
     /// </summary>
     public sealed class DevArenaTools : MonoBehaviour
     {
@@ -79,11 +79,12 @@ namespace AlicesLastHope.Dev
             {
                 if (fight.IsActive)
                 {
+                    fight.MarkTest();
                     var boss = fight.Boss.Boss;
                     boss.hp = 1;
                     boss.onHpChanged.Invoke(1f / boss.maxHp);
                 }
-                Report(fight.IsActive ? "boss HP 1" : "no boss fight");
+                Report(fight.IsActive ? "boss HP 1 (test fight: no record or reward)" : "no boss fight");
             }
             else if (k[BossCameraKey].wasPressedThisFrame)
             {

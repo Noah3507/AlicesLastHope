@@ -1,6 +1,7 @@
 using System;
 using AlicesLastHope.Combat;
 using AlicesLastHope.Enemies;
+using AlicesLastHope.GameFlow;
 using AlicesLastHope.PlayerCamera;
 using AlicesLastHope.UI;
 using UnityEngine;
@@ -9,8 +10,8 @@ namespace AlicesLastHope.Arena
 {
     /// <summary>
     /// 경기장 유니콘 전투 한 판의 시작과 정리(Step 21-1): 보스 켜기, 관문 틈을 막는 투명벽, 카메라 거리, 체력바.
-    /// 어떤 이유로 끝나도 <see cref="End"/> 한 곳에서 되돌린다. 처치 기록·보상·목표·승리 화면은 여기 없다(21-2에서 잇는다).
-    /// 21-1에서는 개발 키로만 시작한다.
+    /// 어떤 이유로 끝나도 <see cref="End"/> 한 곳에서 되돌린다. 처치 기록·보상·승리 화면은 <see cref="ArenaBossStage"/>가 맡는다.
+    /// 정식 전투는 <see cref="StartOfficial"/>, 개발 키의 시험 전투는 <see cref="StartFight"/>로 시작한다.
     /// </summary>
     [DefaultExecutionOrder(60)] // ArenaFlow(50) 뒤
     [DisallowMultipleComponent]
@@ -38,6 +39,10 @@ namespace AlicesLastHope.Arena
         public GameObject GateWalls => gateWalls;
         /// <summary>전투 중인지(보스가 쓰러지는 동작은 포함하지 않는다).</summary>
         public bool IsActive { get; private set; }
+        /// <summary>기록과 보상이 있는 정식 전투인지. 개발 키로 시작하거나 보스 HP를 바꾸면 false.</summary>
+        public bool IsOfficial { get; private set; }
+        /// <summary>쓰러지는 동작까지 끝났는지.</summary>
+        public bool HasCollapsed { get; private set; }
         public EndReason LastEnd { get; private set; }
         /// <summary>이번(또는 마지막) 전투 시간 s. 게임 시간 기준.</summary>
         public float Seconds { get; private set; }
@@ -53,11 +58,21 @@ namespace AlicesLastHope.Arena
             }
         }
 
-        /// <summary>처음부터 시작하거나, 진행 중이면 처음부터 다시. 앨리스는 관문 안쪽에 선다.</summary>
-        public bool StartFight()
+        /// <summary>시험 전투: 처음부터 시작하거나, 진행 중이면 처음부터 다시. 앨리스는 관문 안쪽에 선다. 기록과 보상이 없다.</summary>
+        public bool StartFight() => flow.InFreePlay && Begin(false);
+
+        /// <summary>정식 전투. 시작 연출(<see cref="ArenaBossStage"/>)의 암전 중에만 부른다.</summary>
+        internal bool StartOfficial() => flow.Cutscenes.CurrentId == ArenaBossStage.StartId && !IsActive && !GameSessionState.UnicornDefeated && Begin(true);
+
+        /// <summary>진행 중인 전투를 시험 전투로 바꾼다(개발 키로 보스 HP를 바꿀 때).</summary>
+        public void MarkTest() => IsOfficial = false;
+
+        bool Begin(bool official)
         {
-            if (!flow.InFreePlay || !isActiveAndEnabled) return false;
+            if (!isActiveAndEnabled) return false;
             Subscribe();
+            IsOfficial = official;
+            HasCollapsed = false;
             flow.PlaceAt(flow.InsideSpawn);
             gateWalls.SetActive(true);
             cameraHeld = true;
@@ -102,7 +117,8 @@ namespace AlicesLastHope.Arena
             Seconds = Time.time - startTime;
             Vector3 d = flow.Player.transform.position - flow.ArenaCenter.position;
             bool left = new Vector2(d.x, d.z).magnitude > leaveRadius;
-            if (left || flow.Cutscenes.IsRunning || flow.Director.IsRestarting || flow.Director.IsLoadRequested) Abort();
+            bool otherCutscene = flow.Cutscenes.IsRunning && flow.Cutscenes.CurrentId != ArenaBossStage.StartId;
+            if (left || otherCutscene || flow.Director.IsRestarting || flow.Director.IsLoadRequested) Abort();
         }
 
         void OnHpChanged(int hp, int max)
@@ -113,10 +129,11 @@ namespace AlicesLastHope.Arena
         void OnDefeated() => End(EndReason.BossDefeated);
         void OnPlayerDied(DamageInfo _) => End(EndReason.PlayerDied);
 
-        /// <summary>쓰러지는 동작이 끝난 뒤 카메라와 관문을 되돌린다.</summary>
+        /// <summary>쓰러지는 동작이 끝난 뒤 카메라와 관문을 되돌린다. 정식 전투는 승리 화면 뒤에 되돌린다.</summary>
         void OnCollapsed()
         {
-            if (!IsActive) ReleaseArena();
+            HasCollapsed = true;
+            if (!IsActive && !IsOfficial) ReleaseArena();
         }
 
         /// <summary>강제 종료: 공격과 예고를 바로 지우고 보스를 끈다.</summary>
@@ -145,7 +162,8 @@ namespace AlicesLastHope.Arena
             Ended?.Invoke(reason);
         }
 
-        void ReleaseArena()
+        /// <summary>관문 투명벽을 끄고 카메라를 평소 거리로 되돌린다.</summary>
+        internal void ReleaseArena()
         {
             if (gateWalls != null) gateWalls.SetActive(false);
             if (!cameraHeld) return;

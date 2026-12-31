@@ -15,7 +15,7 @@ namespace AlicesLastHope.Editor
     /// <summary>
     /// 챕터 1-2 경기장 플레이 씬을 아트 원본(`Arena_Map_20261222.unity`)에서 만든다(Step 19-2, 마력숲 빌더와 같은 방식). 원본은 수정하지 않고 복제한 뒤
     /// 플레이 씬에서만 (1) 관문 밖 이탈 방지 투명벽 7개를 더하고 (2) 경기장 투명벽 32개를 카메라가 인식하는 Default 레이어로 바꾸고
-    /// (3) 유니콘 보스(꺼짐)와 전투 중에만 켜는 관문 투명벽 두 곳을 더한다(Step 21-1).
+    /// (3) 유니콘 보스(꺼짐), 시작 구역, 전투 중에만 켜는 관문 투명벽 두 곳을 더한다(Step 21).
     /// 조명·분위기·맵 배치·출입구 벽의 켜짐 상태는 원본 그대로다. 다시 실행해도 같은 결과다.
     /// 명령줄: -executeMethod AlicesLastHope.Editor.ArenaSceneBuilder.BuildFromCommandLine
     /// </summary>
@@ -144,7 +144,7 @@ namespace AlicesLastHope.Editor
             var stage = Place(scene, arrivalSpawn, EnsureFallRecoverySettings(FallRecoverySettingsPath, KillHeight, log), "ArenaHud", "ArenaCompletion", log);
             foreach (var t in new[] { center, insideSpawn, finish }) t.SetParent(stage.FlowRoot.transform, true);
 
-            // 6. 임시 완료 상호작용(Step 21에서 제거).
+            // 6. 임시 완료 상호작용(보스 처치 뒤에만. 다음 스테이지가 생기면 교체).
             var look = new GameObject("LookPoint").transform;
             look.SetParent(finish, true);
             look.position = new Vector3(0f, finish.position.y + 1.5f, 0f) + Vector3.Scale(At(FinishLookZ), new Vector3(1f, 0f, 1f));
@@ -155,15 +155,14 @@ namespace AlicesLastHope.Editor
             target.SetInteractable(false);
             target.Configure(null, look);
 
-            // 7. Step 21 보스전 시작 구역 후보: 꺼진 채 자리만 둔다(연결된 기능 없음).
+            // 7. 보스전 시작 구역(Step 21-2). 관문 안쪽을 가로질러 옆으로 돌아갈 수 없다. 충돌은 없고 앨리스의 위치 검사에만 쓴다.
             var bossZone = new GameObject(BossZoneName) { layer = IgnoreRaycastLayer };
             bossZone.transform.SetParent(stage.FlowRoot.transform, false);
             bossZone.transform.SetPositionAndRotation(Ground(At(BossZoneZ), 3f, 6f).Value, walls.rotation);
             var zone = bossZone.AddComponent<BoxCollider>();
             zone.isTrigger = true;
-            zone.size = new Vector3(30f, 6f, 4f);
+            zone.size = new Vector3(60f, 6f, 4f);
             zone.center = new Vector3(0f, 2.5f, 0f);
-            bossZone.SetActive(false);
 
             // 8. 경기장 흐름·개발 도구.
             GiantRoomDataBuilder.BuildItems();
@@ -179,7 +178,7 @@ namespace AlicesLastHope.Editor
             catalog.arraySize = items.Length;
             for (int i = 0; i < items.Length; i++) catalog.GetArrayElementAtIndex(i).objectReferenceValue = items[i];
             so.ApplyModifiedPropertiesWithoutUndo();
-            PlaceBoss(scene, stage, flow, walls, ring, center, log);
+            PlaceBoss(scene, stage, flow, walls, ring, center, zone, log);
             PlayerPrototypeBuilder.SetRef(AddDevTools(stage).AddComponent<DevArenaTools>(), "flow", flow);
 
             // 9. 장난감 장식(프리팹 그대로, 원점). 자리와 겹치면 빌드를 실패시킨다.
@@ -206,7 +205,7 @@ namespace AlicesLastHope.Editor
         /// 유니콘 보스를 중심에 꺼진 채 놓고 남쪽 관문을 보게 한다. 관문 두 곳의 빈틈(벽 고리에서 빠진 20°)은 고리와 같은 모양의 벽 두 장씩으로 막는다.
         /// 틈을 그대로 두면 그 안에서는 보스의 공격이 닿지 않는다. 벽은 전투 중에만 켜진다.
         /// </summary>
-        static void PlaceBoss(UnityEngine.SceneManagement.Scene scene, StageSceneSetup.Stage stage, ArenaFlow flow, Transform walls, List<BoxCollider> ring, Transform center, StringBuilder log)
+        static void PlaceBoss(UnityEngine.SceneManagement.Scene scene, StageSceneSetup.Stage stage, ArenaFlow flow, Transform walls, List<BoxCollider> ring, Transform center, BoxCollider startZone, StringBuilder log)
         {
             var model = ring[0];
             float radius = new Vector2(model.transform.localPosition.x, model.transform.localPosition.z).magnitude;
@@ -244,9 +243,12 @@ namespace AlicesLastHope.Editor
             go2.SetActive(false);
 
             var fight = stage.FlowRoot.AddComponent<ArenaBossFight>();
-            GiantRoomInteractionBuilder.Set(fight, ("flow", flow), ("boss", link), ("ui", Object.FindAnyObjectByType<UI.OfficialUi>(FindObjectsInactive.Include)),
+            var ui = Object.FindAnyObjectByType<UI.OfficialUi>(FindObjectsInactive.Include);
+            GiantRoomInteractionBuilder.Set(fight, ("flow", flow), ("boss", link), ("ui", ui),
                 ("playerCamera", stage.PlayerCamera), ("gateWalls", gates.gameObject));
-            GiantRoomInteractionBuilder.Set(flow, ("bossFight", fight));
+            var progress = stage.FlowRoot.AddComponent<ArenaBossStage>();
+            GiantRoomInteractionBuilder.Set(progress, ("flow", flow), ("fight", fight), ("ui", ui), ("startZone", startZone));
+            GiantRoomInteractionBuilder.Set(flow, ("bossFight", fight), ("bossStage", progress));
             log.AppendLine($"{BossName}: {go2.transform.position:F2} yaw {go2.transform.eulerAngles.y:F1}, inactive; gate walls {gates.GetComponentsInChildren<BoxCollider>(true).Length} segments");
         }
     }
