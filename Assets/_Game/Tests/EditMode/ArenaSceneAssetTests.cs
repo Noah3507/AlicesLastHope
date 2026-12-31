@@ -161,6 +161,17 @@ namespace AlicesLastHope.Tests
             }
         }
 
+        /// <summary>보스 시작 키가 Unity 단축키와 겹치면 Editor 창이 열려 전투를 시작할 수 없다(검수에서 Ctrl+Shift+B가 겹쳤다).</summary>
+        [Test]
+        public void BossStartKey_IsFreeInUnityShortcuts()
+        {
+            Assert.That(System.Enum.TryParse(AlicesLastHope.Dev.DevArenaTools.StartBossKey.ToString(), true, out KeyCode code), Is.True);
+            const UnityEditor.ShortcutManagement.ShortcutModifiers ctrlShift = UnityEditor.ShortcutManagement.ShortcutModifiers.Action | UnityEditor.ShortcutManagement.ShortcutModifiers.Shift;
+            var manager = UnityEditor.ShortcutManagement.ShortcutManager.instance;
+            var taken = manager.GetAvailableShortcutIds().Where(id => manager.GetShortcutBinding(id).keyCombinationSequence.Any(k => k.keyCode == code && k.modifiers == ctrlShift)).ToArray();
+            Assert.That(taken, Is.Empty);
+        }
+
         /// <summary>전투 중 투명벽을 켜면 중심에서 어느 방향이든 43.4m 근처에서 막혀, 보스 공격이 닿지 않는 관문 틈이 없다.</summary>
         [Test]
         public void BossGateWalls_CloseTheRing_OffByDefault()

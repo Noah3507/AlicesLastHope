@@ -6,6 +6,7 @@ using System.Linq;
 using AliceProto;
 using AlicesLastHope.Arena;
 using AlicesLastHope.Combat;
+using AlicesLastHope.Dev;
 using AlicesLastHope.Enemies;
 using AlicesLastHope.GameFlow;
 using AlicesLastHope.UI;
@@ -49,8 +50,8 @@ namespace AlicesLastHope.Tests.PlayMode
             link.PlayerHitResolved += (a, info, r) => hits.Add((a, info.amount, info.attackId, r));
             tune?.Invoke(boss);
             Assert.That(boss.gameObject.activeSelf || fight.GateWalls.activeSelf, Is.False, "nothing runs before the fight is started");
-            yield return Tap(Key.LeftCtrl, Key.LeftShift, Key.B);
-            Assert.That(fight.IsActive, Is.True, "Ctrl+Shift+B starts the fight");
+            yield return Tap(Key.LeftCtrl, Key.LeftShift, DevArenaTools.StartBossKey);
+            Assert.That(fight.IsActive, Is.True, "the dev key starts the fight");
             yield return WaitUntil(() => boss.Fighting, 5f, "boss running");
         }
 
@@ -169,7 +170,7 @@ namespace AlicesLastHope.Tests.PlayMode
             arena.Health.ReleaseDamageSuppression(this);
 
             // 처음부터 → HP 1 → 처치
-            yield return Force(Key.B);
+            yield return Force(DevArenaTools.StartBossKey);
             Assert.That((boss.hp, boss.invincible, fight.IsActive), Is.EqualTo((400, false, true)));
             FaceBoss(3f);
             yield return Force(Key.K);
@@ -214,7 +215,7 @@ namespace AlicesLastHope.Tests.PlayMode
         {
             var (key, warn, end) = Normal[attack];
             Stand();
-            yield return Force(Key.B);
+            yield return Force(DevArenaTools.StartBossKey);
             yield return WaitUntil(() => boss.Fighting && combat.State == CombatAction.None, 5f, "restarted");
             FaceBoss(distance);
             yield return Frames(3);
@@ -285,7 +286,7 @@ namespace AlicesLastHope.Tests.PlayMode
             foreach (float react in new[] { 0.25f, 0.4f })
             {
                 Stand();
-                yield return Force(Key.B);
+                yield return Force(DevArenaTools.StartBossKey);
                 yield return WaitUntil(() => boss.Fighting && combat.State == CombatAction.None, 5f, "restarted");
                 yield return Force(Key.Equals);
                 Vector3 p = boss.transform.position + boss.transform.right * 1.3f;
@@ -333,7 +334,7 @@ namespace AlicesLastHope.Tests.PlayMode
             yield return WaitUntil(() => events.Contains("horn:end"), 5f, "end");
             Assert.That(hits.Count(h => h.result == DamageResult.Applied), Is.EqualTo(1));
 
-            yield return Force(Key.B);
+            yield return Force(DevArenaTools.StartBossKey);
             FaceBoss(2.7f);
             yield return Frames(3);
             events.Clear();
@@ -347,7 +348,7 @@ namespace AlicesLastHope.Tests.PlayMode
             Assert.That(hits.Count > 0 && hits.All(h => h.result == DamageResult.IgnoredInvulnerable), Is.True, "touched but ignored");
 
             // 회피 무적: 앞발을 뒤로 구르기로
-            yield return Force(Key.B);
+            yield return Force(DevArenaTools.StartBossKey);
             FaceBoss(2.7f);
             yield return Frames(3);
             events.Clear();
@@ -361,7 +362,7 @@ namespace AlicesLastHope.Tests.PlayMode
             Assert.That(arena.Health.Current, Is.EqualTo(100), "dodged");
 
             // 피해 억제(연출 등)
-            yield return Force(Key.B);
+            yield return Force(DevArenaTools.StartBossKey);
             FaceBoss(2.7f);
             yield return Frames(3);
             events.Clear();
@@ -453,7 +454,7 @@ namespace AlicesLastHope.Tests.PlayMode
             // 피해를 막고 돌진선 위에 서 있기: 충돌로 튕기거나 끼지 않는다
             arena.Health.ResetFull();
             arena.Health.SuppressDamage(this);
-            yield return Force(Key.B);
+            yield return Force(DevArenaTools.StartBossKey);
             Teleport(Center + Vector3.right * 6f, 0f);
             yield return Frames(3);
             events.Clear();
@@ -490,7 +491,7 @@ namespace AlicesLastHope.Tests.PlayMode
                 Is.EqualTo((false, ArenaBossFight.EndReason.Aborted, false, false, false, false, 0f)));
 
             // 공격에 맞아 사망: 같은 프레임에 멈춘다
-            yield return Force(Key.B);
+            yield return Force(DevArenaTools.StartBossKey);
             yield return WaitUntil(() => boss.Fighting, 5f, "started again");
             Assert.That(boss.hp, Is.EqualTo(400));
             Assert.That(arena.Health.TryApplyDamage(new DamageInfo(90, arena.gameObject, Alice, AttackIds.Next(), 0f)), Is.EqualTo(DamageResult.Applied));
