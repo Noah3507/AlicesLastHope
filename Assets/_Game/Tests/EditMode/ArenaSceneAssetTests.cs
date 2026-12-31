@@ -85,7 +85,10 @@ namespace AlicesLastHope.Tests
             Assert.That(ring.Length == 32 && ring.All(c => c.gameObject.layer == 0 && c.gameObject.activeInHierarchy), Is.True, "arena walls block the camera");
             Assert.That(All<BoxCollider>().Single(c => c.name.StartsWith("Block_Entrance")).gameObject.activeSelf, Is.False);
             Assert.That(All<BoxCollider>().Single(c => c.name.StartsWith("Block_Exit")).gameObject.activeSelf, Is.True);
-            Assert.That(Root("GameFlow").Find(ArenaSceneBuilder.BossZoneName).gameObject.activeSelf, Is.False, "boss hook stays off");
+            var zone = Root("GameFlow").Find(ArenaSceneBuilder.BossZoneName).GetComponent<BoxCollider>();
+            Assert.That(zone.gameObject.activeSelf && zone.isTrigger && All<ArenaFlow>()[0].BossStage.StartZone == zone, Is.True, "boss start zone");
+            float zoneNear = Vector3.Distance(zone.transform.position, All<ArenaFlow>()[0].ArenaCenter.position) - zone.size.z * 0.5f;
+            Assert.That(zone.size.x * 0.5f, Is.GreaterThan(Mathf.Sqrt(ArenaSceneBuilder.ArenaRadius * ArenaSceneBuilder.ArenaRadius - zoneNear * zoneNear)), "no way around the zone");
 
             var toys = Root(ArenaSceneBuilder.ToysRootName);
             Assert.That(PrefabUtility.GetPrefabAssetPathOfNearestInstanceRoot(toys.gameObject), Is.EqualTo(ArenaSceneBuilder.ToysPrefabPath));
@@ -153,12 +156,26 @@ namespace AlicesLastHope.Tests
             foreach (var (o, fields) in new (Object, string[])[]
             {
                 (boss.GetComponent<AlicesLastHope.Enemies.UnicornBossLink>(), new[] { "boss", "player", "target" }), (boss.GetComponent<AlicesLastHope.Enemies.UnicornBossWarnings>(), new[] { "boss", "material" }),
-                (flow.BossFight, new[] { "flow", "boss", "ui", "playerCamera", "gateWalls" }),
+                (flow.BossFight, new[] { "flow", "boss", "ui", "playerCamera", "gateWalls" }), (flow.BossStage, new[] { "flow", "fight", "ui", "startZone" }), (flow, new[] { "bossFight", "bossStage" }),
             })
             {
                 var so = new SerializedObject(o);
                 foreach (var f in fields) Assert.That(so.FindProperty(f).objectReferenceValue, Is.Not.Null, o.GetType().Name + "." + f);
             }
+        }
+
+        [Test]
+        public void UnicornDefeat_PaysOncePerSession_NewGameClears()
+        {
+            GameSessionState.ResetForTests();
+            try
+            {
+                Assert.That((GameSessionState.TryRecordUnicornDefeat(100), GameSessionState.TryRecordUnicornDefeat(100)), Is.EqualTo((true, false)));
+                Assert.That((GameSessionState.UnicornDefeated, GameSessionState.Inventory.Chrono), Is.EqualTo((true, 100)));
+                GameSessionState.StartNewGame();
+                Assert.That((GameSessionState.UnicornDefeated, GameSessionState.Inventory.Chrono), Is.EqualTo((false, 0)));
+            }
+            finally { GameSessionState.ResetForTests(); }
         }
 
         /// <summary>보스 개발 키가 Unity 단축키와 겹치면 Editor가 먼저 받아 작동하지 않는다(검수에서 Ctrl+Shift+B와 N이 겹쳤다).</summary>

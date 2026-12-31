@@ -80,6 +80,7 @@ namespace AlicesLastHope.Tests.PlayMode
         [UnityTest]
         public IEnumerator RunIntoArena_WallsHold_CameraStaysInside()
         {
+            GameSessionState.TryRecordUnicornDefeat(0); // 보스전 없이 이동만 본다(처치 뒤 상태)
             yield return LoadArena();
             bool ok = false;
             Vector3 center = arena.ArenaCenter.position;
@@ -189,6 +190,7 @@ namespace AlicesLastHope.Tests.PlayMode
         [UnityTest]
         public IEnumerator TemporaryFinish_OnlyByF_NoRewards_EnterStartsFreshMeadow()
         {
+            GameSessionState.TryRecordUnicornDefeat(0); // 처치 뒤에만 쓸 수 있다
             yield return LoadArena();
             Vector3 finish = arena.FinishTarget.transform.position;
             Teleport(finish, YawTo(finish, arena.FinishTarget.LookPoint));
