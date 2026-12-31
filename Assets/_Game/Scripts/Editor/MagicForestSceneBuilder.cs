@@ -52,10 +52,10 @@ namespace AlicesLastHope.Editor
         public const string ToysPrefabPath = "Assets/Alice project/Toy_Patch/Forest_Toys.prefab";
         public const string ToysRootName = "Toy Decorations";
 
-        /// <summary>조우 위치(숲길 길이 비율)와 적 수 [임시 D4: 합계 2/2/3/2/3, 위치·수는 지형에 맞춰 조정]. Step 14: 2~5번은 아기 1마리를 오뚝이로 바꿨다. 최소 간격 20m.</summary>
-        public static readonly (float fraction, int babies, int tumblers)[] EncounterPlan =
+        /// <summary>조우 위치(숲길 길이 비율)와 적 수 [임시 D4: 합계 2/2/3/2/3, 위치·수는 지형에 맞춰 조정]. Step 14: 2~5번은 아기 1마리를 오뚝이로 바꿨다. Step 20(DD-194): 5번에 오뚝이 1·거대 아기 1을 더했다. 최소 간격 20m.</summary>
+        public static readonly (float fraction, int babies, int tumblers, int giants)[] EncounterPlan =
         {
-            (0.15f, 2, 0), (0.30f, 1, 1), (0.45f, 2, 1), (0.60f, 1, 1), (0.75f, 2, 1),
+            (0.15f, 2, 0, 0), (0.30f, 1, 1, 0), (0.45f, 2, 1, 0), (0.60f, 1, 1, 0), (0.75f, 2, 2, 1),
         };
         public const float MinEncounterSpacing = 20f;
         public const float FlatRadius = 2f;
@@ -69,6 +69,13 @@ namespace AlicesLastHope.Editor
         public const float EnemyAhead = 7f;
         /// <summary>오뚝이는 조우 중심에서 이만큼 뒤(m)를 먼저 찾는다(아기 뒤, 감지 10m 안팎).</summary>
         public const float TumblerAhead = 10.5f;
+        /// <summary>Step 20: 두 번째 오뚝이와 거대 아기 인형을 먼저 찾는 거리(m). 기존 적 뒤에 두어 진입하자마자 다섯이 함께 덤비지 않게 한다.</summary>
+        public const float SecondTumblerAhead = 15f;
+        public const float GiantAhead = 13f;
+        /// <summary>새로 더한 적과 같은 조우의 다른 적 사이 최소 거리(m).</summary>
+        public const float MinEnemySpacing = 2f;
+        /// <summary>자리를 찾는 옆 방향 순서(m). 두 번째 오뚝이는 앞의 거대 아기 인형과 한 줄로 서지 않게 옆부터 찾는다.</summary>
+        static readonly float[] PathFirst = { 0f, 1f, -1f, 2f, -2f }, SideFirst = { 1f, -1f, 2f, -2f, 0f };
         /// <summary>조우 구역 폭(숲길을 가로지르는 방향) 최대·최소(m) [임시 Q-123].</summary>
         public const float ZoneMaxWidth = 30f;
         public const float ZoneMinWidth = 12f;
@@ -237,7 +244,7 @@ namespace AlicesLastHope.Editor
             PlayerPrototypeBuilder.SetRef(devForest, "flow", flow);
 
             // 12. 장난감 장식(Step 19-1). 충돌체가 지면 탐색에 잡히면 승인된 조우·체크포인트 위치가 바뀌므로 반드시 모든 위치 계산이 끝난 뒤에 넣는다.
-            AddToys(scene, new[] { arrivalSpawn, npcTarget.transform, finaleApproach }.Concat(encounters.Select(e => e.Checkpoint)), encounters.SelectMany(e => e.Enemies).Select(e => e.transform), finaleZone, log);
+            AddToys(scene, new[] { arrivalSpawn, npcTarget.transform, finaleApproach }.Concat(encounters.Select(e => e.Checkpoint)), encounters.SelectMany(e => e.Enemies), finaleZone, log);
 
             EditorSceneManager.MarkSceneDirty(scene);
             EditorSceneManager.SaveScene(scene, GameScenePath);
@@ -246,7 +253,7 @@ namespace AlicesLastHope.Editor
         }
 
         /// <summary>장난감 프리팹을 연결된 인스턴스로 원점에 하나 두고, 승인된 위치와 겹치면 빌드를 실패시킨다(위치를 자동으로 옮기지 않는다).</summary>
-        static void AddToys(Scene scene, IEnumerable<Transform> playerSpots, IEnumerable<Transform> enemySpots, BoxCollider finaleZone, StringBuilder log)
+        static void AddToys(Scene scene, IEnumerable<Transform> playerSpots, IEnumerable<EncounterEnemy> enemies, BoxCollider finaleZone, StringBuilder log)
         {
             if (FindRoot(scene, ToysRootName) != null) throw new System.InvalidOperationException(ToysRootName + " already exists in the art scene");
             var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(ToysPrefabPath) ?? throw new System.InvalidOperationException("Missing " + ToysPrefabPath);
@@ -265,12 +272,14 @@ namespace AlicesLastHope.Editor
                     if (c.transform.IsChildOf(toys.transform)) problems.Add($"{HierarchyPath(spot)} @ {feet:F2} overlaps {HierarchyPath(c.transform)}");
             }
             foreach (var t in playerSpots) Check(t, 0.3f, 1.65f);
-            foreach (var t in enemySpots) Check(t, 0.5f, 1.2f);
+            foreach (var e in enemies) Check(e.transform, 0.5f, IsGiant(e) ? BabyDollBuilder.GiantVisibleHeight : 1.2f);
             foreach (var c in colliders)
                 if (c.bounds.Intersects(finaleZone.bounds) && Physics.ComputePenetration(c, c.transform.position, c.transform.rotation, finaleZone, finaleZone.transform.position, finaleZone.transform.rotation, out _, out _))
                     problems.Add($"{HierarchyPath(c.transform)} stands inside the arena entrance trigger");
             if (problems.Count > 0) throw new System.InvalidOperationException("Toy decorations overlap approved positions:\n" + string.Join("\n", problems));
         }
+
+        static bool IsGiant(EncounterEnemy e) => e is BabyDollController b && b.Tuning != null && b.Tuning.kind == BabyDollKind.Giant;
 
         static void LogAtmosphere(Transform mapRoot, StringBuilder log)
         {
@@ -384,11 +393,12 @@ namespace AlicesLastHope.Editor
         {
             var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(BabyDollBuilder.PrefabPath) ?? throw new System.InvalidOperationException("Missing " + BabyDollBuilder.PrefabPath);
             var tumblerPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(TumblerBuilder.PrefabPath) ?? throw new System.InvalidOperationException("Missing " + TumblerBuilder.PrefabPath);
+            var giantPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(BabyDollBuilder.GiantPrefabPath) ?? throw new System.InvalidOperationException("Missing " + BabyDollBuilder.GiantPrefabPath);
             var result = new List<ForestEncounter>();
             float prev = float.NegativeInfinity;
             for (int i = 0; i < EncounterPlan.Length; i++)
             {
-                var (fraction, babies, tumblers) = EncounterPlan[i];
+                var (fraction, babies, tumblers, giants) = EncounterPlan[i];
                 float want = fraction * path.Length;
                 float d = FindFlat(path, want, Mathf.Max(prev + MinEncounterSpacing, want - 12f), want + 12f, out float delta, out bool ok);
                 if (!ok) log.AppendLine($"WARNING: encounter {i + 1}: no flat {FlatRadius * 2}m area within ±12 m of {want:F1} m; using best {d:F1} m (Δ{delta:F2})");
@@ -431,8 +441,14 @@ namespace AlicesLastHope.Editor
                 }
                 for (int k = 0; k < babies; k++)
                     Place(prefab, $"BabyDoll_{i + 1}_{k + 1}", EnemySpot(path, d + EnemyAhead + (k % 2) * 1.5f, babies == 1 ? 0f : (k == 0 ? -1.5f : 1.5f)));
+                // 목록 순번은 크로노 기록 식별자다. 새 적은 항상 기존 적 뒤에 더한다. 적은 꺼 둔 상태라 물리 검사에 안 잡히므로 자리를 직접 넘긴다.
+                IReadOnlyList<Vector3> Taken() => enemies.Select(e => e.transform.position).ToList();
                 for (int k = 0; k < tumblers; k++)
-                    Place(tumblerPrefab, $"Tumbler_{i + 1}_{k + 1}", TumblerSpot(path, d, i + 1, log));
+                    Place(tumblerPrefab, $"Tumbler_{i + 1}_{k + 1}", k == 0
+                        ? RearSpot(path, d, TumblerAhead, 0.7f, null, PathFirst, $"Tumbler {i + 1}", log)
+                        : RearSpot(path, d, SecondTumblerAhead, 0.7f, Taken(), SideFirst, $"Tumbler {i + 1}-{k + 1}", log));
+                for (int k = 0; k < giants; k++)
+                    Place(giantPrefab, $"GiantBabyDoll_{i + 1}_{k + 1}", RearSpot(path, d, GiantAhead, BabyDollBuilder.GiantVisibleHeight - 0.33f, Taken(), PathFirst, $"Giant baby {i + 1}-{k + 1}", log));
                 var enc = root.AddComponent<ForestEncounter>();
                 var so = new SerializedObject(enc);
                 so.FindProperty("encounterId").stringValue = id;
@@ -444,7 +460,7 @@ namespace AlicesLastHope.Editor
                 so.ApplyModifiedPropertiesWithoutUndo();
                 result.Add(enc);
                 log.AppendLine($"Encounter {i + 1} '{id}': path {d:F1} m ({d / path.Length:P0}, plan {fraction:P0}) center {root.transform.position:F2} flatΔ {delta:F2} " +
-                               $"zone {zone.size.x:F0}×{zone.size.z:F0} m, checkpoint {checkpoint.position:F2} yaw {checkpoint.eulerAngles.y:F0}, babies {babies} tumblers {tumblers}: {string.Join(" ", enemies.Select(e => e.name + e.transform.position.ToString("F2")))}");
+                               $"zone {zone.size.x:F0}×{zone.size.z:F0} m, checkpoint {checkpoint.position:F2} yaw {checkpoint.eulerAngles.y:F0}, babies {babies} tumblers {tumblers} giants {giants}: {string.Join(" ", enemies.Select(e => e.name + e.transform.position.ToString("F2")))}");
             }
             for (int i = 1; i < result.Count; i++)
             {
@@ -525,24 +541,25 @@ namespace AlicesLastHope.Editor
         }
 
         /// <summary>
-        /// 오뚝이 자리: 조우 중심 뒤 9~13m의 숲길 근처에서 평지, 중심과의 높이 차 0.6m 이하, 몸이 겹치지 않음, 앞쪽 가림 없음, 앞쪽 옆 공간 1.5m를 모두 만족하는 첫 지점.
-        /// 없으면 조건을 가장 많이 만족하는 지점을 쓰고 경고를 남긴다.
+        /// 뒤쪽 적(오뚝이·거대 아기 인형) 자리: 조우 중심에서 ahead m 뒤의 숲길 근처(−1.5~+2.5m)에서 평지, 중심과의 높이 차 0.6m 이하, 몸(반지름 0.33m, 위 구 중심 bodyTop)이 겹치지 않음, 앞쪽 가림 없음, 앞쪽 옆 공간 1.5m를 모두 만족하는 첫 지점.
+        /// 없으면 조건을 가장 많이 만족하는 지점을 쓰고 경고를 남긴다. taken이 있으면 그 자리들과 <see cref="MinEnemySpacing"/> 이상 떨어진 곳만 쓰고, 없으면 빌드를 실패시킨다.
         /// </summary>
-        static Vector3 TumblerSpot(ChasePath path, float d, int number, StringBuilder log)
+        static Vector3 RearSpot(ChasePath path, float d, float ahead, float bodyTop, IReadOnlyList<Vector3> taken, float[] laterals, string label, StringBuilder log)
         {
             Vector3 center = Ground(path.PointAt(d), 4f, 12f) ?? path.PointAt(d);
             Vector3 best = center;
             int bestScore = -1;
             string bestNote = "";
             foreach (float along in new[] { 0f, -0.5f, 0.5f, -1f, 1f, -1.5f, 1.5f, 2f, 2.5f })
-                foreach (float lateral in new[] { 0f, 1f, -1f, 2f, -2f })
+                foreach (float lateral in laterals)
                 {
-                    float at = d + TumblerAhead + along;
+                    float at = d + ahead + along;
                     if (at >= path.Length) continue;
                     Vector3 p = EnemySpot(path, at, lateral);
+                    if (taken != null && taken.Any(t => Vector3.Distance(t, p) < MinEnemySpacing)) continue;
                     float height = Mathf.Abs(p.y - center.y), flat = FlatDelta(path, at);
                     bool level = height <= MaxFlatDelta, even = flat <= MaxFlatDelta;
-                    bool clear = Physics.OverlapCapsule(p + Vector3.up * 0.45f, p + Vector3.up * 0.7f, 0.33f, Physics.AllLayers, QueryTriggerInteraction.Ignore).Length == 0;
+                    bool clear = Physics.OverlapCapsule(p + Vector3.up * 0.45f, p + Vector3.up * bodyTop, 0.33f, Physics.AllLayers, QueryTriggerInteraction.Ignore).Length == 0;
                     // 앨리스가 맞게 되는 앞쪽 2~5m 숲길 지점까지 브레스 높이로 막히지 않고, 그 자리 양옆이 1.5m 이상 열려 있어야 한다.
                     bool open = true, side = true;
                     for (float back = 2f; back <= 5f; back += 1f)
@@ -557,10 +574,11 @@ namespace AlicesLastHope.Editor
                     if (score <= bestScore) continue;
                     bestScore = score;
                     best = p;
-                    bestNote = $"ahead {TumblerAhead + along:F1} lateral {lateral:F0} Δcenter {height:F2} flat {flat:F2} clear {clear} open {open} side {side}";
-                    if (score == 31) { log.AppendLine($"Tumbler {number}: {p:F2} {bestNote}"); return p; }
+                    bestNote = $"ahead {ahead + along:F1} lateral {lateral:F0} Δcenter {height:F2} flat {flat:F2} clear {clear} open {open} side {side}";
+                    if (score == 31) { log.AppendLine($"{label}: {p:F2} {bestNote}"); return p; }
                 }
-            log.AppendLine($"WARNING: tumbler {number}: no spot meets every condition; using {best:F2} {bestNote}");
+            if (bestScore < 0) throw new System.InvalidOperationException($"{label}: no spot {MinEnemySpacing} m away from the other enemies");
+            log.AppendLine($"WARNING: {label}: no spot meets every condition; using {best:F2} {bestNote}");
             return best;
         }
 

@@ -14,6 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: AlicesLastHope.Runtime::AlicesLastHope.Forest.ChronoDropTuning
   babyDollAmount: 10
   tumblerAmount: 15
+  giantBabyDollAmount: 30
   devAmount: 10
   pickupRadius: 1.8
   maxHeightDelta: 1.5

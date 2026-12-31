@@ -11,6 +11,8 @@ namespace AlicesLastHope.Forest
         [Min(0)] public int babyDollAmount = 10;
         [Tooltip("비눗방울 오뚝이 처치 크로노 [임시].")]
         [Min(0)] public int tumblerAmount = 15;
+        [Tooltip("거대 아기 인형 처치 크로노 [임시 Q-137].")]
+        [Min(0)] public int giantBabyDollAmount = 30;
         [Tooltip("개발 도구로 만드는 검수용 드롭 크로노.")]
         [Min(1)] public int devAmount = 10;
         [Tooltip("F로 주울 수 있는 거리 m.")]
@@ -18,6 +20,11 @@ namespace AlicesLastHope.Forest
         [Tooltip("처치 위치와 드롭 지면의 최대 높이 차 m.")]
         [Min(0.1f)] public float maxHeightDelta = 1.5f;
 
-        public int AmountFor(EncounterEnemy enemy) => enemy is TumblerController ? tumblerAmount : enemy is BabyDollController ? babyDollAmount : 0;
+        public int AmountFor(EncounterEnemy enemy) => enemy switch
+        {
+            TumblerController => tumblerAmount,
+            BabyDollController baby => baby.Tuning != null && baby.Tuning.kind == BabyDollKind.Giant ? giantBabyDollAmount : babyDollAmount,
+            _ => 0,
+        };
     }
 }
