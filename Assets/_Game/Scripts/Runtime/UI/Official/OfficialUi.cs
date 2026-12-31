@@ -142,6 +142,31 @@ namespace AlicesLastHope.UI
 
         public void SetDialogueNext(bool show) => ui.dialogue.ShowNext(show);
 
+        // ------------------------------------------------------------------ 보스 체력바(Step 21)
+
+        public bool BossShown { get; private set; }
+        public string BossNameText => ui.bossName.text;
+
+        /// <summary>정식 보스 체력바를 가득 찬 상태로 보인다. 보이는 동안 대사창은 정식 UI가 위로 올린다.</summary>
+        public void ShowBoss(string bossName)
+        {
+            BossShown = true;
+            ui.ShowBoss(bossName);
+        }
+
+        /// <summary>실제 보스 HP를 그대로 그린다. 짧은 시간의 피해 합계 표시는 정식 UI가 한다.</summary>
+        public void SetBossHp(int hp, int max)
+        {
+            if (BossShown) ui.SetBossHp(hp, max);
+        }
+
+        public void HideBoss()
+        {
+            if (!BossShown) return;
+            BossShown = false;
+            ui.HideBoss();
+        }
+
         // ------------------------------------------------------------------ 상호작용·획득 알림
 
         /// <summary>F 안내. null이면 숨긴다.</summary>

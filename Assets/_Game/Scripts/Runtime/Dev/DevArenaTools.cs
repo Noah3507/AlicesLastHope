@@ -13,10 +13,14 @@ namespace AlicesLastHope.Dev
     /// <item>3: 외부 도착 지점, 4: 관문 안쪽, 5: 경기장 중앙, 6: 북쪽 출구 앞</item>
     /// <item>G: 티스푼 지급 + 전투 해금(경기장 직접 실행용. 정상 진행에서는 마력숲 첫 조우가 해금한다)</item>
     /// <item>; : 하트 물약 1개, ' : 버섯 1개, - : 피해 30, V: 무적 켜기/끄기</item>
+    /// <item>B: 유니콘 전투 시작·처음부터(티스푼이 없으면 지급, 앨리스 체력 가득). 7 뿔찌르기, 8 앞발, J 뒷발, 0 특수 돌진, = 그로기, K 보스 HP 1, N 전투 카메라 4.5/5/6m</item>
     /// </list>
+    /// 보스 키는 이 전투의 상태만 바꾼다. 세션에 처치나 보상을 기록하지 않는다(Step 21-1).
     /// </summary>
     public sealed class DevArenaTools : MonoBehaviour
     {
+        static readonly float[] BossCameraDistances = { 4.5f, 5f, 6f };
+
         [SerializeField] ArenaFlow flow;
 
         bool invulnerable;
@@ -54,6 +58,55 @@ namespace AlicesLastHope.Dev
                 else flow.Health.ReleaseDamageSuppression(this);
                 Report("invulnerable " + invulnerable);
             }
+            else UpdateBoss(k);
+        }
+
+        void UpdateBoss(Keyboard k)
+        {
+            var fight = flow.BossFight;
+            if (fight == null) return;
+            if (k.bKey.wasPressedThisFrame) Report(StartBoss(fight));
+            else if (k.digit7Key.wasPressedThisFrame) ForceBoss(fight, 0, "horn");
+            else if (k.digit8Key.wasPressedThisFrame) ForceBoss(fight, 1, "front leg");
+            else if (k.jKey.wasPressedThisFrame) ForceBoss(fight, 2, "hind leg");
+            else if (k.digit0Key.wasPressedThisFrame) ForceBoss(fight, 3, "special dash");
+            else if (k.equalsKey.wasPressedThisFrame) ForceBoss(fight, 4, "groggy");
+            else if (k.kKey.wasPressedThisFrame)
+            {
+                if (fight.IsActive)
+                {
+                    var boss = fight.Boss.Boss;
+                    boss.hp = 1;
+                    boss.onHpChanged.Invoke(1f / boss.maxHp);
+                }
+                Report(fight.IsActive ? "boss HP 1" : "no boss fight");
+            }
+            else if (k.nKey.wasPressedThisFrame)
+            {
+                int i = System.Array.IndexOf(BossCameraDistances, fight.CameraDistance);
+                fight.CameraDistance = BossCameraDistances[(i + 1) % BossCameraDistances.Length];
+                Report($"boss camera {fight.CameraDistance:0.0} m");
+            }
+        }
+
+        string StartBoss(ArenaBossFight fight)
+        {
+            if (!flow.InFreePlay) return "boss fight refused (no free control)";
+            GrantWeapon();
+            if (!fight.StartFight()) return "boss fight refused";
+            flow.Health.ResetFull();
+            fight.Ended -= ReportEnd;
+            fight.Ended += ReportEnd;
+            return "boss fight started";
+        }
+
+        void ReportEnd(ArenaBossFight.EndReason reason) =>
+            Report($"boss fight {reason}: {flow.BossFight.Seconds:0.0} s, boss HP {flow.BossFight.Boss.Boss.hp}, Alice HP {flow.Health.Current}");
+
+        void ForceBoss(ArenaBossFight fight, int pattern, string label)
+        {
+            if (fight.IsActive) fight.Boss.Boss.Force(pattern);
+            Report(fight.IsActive ? "boss: " + label : "no boss fight (press B first)");
         }
 
         void Go(Transform spot)

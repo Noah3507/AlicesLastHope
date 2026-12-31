@@ -14,7 +14,8 @@ namespace AlicesLastHope.Editor
 {
     /// <summary>
     /// 챕터 1-2 경기장 플레이 씬을 아트 원본(`Arena_Map_20261222.unity`)에서 만든다(Step 19-2, 마력숲 빌더와 같은 방식). 원본은 수정하지 않고 복제한 뒤
-    /// 플레이 씬에서만 (1) 관문 밖 이탈 방지 투명벽 7개를 더하고 (2) 경기장 투명벽 32개를 카메라가 인식하는 Default 레이어로 바꾼다.
+    /// 플레이 씬에서만 (1) 관문 밖 이탈 방지 투명벽 7개를 더하고 (2) 경기장 투명벽 32개를 카메라가 인식하는 Default 레이어로 바꾸고
+    /// (3) 유니콘 보스(꺼짐)와 전투 중에만 켜는 관문 투명벽 두 곳을 더한다(Step 21-1).
     /// 조명·분위기·맵 배치·출입구 벽의 켜짐 상태는 원본 그대로다. 다시 실행해도 같은 결과다.
     /// 명령줄: -executeMethod AlicesLastHope.Editor.ArenaSceneBuilder.BuildFromCommandLine
     /// </summary>
@@ -27,6 +28,9 @@ namespace AlicesLastHope.Editor
         public const string ToysRootName = "Toy Decorations";
         public const string OuterWallsName = "OuterWalls_Entrance";
         public const string BossZoneName = "BossFightZone_Step21";
+        public const string BossName = "UnicornBoss", BossGateWallsName = "BossGateWalls";
+        /// <summary>중심에서 투명벽 안쪽 면까지 m. 보스 원본의 arenaRadius와 같다.</summary>
+        public const float ArenaRadius = 43.4f;
         public const float KillHeight = -30f;
 
         /// <summary>관문 밖 통로를 막는 투명벽의 꼭짓점(x, z). 두께 1m, y −9~8.</summary>
@@ -175,6 +179,7 @@ namespace AlicesLastHope.Editor
             catalog.arraySize = items.Length;
             for (int i = 0; i < items.Length; i++) catalog.GetArrayElementAtIndex(i).objectReferenceValue = items[i];
             so.ApplyModifiedPropertiesWithoutUndo();
+            PlaceBoss(scene, stage, flow, walls, ring, center, log);
             PlayerPrototypeBuilder.SetRef(AddDevTools(stage).AddComponent<DevArenaTools>(), "flow", flow);
 
             // 9. 장난감 장식(프리팹 그대로, 원점). 자리와 겹치면 빌드를 실패시킨다.
@@ -195,6 +200,54 @@ namespace AlicesLastHope.Editor
             EditorSceneManager.SaveScene(scene, GameScenePath);
             log.AppendLine("Built " + GameScenePath);
             RegisterInBuildSettings(GameScenePath, log);
+        }
+
+        /// <summary>
+        /// 유니콘 보스를 중심에 꺼진 채 놓고 남쪽 관문을 보게 한다. 관문 두 곳의 빈틈(벽 고리에서 빠진 20°)은 고리와 같은 모양의 벽 두 장씩으로 막는다.
+        /// 틈을 그대로 두면 그 안에서는 보스의 공격이 닿지 않는다. 벽은 전투 중에만 켜진다.
+        /// </summary>
+        static void PlaceBoss(UnityEngine.SceneManagement.Scene scene, StageSceneSetup.Stage stage, ArenaFlow flow, Transform walls, List<BoxCollider> ring, Transform center, StringBuilder log)
+        {
+            var model = ring[0];
+            float radius = new Vector2(model.transform.localPosition.x, model.transform.localPosition.z).magnitude;
+            if (Mathf.Abs(radius - model.size.z * 0.5f - ArenaRadius) > 0.05f) throw new System.InvalidOperationException($"Arena wall radius changed: {radius - model.size.z * 0.5f:F2}");
+            var gates = new GameObject(BossGateWallsName).transform;
+            gates.SetParent(stage.FlowRoot.transform, false);
+            foreach (var (gate, angle) in new[] { ("Entrance", 0f), ("Exit", 180f) })
+            {
+                var group = new GameObject("BossWall_" + gate).transform;
+                group.SetParent(gates, false);
+                foreach (float a in new[] { angle - 5f, angle + 5f })
+                {
+                    var turn = Quaternion.Euler(0f, a, 0f);
+                    var go = new GameObject("Segment"); // Default 레이어: 카메라도 막는다
+                    go.transform.SetParent(group, false);
+                    go.transform.SetPositionAndRotation(walls.TransformPoint(turn * new Vector3(0f, model.transform.localPosition.y, radius)), walls.rotation * turn);
+                    go.AddComponent<BoxCollider>().size = model.size;
+                }
+            }
+            gates.gameObject.SetActive(false);
+
+            log.Append(UnicornBossBuilder.Build());
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(UnicornBossBuilder.VariantPath);
+            var go2 = (GameObject)PrefabUtility.InstantiatePrefab(prefab, scene);
+            go2.name = BossName;
+            go2.transform.SetPositionAndRotation(center.position, Quaternion.Euler(0f, walls.eulerAngles.y, 0f)); // 벽 루트의 +z가 남쪽 관문
+            var boss = go2.GetComponent<AliceProto.UnicornBoss>();
+            boss.useArenaCenter = true;
+            boss.arenaCenter = center.position;
+            boss.arenaRadius = ArenaRadius;
+            var target = stage.Player.gameObject.AddComponent<AliceProto.UnicornBossTarget>();
+            var link = go2.GetComponent<Enemies.UnicornBossLink>();
+            link.Configure(boss, stage.Health, target);
+            foreach (var c in new Component[] { boss, link, go2.transform }) PrefabUtility.RecordPrefabInstancePropertyModifications(c);
+            go2.SetActive(false);
+
+            var fight = stage.FlowRoot.AddComponent<ArenaBossFight>();
+            GiantRoomInteractionBuilder.Set(fight, ("flow", flow), ("boss", link), ("ui", Object.FindAnyObjectByType<UI.OfficialUi>(FindObjectsInactive.Include)),
+                ("playerCamera", stage.PlayerCamera), ("gateWalls", gates.gameObject));
+            GiantRoomInteractionBuilder.Set(flow, ("bossFight", fight));
+            log.AppendLine($"{BossName}: {go2.transform.position:F2} yaw {go2.transform.eulerAngles.y:F1}, inactive; gate walls {gates.GetComponentsInChildren<BoxCollider>(true).Length} segments");
         }
     }
 }

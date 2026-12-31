@@ -60,6 +60,8 @@ namespace AlicesLastHope.Arena
         [Tooltip("임시 완료 상호작용(북쪽 출구). Step 21에서 제거한다.")]
         [SerializeField] Interactable finishTarget;
         [SerializeField] string newGameScenePath = ForestFlow.MeadowScenePath;
+        [Tooltip("유니콘 전투(Step 21). 전투 중에는 임시 완료를 쓸 수 없다.")]
+        [SerializeField] ArenaBossFight bossFight;
 
         [Header("연출 수치 [임시]")]
         [SerializeField, Min(0f)] float arrivalHoldSeconds = 0.6f;
@@ -79,6 +81,7 @@ namespace AlicesLastHope.Arena
         public PlayerController Player => player;
         public PlayerHealth Health => health;
         public Interactable FinishTarget => finishTarget;
+        public ArenaBossFight BossFight => bossFight;
         public Transform ArrivalSpawn => arrivalSpawn;
         public Transform InsideSpawn => insideSpawn;
         public Transform ArenaCenter => arenaCenter;
@@ -191,9 +194,11 @@ namespace AlicesLastHope.Arena
             ArrivalFinished && !Leaving && cutscenes != null && !cutscenes.IsRunning
             && !(inventoryController != null && inventoryController.IsOpen) && health != null && health.IsAlive;
 
+        bool InBossFight => bossFight != null && bossFight.IsActive;
+
         void Update()
         {
-            if (finishTarget != null) finishTarget.SetInteractable(InFreePlay);
+            if (finishTarget != null) finishTarget.SetInteractable(InFreePlay && !InBossFight);
             if (!ArrivalFinished || player == null || arenaCenter == null) return;
             if (!GameSessionState.ArenaEntered && InFreePlay)
             {
@@ -246,7 +251,7 @@ namespace AlicesLastHope.Arena
 
         bool RequestFinish(Interactable _)
         {
-            if (!InFreePlay) return false;
+            if (!InFreePlay || InBossFight) return false;
             var s = new CutsceneScript("C1-AR-FINISH-TEMP");
             s.Add(CutsceneStep.FadeOut(finishFadeSeconds));
             s.Add(CutsceneStep.Custom("completion screen", CompletionScreen));
