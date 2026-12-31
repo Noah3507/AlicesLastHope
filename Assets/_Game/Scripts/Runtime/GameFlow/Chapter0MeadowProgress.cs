@@ -89,7 +89,9 @@ namespace AlicesLastHope.GameFlow
         // Step 11 마력숲(스토리 기획 10~11p, 오기 교정 DD-110).
         public const string ForestGetWatch = "c1.mf.get_watch";
         public const string ForestChaseHorse = "c1.mf.chase_horse";
-        /// <summary>경기장 안 임시 목표(Step 19-2, Q-162). 유니콘 보스전이 들어오면 바꾼다.</summary>
+        /// <summary>경기장 안, 보스 처치 전(Step 21-2).</summary>
+        public const string ArenaCalmUnicorn = "c1.ar.calm_unicorn";
+        /// <summary>보스 처치 뒤 임시 목표(Q-162). 다음 스테이지가 생기면 바꾼다.</summary>
         public const string ArenaNorthExitTemporary = "c1.ar.north_exit_temp";
     }
 
@@ -116,6 +118,7 @@ namespace AlicesLastHope.GameFlow
             { Chapter0ObjectiveIds.GiantRoomGetOut, "목표: 문 밖으로 나갈 방법을 찾아보자" },
             { Chapter0ObjectiveIds.ForestGetWatch, "목표: 흰 토끼에게서 시계를 돌려받자" },
             { Chapter0ObjectiveIds.ForestChaseHorse, "목표: 흔들말을 쫓아가자" },
+            { Chapter0ObjectiveIds.ArenaCalmUnicorn, "목표: 유니콘을 진정시키자" },
             { Chapter0ObjectiveIds.ArenaNorthExitTemporary, "목표: 경기장 북쪽 출구로 가 보자" },
         };
 

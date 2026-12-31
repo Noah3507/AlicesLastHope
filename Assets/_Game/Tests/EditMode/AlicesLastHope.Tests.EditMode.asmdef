@@ -2,6 +2,7 @@
     "name": "AlicesLastHope.Tests.EditMode",
     "rootNamespace": "AlicesLastHope.Tests",
     "references": [
+        "AliceBoss.Runtime",
         "AliceUI.Runtime",
         "AlicesLastHope.Runtime",
         "Unity.InputSystem",

@@ -142,6 +142,56 @@ namespace AlicesLastHope.UI
 
         public void SetDialogueNext(bool show) => ui.dialogue.ShowNext(show);
 
+        // ------------------------------------------------------------------ 보스 체력바(Step 21)
+
+        public bool BossShown { get; private set; }
+        public string BossNameText => ui.bossName.text;
+
+        /// <summary>정식 보스 체력바를 가득 찬 상태로 보인다. 보이는 동안 대사창은 정식 UI가 위로 올린다.</summary>
+        public void ShowBoss(string bossName)
+        {
+            BossShown = true;
+            ui.ShowBoss(bossName);
+        }
+
+        /// <summary>실제 보스 HP를 그대로 그린다. 짧은 시간의 피해 합계 표시는 정식 UI가 한다.</summary>
+        public void SetBossHp(int hp, int max)
+        {
+            if (BossShown) ui.SetBossHp(hp, max);
+        }
+
+        public void HideBoss()
+        {
+            if (!BossShown) return;
+            BossShown = false;
+            ui.HideBoss();
+        }
+
+        // ------------------------------------------------------------------ 승리 화면(Step 21-2)
+
+        public bool VictoryShown { get; private set; }
+
+        /// <summary>
+        /// 정식 승리 화면을 보인다. chrono는 이미 받은 양이고 표시만 한다(0이면 줄을 숨긴다).
+        /// 제공된 <see cref="AliceUI.ShowVictory"/>는 크로노를 직접 더하고 시간도 스스로 재므로 쓰지 않는다.
+        /// </summary>
+        public void ShowVictory(int chrono)
+        {
+            VictoryShown = true;
+            ui.victoryRewardRoot.SetActive(chrono > 0);
+            if (chrono > 0) ui.victoryReward.text = AliceUIText.Fill(ui.texts.noticeChrono, chrono.ToString("N0"));
+            ui.SetHudVisible(false);
+            ui.victory.Show();
+        }
+
+        public void HideVictory()
+        {
+            if (!VictoryShown) return;
+            VictoryShown = false;
+            ui.victory.Hide();
+            ui.SetHudVisible(true);
+        }
+
         // ------------------------------------------------------------------ 상호작용·획득 알림
 
         /// <summary>F 안내. null이면 숨긴다.</summary>
@@ -258,7 +308,7 @@ namespace AlicesLastHope.UI
             texts.AddRange(items.AllTexts());
             texts.AddRange(new[]
             {
-                t.titleContinue, t.titleNew, t.titleSettings, t.titleQuit, t.pauseResume, t.pauseTitleScreen, t.settingVolume, t.settingLook, t.settingBack, "‹›", t.pauseTitle, t.deathTitle, t.deathInfo,
+                t.titleContinue, t.titleNew, t.titleSettings, t.titleQuit, t.pauseResume, t.pauseTitleScreen, t.settingVolume, t.settingLook, t.settingBack, "‹›", t.pauseTitle, t.deathTitle, t.deathInfo, t.victoryTitle, t.noticeChrono,
                 OfficialPauseMenu.ConfirmText, OfficialPauseMenu.ConfirmYes, OfficialPauseMenu.ConfirmNo, OfficialPauseMenu.LeavingText,
                 StageCompletionView.TitleText, StageCompletionView.BodyText, StageCompletionView.PromptText, StageCompletionView.LoadingText,
             });

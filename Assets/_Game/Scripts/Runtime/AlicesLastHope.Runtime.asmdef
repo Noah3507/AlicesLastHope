@@ -2,6 +2,7 @@
     "name": "AlicesLastHope.Runtime",
     "rootNamespace": "AlicesLastHope",
     "references": [
+        "AliceBoss.Runtime",
         "AliceUI.Runtime",
         "Unity.InputSystem",
         "Unity.Cinemachine",
