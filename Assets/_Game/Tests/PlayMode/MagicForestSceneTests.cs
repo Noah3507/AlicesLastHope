@@ -66,7 +66,7 @@ namespace AlicesLastHope.Tests.PlayMode
             yield return Frames(10);
             Assert.That(e1.IsActive, Is.False, "no encounter before talking to the rabbit");
             Assert.That(flow.Encounters.Count, Is.EqualTo(5));
-            Assert.That(flow.Encounters.Select(e => e.EnemyCount), Is.EqualTo(new[] { 2, 2, 3, 2, 3 }));
+            Assert.That(flow.Encounters.Select(e => e.EnemyCount), Is.EqualTo(new[] { 2, 2, 3, 2, 5 }));
             Assert.That(Count(flow.Dialogues.arrival), Is.EqualTo(1));
         }
 
@@ -414,9 +414,25 @@ namespace AlicesLastHope.Tests.PlayMode
                 Assert.That(hits, Is.Empty, $"{m.name} @ {m.position:F2} overlaps {string.Join(",", hits.Select(h => h.name))}");
                 Assert.That(Physics.Raycast(m.position + Vector3.up, Vector3.down, 1.3f, ~(1 << 2), QueryTriggerInteraction.Ignore), Is.True, m.name + " on the ground");
             }
-            // 조우 구성(Step 14): 1번 아기 2, 2~5번 아기 1~2 + 오뚝이 1. 직렬화 참조가 모두 살아 있다.
-            Assert.That(flow.Encounters.Select(e => e.Enemies.Count(x => x is BabyDollController)), Is.EqualTo(new[] { 2, 1, 2, 1, 2 }));
-            Assert.That(flow.Encounters.Select(e => e.Enemies.Count(x => x is TumblerController)), Is.EqualTo(new[] { 0, 1, 1, 1, 1 }));
+            // 조우 구성(Step 14·20): 1번 아기 2, 2~4번 아기 1~2 + 오뚝이 1, 5번 아기 2 + 오뚝이 2 + 거대 아기 1. 직렬화 참조가 모두 살아 있다.
+            static bool Giant(EncounterEnemy x) => x is BabyDollController b && b.Tuning.kind == BabyDollKind.Giant;
+            Assert.That(flow.Encounters.Select(e => e.Enemies.Count(x => x is BabyDollController && !Giant(x))), Is.EqualTo(new[] { 2, 1, 2, 1, 2 }));
+            Assert.That(flow.Encounters.Select(e => e.Enemies.Count(x => x is TumblerController)), Is.EqualTo(new[] { 0, 1, 1, 1, 2 }));
+            Assert.That(flow.Encounters.Select(e => e.Enemies.Count(Giant)), Is.EqualTo(new[] { 0, 0, 0, 0, 1 }));
+            // 마지막 조우: 기록 순번 유지(새 적은 뒤에), 서로 2m 이상, 몸이 지형·장난감과 겹치지 않음
+            var final5 = flow.Encounters[4].Enemies;
+            Assert.That(final5.Select(x => x.name), Is.EqualTo(new[] { "BabyDoll_5_1", "BabyDoll_5_2", "Tumbler_5_1", "Tumbler_5_2", "GiantBabyDoll_5_1" }));
+            for (int i = 0; i < final5.Count; i++)
+            {
+                for (int j = i + 1; j < final5.Count; j++)
+                    Assert.That(Vector3.Distance(final5[i].transform.position, final5[j].transform.position), Is.GreaterThanOrEqualTo(2f), $"{final5[i].name} - {final5[j].name}");
+                var body = final5[i].GetComponent<CharacterController>();
+                Vector3 at = final5[i].transform.position;
+                float low = body.radius + 0.1f;
+                var touching = Physics.OverlapCapsule(at + Vector3.up * low, at + Vector3.up * Mathf.Max(low, body.height - body.radius), body.radius, Physics.AllLayers, QueryTriggerInteraction.Ignore)
+                    .Where(c => c.GetComponentInParent<EncounterEnemy>() == null && !c.transform.IsChildOf(player.transform)).Select(c => c.name).ToList();
+                Assert.That(touching, Is.Empty, final5[i].name + " stands free");
+            }
             // 적 위치: 지면 위
             foreach (var e in flow.Encounters)
                 foreach (var b in e.Enemies)

@@ -614,6 +614,59 @@ namespace AlicesLastHope.Tests.PlayMode
             Assert.That(Session.Chrono == 0 && Session.CountOf(Potion) == 0 && !Session.IsUnlocked && !Session.Drops.IsCollected(pickedId) && Session.Drops.Pending.Count == 0, Is.True);
             Assert.That(babyAmount, Is.EqualTo(10));
         }
+
+        /// <summary>Step 20: 마지막 조우는 다섯 모두 쓰러져야 끝난다. 거대 인형 30을 줍고 죽으면 다섯이 다시 나오고, 이미 준 크로노는 다시 주지 않는다.</summary>
+        [UnityTest]
+        public IEnumerator LastEncounter_AllFiveMustFall_GiantPays30Once_DeathRestoresFive()
+        {
+            yield return LoadReady(0);
+            var e = flow.Encounters[4];
+            Assert.That(e.EnemyCount, Is.EqualTo(5));
+            void Kill(int i, int serial) => e.Enemies[i].Health.TryApplyDamage(new DamageInfo(1000, player.gameObject, player.transform.position, serial, 0f));
+            yield return EnterEncounter(e);
+            yield return WaitUntil(() => !runner.IsPlaying, 30f, "line done");
+            Assert.That(flow.Health.SuppressDamage(this), Is.True);
+
+            // 거대 인형만 처치 → 30, 줍는다
+            const int giant = 4;
+            Kill(giant, 9101);
+            yield return Frames(2);
+            string giantId = ChronoLedger.IdOf(e.Id, giant);
+            Assert.That(flow.ChronoDrops.Live.Single().DropId, Is.EqualTo(giantId));
+            Assert.That(flow.ChronoDrops.Live.Single().Amount, Is.EqualTo(30));
+            yield return Settle();
+            yield return PickUp(flow.ChronoDrops.Live.Single());
+            Assert.That(Session.Chrono, Is.EqualTo(30));
+
+            // 하나(두 번째 오뚝이)가 남아 있으면 끝나지 않는다
+            for (int i = 0; i < 3; i++) Kill(i, 9102 + i);
+            yield return new WaitForSeconds(1f);
+            Assert.That(e.IsCleared, Is.False, "one enemy is still alive");
+            Assert.That(GameSessionState.IsEncounterCleared(e.Id), Is.False);
+            Assert.That(flow.ChronoDrops.Live.Select(d => d.Amount), Is.EquivalentTo(new[] { 10, 10, 15 }));
+
+            // 사망 → 체크포인트에서 다섯이 다시 나온다
+            flow.Health.ReleaseDamageSuppression(this);
+            Vector3 checkpoint = e.Checkpoint.position;
+            int before = loads;
+            Assert.That(flow.Health.Kill(flow.gameObject), Is.True);
+            yield return WaitUntil(() => loads > before, 90f, "restart after death");
+            yield return WaitFreeControl();
+            Bind();
+            e = flow.Encounters[4];
+            Assert.That(Vector3.Distance(player.transform.position, checkpoint), Is.LessThan(0.6f), "restart at the last checkpoint");
+            Assert.That(flow.ChronoDrops.Live, Is.Empty, "drops of the uncleared encounter are gone");
+            Assert.That(Session.Chrono, Is.EqualTo(30));
+            yield return EnterEncounter(e);
+            Assert.That(e.Enemies.Count(x => x != null && x.gameObject.activeInHierarchy && x.Health.Current == x.Health.Max), Is.EqualTo(5), "all five are back with full HP");
+
+            // 전원 처치 → 정리, 이미 주운 거대 인형 몫은 다시 주지 않는다
+            yield return ClearEncounter(e);
+            yield return Frames(2);
+            Assert.That(GameSessionState.IsEncounterCleared(e.Id), Is.True);
+            Assert.That(flow.ChronoDrops.Live.Select(d => d.Amount), Is.EquivalentTo(new[] { 10, 10, 15, 15 }), "the giant pays once per game");
+            Assert.That(flow.ChronoDrops.Live.Select(d => d.DropId).Distinct().Count(), Is.EqualTo(4));
+        }
     }
 }
 #endif

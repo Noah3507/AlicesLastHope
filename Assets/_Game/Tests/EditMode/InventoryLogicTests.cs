@@ -432,9 +432,12 @@ namespace AlicesLastHope.Tests.EditMode
 
                 var tuning = AssetDatabase.LoadAssetAtPath<ChronoDropTuning>(InventoryUiBuilder.ChronoTuningPath);
                 var enemies = scene.GetRootGameObjects().SelectMany(r => r.GetComponentsInChildren<ForestEncounter>(true)).SelectMany(e => e.Enemies).ToList();
-                Assert.That(enemies.Count(e => e is BabyDollController), Is.EqualTo(8));
-                Assert.That(enemies.Count(e => e is TumblerController), Is.EqualTo(4));
-                Assert.That(enemies.Sum(tuning.AmountFor), Is.EqualTo(140), "temporary total (Q-137)");
+                bool Giant(EncounterEnemy e) => e is BabyDollController b && b.Tuning.kind == BabyDollKind.Giant;
+                Assert.That(enemies.Count, Is.EqualTo(14));
+                Assert.That(enemies.Count(e => e is BabyDollController && !Giant(e)), Is.EqualTo(8));
+                Assert.That(enemies.Count(e => e is TumblerController), Is.EqualTo(5));
+                Assert.That(enemies.Where(Giant).Select(tuning.AmountFor), Is.EqualTo(new[] { 30 }), "one giant baby doll (Step 20)");
+                Assert.That(enemies.Sum(tuning.AmountFor), Is.EqualTo(185), "temporary total (Q-137)");
                 var prefab = AssetDatabase.LoadAssetAtPath<ChronoDrop>(InventoryUiBuilder.ChronoPrefabPath);
                 Assert.That(prefab.GetComponentsInChildren<Collider>(true), Is.Empty, "a drop never blocks movement or lock-on");
             }

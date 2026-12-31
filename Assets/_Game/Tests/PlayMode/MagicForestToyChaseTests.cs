@@ -17,7 +17,10 @@ namespace AlicesLastHope.Tests.PlayMode
     /// </summary>
     public sealed class MagicForestToyChaseTests : MagicForestFixture
     {
-        const float HideSeconds = 4f, ReturnSeconds = 6f, Reach = 1.6f;
+        const float HideSeconds = 4f, ReturnSeconds = 6f;
+
+        /// <summary>공격을 시작하는 거리(일반 1.5m, 거대 1.7m)에 여유 0.1m. 그보다 가까이는 스스로 오지 않는다.</summary>
+        static float Reach(BabyDollController b) => b.Tuning.attackStartDistance + 0.1f;
 
         static float Flat(Vector3 a, Vector3 b) => Vector2.Distance(new Vector2(a.x, a.z), new Vector2(b.x, b.z));
 
@@ -89,13 +92,13 @@ namespace AlicesLastHope.Tests.PlayMode
                         yield return new WaitForSeconds(HideSeconds);
                         cases++;
                         float hidden = Flat(baby.transform.position, hide), best = float.MaxValue;
-                        if (hidden > Reach) blocked++;
+                        if (hidden > Reach(baby)) blocked++;
                         Teleport(side, YawTo(side, baby.transform.position));
                         yield return Approach(baby, d => best = d);
-                        string blocker = best > Reach ? Blocker(baby, player.transform.position) : "-";
-                        if (best > Reach) beside++;
+                        string blocker = best > Reach(baby) ? Blocker(baby, player.transform.position) : "-";
+                        if (best > Reach(baby)) beside++;
                         float open = best;
-                        if (best > Reach)
+                        if (best > Reach(baby))
                         {
                             Assert.That(OpenSpot(baby, out Vector3 clear), Is.True, label + ": no open spot around the baby");
                             Teleport(clear, YawTo(clear, baby.transform.position));
@@ -104,7 +107,7 @@ namespace AlicesLastHope.Tests.PlayMode
                         string line = $"{label}: while hidden {hidden:F1} m, beside it {best:F1} m (blocked by {blocker}), in the open {open:F1} m ({baby.Brain.State})";
                         Debug.Log("[Measure] " + line);
                         TestContext.WriteLine(line);
-                        if (open > Reach) stuck.Add(line);
+                        if (open > Reach(baby)) stuck.Add(line);
                     }
                 foreach (var enemy in e.Enemies) enemy.gameObject.SetActive(true);
                 yield return ClearEncounter(e);
@@ -119,7 +122,7 @@ namespace AlicesLastHope.Tests.PlayMode
         IEnumerator Approach(BabyDollController baby, System.Action<float> closest)
         {
             float best = float.MaxValue;
-            for (float t = 0f; t < ReturnSeconds && best > Reach; t += Time.deltaTime)
+            for (float t = 0f; t < ReturnSeconds && best > Reach(baby); t += Time.deltaTime)
             {
                 yield return null;
                 best = Mathf.Min(best, Flat(baby.transform.position, player.transform.position));
@@ -131,8 +134,9 @@ namespace AlicesLastHope.Tests.PlayMode
         string Blocker(BabyDollController baby, Vector3 to)
         {
             Vector3 from = baby.transform.position, d = to - from;
-            float r = baby.GetComponent<CharacterController>().radius;
-            var hit = Physics.CapsuleCastAll(from + Vector3.up * (r + 0.35f), from + Vector3.up * 0.8f, r * 0.9f, d.normalized, d.magnitude, Physics.AllLayers, QueryTriggerInteraction.Ignore)
+            var body = baby.GetComponent<CharacterController>();
+            float r = body.radius;
+            var hit = Physics.CapsuleCastAll(from + Vector3.up * (r + 0.35f), from + Vector3.up * Mathf.Max(r + 0.35f, body.height - r), r * 0.9f, d.normalized, d.magnitude, Physics.AllLayers, QueryTriggerInteraction.Ignore)
                 .Where(h => h.collider.GetComponentInParent<EncounterEnemy>() == null && !h.collider.transform.IsChildOf(player.transform)).OrderBy(h => h.distance).FirstOrDefault();
             return hit.collider == null ? "-" : hit.collider.transform.parent != null ? hit.collider.transform.parent.name + "/" + hit.collider.name : hit.collider.name;
         }
