@@ -33,6 +33,7 @@ namespace AlicesLastHope.Combat
     /// <item><see cref="attackId"/>: 공격 회차 식별자. 휘두르기·브레스 한 번마다 <see cref="AttackIds.Next"/>로 새로 받는다. 0은 "회차 없음"(중복 판정 안 함).</item>
     /// <item><see cref="knockbackDistance"/>: 넉백 거리 m. 음수면 수신자 기본값, 0이면 넉백 없음. 적은 자기 배율을 곱하고, 음수면 밀리지 않는다.</item>
     /// <item><see cref="knockbackDuration"/>: 적 넉백 시간 s. 플레이어는 자기 조정 데이터의 시간을 쓴다.</item>
+    /// <item><see cref="guarded"/>: 막아 낸 피해. 참이면 HP만 줄고 플레이어의 경직·넉백·행동 취소가 없다. 기본은 거짓이다.</item>
     /// </list>
     /// </summary>
     public readonly struct DamageInfo
@@ -43,8 +44,9 @@ namespace AlicesLastHope.Combat
         public readonly int attackId;
         public readonly float knockbackDistance;
         public readonly float knockbackDuration;
+        public readonly bool guarded;
 
-        public DamageInfo(int amount, GameObject source, Vector3 origin, int attackId, float knockbackDistance = -1f, float knockbackDuration = 0.15f)
+        public DamageInfo(int amount, GameObject source, Vector3 origin, int attackId, float knockbackDistance = -1f, float knockbackDuration = 0.15f, bool guarded = false)
         {
             this.amount = amount;
             this.source = source;
@@ -52,6 +54,7 @@ namespace AlicesLastHope.Combat
             this.attackId = attackId;
             this.knockbackDistance = knockbackDistance;
             this.knockbackDuration = knockbackDuration;
+            this.guarded = guarded;
         }
 
         public override string ToString() => $"damage {amount} from {(source != null ? source.name : "none")} attack #{attackId}";

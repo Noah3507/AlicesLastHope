@@ -40,6 +40,7 @@ namespace AlicesLastHope.Enemies
     {
         BabyDollTuning tuning;
         bool swingResolved;
+        float guardBreak; // 패링으로 끊긴 경직 길이 s. 0이면 평소 경직(tuning.hitStun)
 
         public BabyDollBrain(BabyDollTuning tuning) => this.tuning = tuning;
 
@@ -60,6 +61,10 @@ namespace AlicesLastHope.Enemies
         public int StaggerCount { get; private set; }
 
         public bool IsDead => State == BabyDollState.Dead;
+        /// <summary>패링으로 무방비인 중인지.</summary>
+        public bool IsGuardBroken => State == BabyDollState.Hit && guardBreak > 0f;
+        /// <summary>지금 Hit 상태의 길이 s.</summary>
+        public float HitDuration => guardBreak > 0f ? guardBreak : tuning.hitStun;
         public bool IsAttacking => State == BabyDollState.Windup || State == BabyDollState.Swing;
         /// <summary>대상 쪽으로 돌아야 하는 상태(추적·예고). 휘두르기부터는 방향 고정(D3).</summary>
         public bool TurnsToTarget => State == BabyDollState.Chase || State == BabyDollState.Windup;
@@ -119,7 +124,7 @@ namespace AlicesLastHope.Enemies
                     break;
                 case BabyDollState.Hit:
                     StateTime += dt;
-                    if (StateTime >= tuning.hitStun) Reevaluate(s, "stun end");
+                    if (StateTime >= HitDuration) Reevaluate(s, "stun end");
                     break;
             }
         }
@@ -195,7 +200,18 @@ namespace AlicesLastHope.Enemies
             if (result != DamageResult.Applied) return;
             if (tuning != null && tuning.swingSuperArmor && State == BabyDollState.Swing) return;
             StaggerCount++;
+            // 무방비 중에 맞아도 남은 무방비 시간은 그대로다(평소 경직보다 짧아지지는 않음).
+            float rest = IsGuardBroken ? Mathf.Max(guardBreak - StateTime, tuning.hitStun) : 0f;
             Enter(BabyDollState.Hit, "hit");
+            guardBreak = rest;
+        }
+
+        /// <summary>패링당함: 진행 중인 공격과 남은 회차를 끊고 duration초 동안 무방비로 만든다. 피해는 없다.</summary>
+        public void BreakGuard(float duration)
+        {
+            if (State == BabyDollState.Dead) return;
+            Enter(BabyDollState.Hit, "parried");
+            guardBreak = Mathf.Max(0f, duration);
         }
 
         /// <summary>처음 상태(개발 재생성·테스트). 공격 회차 기록도 지운다.</summary>
@@ -207,6 +223,7 @@ namespace AlicesLastHope.Enemies
             SwingIndex = 0;
             CurrentAttackId = 0;
             swingResolved = false;
+            guardBreak = 0f;
             LastReason = "reset";
             Epoch++;
         }
@@ -216,6 +233,7 @@ namespace AlicesLastHope.Enemies
             PreviousState = State;
             State = next;
             StateTime = 0f;
+            guardBreak = 0f;
             LastReason = reason;
             if (next != BabyDollState.Swing) { CurrentAttackId = 0; swingResolved = true; }
             Epoch++;

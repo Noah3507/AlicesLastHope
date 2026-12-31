@@ -1,0 +1,217 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4be82de8c1554ef4b7bb07d6d39d6a6c, type: 3}
+  m_Name: ParryGuardMotion
+  m_EditorClassIdentifier: AlicesLastHope.Runtime::AlicesLastHope.Combat.ParryGuardMotionData
+  raise: 0.07
+  hold: 0.35
+  lower: 0.22
+  cancel: 0.08
+  impactIn: 0.035
+  impactOut: 0.18
+  guardedImpact: 0.4
+  successHold: 0.3
+  legsFreeSpeed: 1
+  defaultPose: 0
+  poses:
+  - label: "A. \uac00\ub85c \ub9c9\uae30"
+    holdUpper:
+    - {x: 0.0121595, y: 0.0174512, z: -0.0002122, w: 0.9997737}
+    - {x: 0.0162032, y: 0.0174522, z: 0.0001049, w: 0.9997164}
+    - {x: -0.0083878, y: 0.0174349, z: 0.0007805, w: 0.9998125}
+    - {x: 0.0144383, y: -0.026159, z: -0.0000221, w: 0.9995535}
+    - {x: 0.0178855, y: -0.0261276, z: 0.001281, w: 0.9994978}
+    - {x: -0.7054267, y: 0.2975333, z: 0.55954, w: 0.3174306}
+    - {x: -0.0606279, y: -0.2603741, z: 0.3193626, w: 0.9091409}
+    - {x: 0.499732, y: -0.0775501, z: 0.4724996, w: 0.721802}
+    - {x: 0.0096055, y: -0.0661595, z: 0.0191257, w: 0.9975795}
+    - {x: -0.7054272, y: -0.2975335, z: -0.5595393, w: 0.3174306}
+    - {x: -0.1062202, y: 0.2829389, z: -0.3701918, w: 0.8784195}
+    - {x: 0.4323004, y: 0.0888898, z: -0.5137565, w: 0.73571}
+    - {x: -0.0245367, y: 0.0741967, z: 0.0641439, w: 0.9948761}
+    - {x: -0.0865706, y: 0.0930046, z: 0.991829, w: 0.0114424}
+    - {x: 0.9757227, y: -0.0133899, z: 0.023645, w: 0.2173173}
+    - {x: 0.632529, y: -0.2473875, z: -0.3408081, w: 0.6500433}
+    - {x: 0.062565, y: -0.4769588, z: -0.3512708, w: 0.8032464}
+    - {x: -0.3048179, y: -0.2354247, z: -0.4117514, w: 0.8259068}
+    - {x: 0.8969769, y: -0.2059925, z: -0.3825416, w: 0.0816176}
+    - {x: 0.113039, y: -0.2541409, z: -0.6921058, w: 0.6660511}
+    - {x: -0.1202186, y: -0.3694921, z: -0.3587962, w: 0.8486981}
+    - {x: 0.1731287, y: 0.7685637, z: -0.4667899, w: 0.4018005}
+    - {x: 0.3797965, y: -0.0882052, z: 0.8822219, w: 0.2639298}
+    - {x: -0.5806358, y: 0.7779499, z: -0.2401134, w: 0.0012004}
+    - {x: 0.1198861, y: -0.5826061, z: -0.3980771, w: 0.6983783}
+    - {x: 0.3729804, y: 0.881952, z: -0.2427719, w: 0.1552677}
+    - {x: -0.1302485, y: 0.2358258, z: -0.821362, w: 0.5027783}
+    - {x: -0.0515518, y: -0.0815052, z: -0.2823885, w: 0.9544402}
+    - {x: 0.2293627, y: -0.0244215, z: -0.3661654, w: 0.9015094}
+    - {x: 0.4889902, y: -0.0853489, z: -0.8334897, w: 0.2426912}
+    - {x: 0.4711619, y: 0.7195448, z: -0.48697, w: 0.1520593}
+    - {x: 0.3565079, y: -0.3013637, z: -0.0443239, w: 0.8832426}
+    - {x: 0.3575776, y: -0.2231694, z: -0.3062614, w: 0.8535442}
+    - {x: -0.1147359, y: -0.0935112, z: -0.9889519, w: 0.0080897}
+    - {x: 0.1844221, y: 0.2138823, z: 0.9592517, w: 0.0088865}
+    - {x: -0.7138176, y: 0.150927, z: -0.0528319, w: 0.6818316}
+    - {x: -0.3372698, y: 0.0389069, z: -0.116425, w: 0.9333705}
+    - {x: -0.4777064, y: -0.0038236, z: -0.185064, w: 0.8587976}
+    - {x: -0.1821375, y: -0.175205, z: -0.9578862, w: 0.13632}
+    - {x: -0.6914016, y: 0.1748394, z: -0.116505, w: 0.6912465}
+    - {x: -0.3681679, y: 0.0999424, z: -0.0874102, w: 0.92023}
+    - {x: -0.4559708, y: 0.0623042, z: -0.1999132, w: 0.8650107}
+    - {x: -0.1693624, y: -0.0501258, z: -0.9446244, w: 0.2765655}
+    - {x: -0.5917088, y: 0.1945301, z: -0.1988374, w: 0.7566389}
+    - {x: -0.4143797, y: 0.1019783, z: -0.0336273, w: 0.9037473}
+    - {x: -0.4278812, y: 0.0762246, z: -0.1223757, w: 0.8922622}
+    - {x: -0.1816849, y: -0.1739444, z: 0.8119349, w: 0.5267786}
+    - {x: -0.0526048, y: -0.0900618, z: 0.2821971, w: 0.95367}
+    - {x: 0.2531297, y: 0.1226262, z: 0.3501642, w: 0.8934614}
+    - {x: 0.1841927, y: 0.1666243, z: 0.9492043, w: 0.1931858}
+    - {x: -0.6652975, y: 0.0672431, z: 0.104219, w: 0.7362038}
+    - {x: -0.3386371, y: 0.0403855, z: -0.119938, w: 0.9323673}
+    - {x: -0.4263049, y: 0.0481363, z: -0.1997941, w: 0.8809253}
+    - {x: -0.7906478, y: -0.0655153, z: -0.0010973, w: 0.608755}
+    holdLower:
+    - {x: 0.0089144, y: -0.2238153, z: -0.974563, w: 0.0073655}
+    - {x: -0.3611527, y: -0.0142163, z: -0.000145, w: 0.9323983}
+    - {x: 0.5583639, y: 0.0044271, z: -0.0096386, w: 0.8295284}
+    - {x: -0.0071678, y: 0.005311, z: -0.9984095, w: 0.0556683}
+    - {x: -0.2864541, y: 0.0087612, z: -0.1311199, w: 0.9490389}
+    - {x: 0.6764457, y: -0.1663109, z: 0.0971614, w: 0.7108597}
+    impactUpper:
+    - {x: -0.0198263, y: 0.0290791, z: 0.0005769, w: 0.9993804}
+    - {x: -0.015784, y: 0.0290638, z: 0.0011052, w: 0.9994523}
+    - {x: -0.0403588, y: 0.0289991, z: 0.0022296, w: 0.9987619}
+    - {x: 0.0449392, y: -0.0435253, z: -0.0029533, w: 0.9980367}
+    - {x: 0.0483813, y: -0.0436183, z: -0.0007815, w: 0.9978758}
+    - {x: -0.7054268, y: 0.2975333, z: 0.5595399, w: 0.3174306}
+    - {x: -0.1799638, y: -0.1900723, z: 0.0120079, w: 0.9650603}
+    - {x: 0.4638307, y: -0.121576, z: 0.7358314, w: 0.4781552}
+    - {x: -0.0407788, y: -0.1554828, z: -0.1305479, w: 0.9783248}
+    - {x: -0.7054272, y: -0.2975335, z: -0.5595393, w: 0.3174306}
+    - {x: -0.1384917, y: 0.2694931, z: -0.3006186, w: 0.9043351}
+    - {x: 0.3799553, y: 0.1084092, z: -0.5701767, w: 0.7202639}
+    - {x: -0.0361921, y: 0.0975887, z: -0.0448502, w: 0.9935568}
+    - {x: -0.0865706, y: 0.0930046, z: 0.991829, w: 0.0114424}
+    - {x: 0.9757227, y: -0.0133899, z: 0.023645, w: 0.2173173}
+    - {x: 0.632529, y: -0.2473876, z: -0.3408081, w: 0.6500433}
+    - {x: 0.062565, y: -0.4769588, z: -0.3512708, w: 0.8032464}
+    - {x: -0.3048179, y: -0.2354246, z: -0.4117514, w: 0.8259069}
+    - {x: 0.8969769, y: -0.2059924, z: -0.3825416, w: 0.0816175}
+    - {x: 0.113039, y: -0.2541409, z: -0.6921058, w: 0.6660511}
+    - {x: -0.1202186, y: -0.3694921, z: -0.3587962, w: 0.8486981}
+    - {x: 0.1731287, y: 0.7685637, z: -0.4667899, w: 0.4018005}
+    - {x: 0.3797966, y: -0.0882052, z: 0.8822219, w: 0.2639298}
+    - {x: -0.5806358, y: 0.7779499, z: -0.2401134, w: 0.0012004}
+    - {x: 0.119886, y: -0.5826061, z: -0.3980771, w: 0.6983783}
+    - {x: 0.3729804, y: 0.881952, z: -0.2427719, w: 0.1552677}
+    - {x: -0.1302485, y: 0.2358258, z: -0.821362, w: 0.5027783}
+    - {x: -0.0515518, y: -0.0815052, z: -0.2823886, w: 0.9544402}
+    - {x: 0.2293626, y: -0.0244214, z: -0.3661654, w: 0.9015095}
+    - {x: 0.4889902, y: -0.0853489, z: -0.8334897, w: 0.2426912}
+    - {x: 0.4711619, y: 0.7195448, z: -0.48697, w: 0.1520593}
+    - {x: 0.3565079, y: -0.3013637, z: -0.0443239, w: 0.8832425}
+    - {x: 0.3575776, y: -0.2231694, z: -0.3062615, w: 0.8535442}
+    - {x: -0.1147359, y: -0.0935112, z: -0.988952, w: 0.0080897}
+    - {x: 0.1844221, y: 0.2138823, z: 0.9592517, w: 0.0088865}
+    - {x: -0.7138176, y: 0.150927, z: -0.0528319, w: 0.6818315}
+    - {x: -0.3372698, y: 0.0389068, z: -0.116425, w: 0.9333706}
+    - {x: -0.4777064, y: -0.0038236, z: -0.185064, w: 0.8587976}
+    - {x: -0.1821375, y: -0.175205, z: -0.9578862, w: 0.13632}
+    - {x: -0.6914015, y: 0.1748394, z: -0.116505, w: 0.6912465}
+    - {x: -0.3681679, y: 0.0999424, z: -0.0874102, w: 0.92023}
+    - {x: -0.4559708, y: 0.0623042, z: -0.1999133, w: 0.8650107}
+    - {x: -0.1693624, y: -0.0501258, z: -0.9446245, w: 0.2765655}
+    - {x: -0.5917087, y: 0.1945301, z: -0.1988374, w: 0.7566389}
+    - {x: -0.4143797, y: 0.1019783, z: -0.0336273, w: 0.9037473}
+    - {x: -0.4278812, y: 0.0762246, z: -0.1223757, w: 0.8922622}
+    - {x: -0.1816849, y: -0.1739444, z: 0.8119349, w: 0.5267786}
+    - {x: -0.0526047, y: -0.0900619, z: 0.282197, w: 0.95367}
+    - {x: 0.2531297, y: 0.1226262, z: 0.3501641, w: 0.8934614}
+    - {x: 0.1841927, y: 0.1666244, z: 0.9492042, w: 0.1931858}
+    - {x: -0.6652974, y: 0.0672431, z: 0.104219, w: 0.7362038}
+    - {x: -0.3386371, y: 0.0403856, z: -0.1199381, w: 0.9323673}
+    - {x: -0.426305, y: 0.0481363, z: -0.1997941, w: 0.8809252}
+    - {x: -0.734764, y: -0.0608846, z: -0.0010197, w: 0.6755842}
+    impactLower:
+    - {x: 0.0093233, y: -0.276192, z: -0.9610242, w: 0.007974}
+    - {x: -0.4337914, y: -0.0154435, z: 0.0005165, w: 0.9008808}
+    - {x: 0.5789726, y: 0.0058136, z: -0.0110778, w: 0.8152511}
+    - {x: -0.0078166, y: -0.0542063, z: -0.9956726, w: 0.0750773}
+    - {x: -0.3936306, y: 0.009169, z: -0.17736, w: 0.9019503}
+    - {x: 0.7196385, y: -0.1511249, z: 0.1113078, w: 0.6685001}
+    holdWeapon: {x: -0.0569895, y: 0.0698441, z: 0.038767}
+    impactWeapon: {x: -0.0589248, y: 0.0560777, z: 0.0402541}
+    holdHips: {x: 0, y: -0.06, z: 0}
+    impactHips: {x: 0, y: -0.09, z: -0.03}
+  upperPaths:
+  - Alice/hips/spine
+  - Alice/hips/spine/chest
+  - Alice/hips/spine/chest/upper_chest
+  - Alice/hips/spine/chest/upper_chest/neck
+  - Alice/hips/spine/chest/upper_chest/neck/head
+  - Alice/hips/spine/chest/upper_chest/shoulder.L
+  - Alice/hips/spine/chest/upper_chest/shoulder.L/upper_arm.L
+  - Alice/hips/spine/chest/upper_chest/shoulder.L/upper_arm.L/forearm.L
+  - Alice/hips/spine/chest/upper_chest/shoulder.L/upper_arm.L/forearm.L/hand.L
+  - Alice/hips/spine/chest/upper_chest/shoulder.R
+  - Alice/hips/spine/chest/upper_chest/shoulder.R/upper_arm.R
+  - Alice/hips/spine/chest/upper_chest/shoulder.R/upper_arm.R/forearm.R
+  - Alice/hips/spine/chest/upper_chest/shoulder.R/upper_arm.R/forearm.R/hand.R
+  - Alice/hips/spine/chest/upper_chest/shoulder.L/upper_arm.L/forearm.L/hand.L/palm.L
+  - Alice/hips/spine/chest/upper_chest/shoulder.L/upper_arm.L/forearm.L/hand.L/palm.L/middle_meta.L
+  - Alice/hips/spine/chest/upper_chest/shoulder.L/upper_arm.L/forearm.L/hand.L/palm.L/middle_meta.L/middle_01.L
+  - Alice/hips/spine/chest/upper_chest/shoulder.L/upper_arm.L/forearm.L/hand.L/palm.L/middle_meta.L/middle_01.L/middle_02.L
+  - Alice/hips/spine/chest/upper_chest/shoulder.L/upper_arm.L/forearm.L/hand.L/palm.L/middle_meta.L/middle_01.L/middle_02.L/middle_03.L
+  - Alice/hips/spine/chest/upper_chest/shoulder.L/upper_arm.L/forearm.L/hand.L/palm.L/ring_meta.L
+  - Alice/hips/spine/chest/upper_chest/shoulder.L/upper_arm.L/forearm.L/hand.L/palm.L/ring_meta.L/ring_01.L
+  - Alice/hips/spine/chest/upper_chest/shoulder.L/upper_arm.L/forearm.L/hand.L/palm.L/ring_meta.L/ring_01.L/ring_02.L
+  - Alice/hips/spine/chest/upper_chest/shoulder.L/upper_arm.L/forearm.L/hand.L/palm.L/ring_meta.L/ring_01.L/ring_02.L/ring_03.L
+  - Alice/hips/spine/chest/upper_chest/shoulder.L/upper_arm.L/forearm.L/hand.L/palm.L/pinky_meta.L
+  - Alice/hips/spine/chest/upper_chest/shoulder.L/upper_arm.L/forearm.L/hand.L/palm.L/pinky_meta.L/pinky_01.L
+  - Alice/hips/spine/chest/upper_chest/shoulder.L/upper_arm.L/forearm.L/hand.L/palm.L/pinky_meta.L/pinky_01.L/pinky_02.L
+  - Alice/hips/spine/chest/upper_chest/shoulder.L/upper_arm.L/forearm.L/hand.L/palm.L/pinky_meta.L/pinky_01.L/pinky_02.L/pinky_03.L
+  - Alice/hips/spine/chest/upper_chest/shoulder.L/upper_arm.L/forearm.L/hand.L/palm.L/thumb_01.L
+  - Alice/hips/spine/chest/upper_chest/shoulder.L/upper_arm.L/forearm.L/hand.L/palm.L/thumb_01.L/thumb_02.L
+  - Alice/hips/spine/chest/upper_chest/shoulder.L/upper_arm.L/forearm.L/hand.L/palm.L/thumb_01.L/thumb_02.L/thumb_03.L
+  - Alice/hips/spine/chest/upper_chest/shoulder.L/upper_arm.L/forearm.L/hand.L/palm.L/index_meta.L
+  - Alice/hips/spine/chest/upper_chest/shoulder.L/upper_arm.L/forearm.L/hand.L/palm.L/index_meta.L/index_01.L
+  - Alice/hips/spine/chest/upper_chest/shoulder.L/upper_arm.L/forearm.L/hand.L/palm.L/index_meta.L/index_01.L/index_02.L
+  - Alice/hips/spine/chest/upper_chest/shoulder.L/upper_arm.L/forearm.L/hand.L/palm.L/index_meta.L/index_01.L/index_02.L/index_03.L
+  - Alice/hips/spine/chest/upper_chest/shoulder.R/upper_arm.R/forearm.R/hand.R/palm.R
+  - Alice/hips/spine/chest/upper_chest/shoulder.R/upper_arm.R/forearm.R/hand.R/palm.R/middle_meta.R
+  - Alice/hips/spine/chest/upper_chest/shoulder.R/upper_arm.R/forearm.R/hand.R/palm.R/middle_meta.R/middle_01.R
+  - Alice/hips/spine/chest/upper_chest/shoulder.R/upper_arm.R/forearm.R/hand.R/palm.R/middle_meta.R/middle_01.R/middle_02.R
+  - Alice/hips/spine/chest/upper_chest/shoulder.R/upper_arm.R/forearm.R/hand.R/palm.R/middle_meta.R/middle_01.R/middle_02.R/middle_03.R
+  - Alice/hips/spine/chest/upper_chest/shoulder.R/upper_arm.R/forearm.R/hand.R/palm.R/ring_meta.R
+  - Alice/hips/spine/chest/upper_chest/shoulder.R/upper_arm.R/forearm.R/hand.R/palm.R/ring_meta.R/ring_01.R
+  - Alice/hips/spine/chest/upper_chest/shoulder.R/upper_arm.R/forearm.R/hand.R/palm.R/ring_meta.R/ring_01.R/ring_02.R
+  - Alice/hips/spine/chest/upper_chest/shoulder.R/upper_arm.R/forearm.R/hand.R/palm.R/ring_meta.R/ring_01.R/ring_02.R/ring_03.R
+  - Alice/hips/spine/chest/upper_chest/shoulder.R/upper_arm.R/forearm.R/hand.R/palm.R/pinky_meta.R
+  - Alice/hips/spine/chest/upper_chest/shoulder.R/upper_arm.R/forearm.R/hand.R/palm.R/pinky_meta.R/pinky_01.R
+  - Alice/hips/spine/chest/upper_chest/shoulder.R/upper_arm.R/forearm.R/hand.R/palm.R/pinky_meta.R/pinky_01.R/pinky_02.R
+  - Alice/hips/spine/chest/upper_chest/shoulder.R/upper_arm.R/forearm.R/hand.R/palm.R/pinky_meta.R/pinky_01.R/pinky_02.R/pinky_03.R
+  - Alice/hips/spine/chest/upper_chest/shoulder.R/upper_arm.R/forearm.R/hand.R/palm.R/thumb_01.R
+  - Alice/hips/spine/chest/upper_chest/shoulder.R/upper_arm.R/forearm.R/hand.R/palm.R/thumb_01.R/thumb_02.R
+  - Alice/hips/spine/chest/upper_chest/shoulder.R/upper_arm.R/forearm.R/hand.R/palm.R/thumb_01.R/thumb_02.R/thumb_03.R
+  - Alice/hips/spine/chest/upper_chest/shoulder.R/upper_arm.R/forearm.R/hand.R/palm.R/index_meta.R
+  - Alice/hips/spine/chest/upper_chest/shoulder.R/upper_arm.R/forearm.R/hand.R/palm.R/index_meta.R/index_01.R
+  - Alice/hips/spine/chest/upper_chest/shoulder.R/upper_arm.R/forearm.R/hand.R/palm.R/index_meta.R/index_01.R/index_02.R
+  - Alice/hips/spine/chest/upper_chest/shoulder.R/upper_arm.R/forearm.R/hand.R/palm.R/index_meta.R/index_01.R/index_02.R/index_03.R
+  - Alice/hips/spine/chest/upper_chest/shoulder.R/upper_arm.R/forearm.R/hand.R/weapon
+  lowerPaths:
+  - Alice/hips/thigh.L
+  - Alice/hips/thigh.L/shin.L
+  - Alice/hips/thigh.L/shin.L/foot.L
+  - Alice/hips/thigh.R
+  - Alice/hips/thigh.R/shin.R
+  - Alice/hips/thigh.R/shin.R/foot.R
+  hipsPath: Alice/hips
